@@ -1,0 +1,93 @@
+// Cliente REST do daemon. Em desenvolvimento o proxy do Vite (`/api`) injeta o token,
+// então a UI nunca o vê (ver docs/api.md).
+import type { ArchiveResponse } from './generated/ArchiveResponse'
+import type { CreateSessionBody } from './generated/CreateSessionBody'
+import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
+import type { DecisionDto } from './generated/DecisionDto'
+import type { RepositoryDto } from './generated/RepositoryDto'
+import type { RepositoryPatchBody } from './generated/RepositoryPatchBody'
+import type { SessionDto } from './generated/SessionDto'
+import type { SessionEventDto } from './generated/SessionEventDto'
+import type { SessionPatchBody } from './generated/SessionPatchBody'
+import type { SnapshotDto } from './generated/SnapshotDto'
+import type { WorkspaceDto } from './generated/WorkspaceDto'
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+const UNREACHABLE = "Can't reach the Aidle daemon. Is it running?"
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, UNREACHABLE)
+  }
+  const text = await res.text()
+  let data: unknown
+  try {
+    data = text ? JSON.parse(text) : undefined
+  } catch {
+    data = undefined
+  }
+  if (!res.ok) {
+    const message = (data as { error?: { message?: string } } | undefined)?.error?.message
+    // Sem corpo de erro do daemon, quem respondeu foi o proxy: o daemon está fora.
+    throw new ApiError(res.status, message ?? `${UNREACHABLE} (HTTP ${res.status})`)
+  }
+  return data as T
+}
+
+const id = encodeURIComponent
+/** O maior `limit` que o daemon aceita. */
+const PAGE = 2000
+
+export const api = {
+  health: () => request<{ status: string; version: string }>('GET', '/health'),
+  snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
+
+  addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),
+  updateRepository: (repo: string, patch: RepositoryPatchBody) =>
+    request<RepositoryDto>('PATCH', `/repositories/${id(repo)}`, patch),
+  removeRepository: (repo: string) => request<void>('DELETE', `/repositories/${id(repo)}`),
+
+  createWorkspace: (body: CreateWorkspaceBody) => request<WorkspaceDto>('POST', '/workspaces', body),
+  setStatus: (ws: string, status: WorkspaceDto['status']) =>
+    request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { status }),
+  retrySetup: (ws: string) => request<WorkspaceDto>('POST', `/workspaces/${id(ws)}/retry-setup`),
+  archive: (ws: string, force: boolean) => request<ArchiveResponse>('POST', `/workspaces/${id(ws)}/archive`, { force }),
+
+  createSession: (ws: string, body: CreateSessionBody) =>
+    request<SessionDto>('POST', `/workspaces/${id(ws)}/sessions`, body),
+  updateSession: (session: string, patch: SessionPatchBody) =>
+    request<SessionDto>('PATCH', `/sessions/${id(session)}`, patch),
+  sendMessage: (session: string, text: string) => request<void>('POST', `/sessions/${id(session)}/messages`, { text }),
+  cancel: (session: string) => request<void>('POST', `/sessions/${id(session)}/cancel`),
+  respond: (session: string, requestId: string, decision: DecisionDto, message?: string) =>
+    request<void>('POST', `/sessions/${id(session)}/permissions/${id(requestId)}`, { decision, message }),
+
+  /** Todo o histórico da sessão, página por página. */
+  async history(session: string): Promise<SessionEventDto[]> {
+    const all: SessionEventDto[] = []
+    let after = 0
+    for (;;) {
+      const page = await request<SessionEventDto[]>(
+        'GET',
+        `/sessions/${id(session)}/events?afterId=${after}&limit=${PAGE}`,
+      )
+      all.push(...page)
+      if (page.length < PAGE) return all
+      after = page[page.length - 1].id
+    }
+  },
+}

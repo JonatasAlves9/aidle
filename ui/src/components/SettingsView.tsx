@@ -1,41 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Search } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, Plus, Search } from 'lucide-react'
 import { useStore } from '../state/ctx'
-import { allSections, groups } from './settings/meta'
-import {
-  Account,
-  Advanced,
-  Agents,
-  Appearance,
-  Artifacts,
-  Environment,
-  General,
-  Git,
-  Mcp,
-  Models,
-  Repository,
-  Shortcuts,
-  Usage,
-} from './settings/pages'
+import { groups } from './settings/meta'
+import { About, Appearance, General, Models, Repository, Shortcuts, Usage } from './settings/pages'
 import { BrandMark } from './parts'
 
 const pages: Record<string, () => ReactNode> = {
   general: General,
-  account: Account,
-  usage: Usage,
   appearance: Appearance,
   shortcuts: Shortcuts,
   models: Models,
-  artifacts: Artifacts,
-  git: Git,
-  agents: Agents,
-  environment: Environment,
-  mcp: Mcp,
-  advanced: Advanced,
+  usage: Usage,
+  about: About,
 }
 
 export function SettingsView({ section }: { section: string }) {
-  const { actions } = useStore()
+  const { state, actions } = useStore()
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
 
@@ -44,26 +24,22 @@ export function SettingsView({ section }: { section: string }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         search.current?.focus()
-      } else if (e.key === 'Escape' && document.activeElement !== search.current) actions.goBack()
+      } else if (e.key === 'Escape' && !state.dialog && document.activeElement !== search.current) actions.goBack()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [actions])
+  }, [actions, state.dialog])
 
-  const meta = allSections.find((s) => s.id === section) ?? allSections[0]
+  const sections = groups(state.repositories)
+  const meta = sections.flatMap((g) => g.items).find((s) => s.id === section)
+  // Uma seção de repositório pode ser aberta pela URL antes de o snapshot chegar.
+  const current = meta?.id ?? (section.startsWith('repo:') ? section : 'general')
   const q = query.trim().toLowerCase()
-  const visible = useMemo(
-    () =>
-      groups
-        .map((g) => ({
-          ...g,
-          items: g.items.filter((i) => !q || `${i.label} ${i.keywords}`.toLowerCase().includes(q)),
-        }))
-        .filter((g) => g.items.length),
-    [q],
-  )
+  const visible = sections
+    .map((g) => ({ ...g, items: g.items.filter((i) => !q || `${i.label} ${i.keywords}`.toLowerCase().includes(q)) }))
+    .filter((g) => g.items.length || (g.label === 'Repositories' && !q))
 
-  const Page = pages[meta.id]
+  const Page = pages[current]
   const go = (id: string) => actions.go({ name: 'settings', section: id })
 
   return (
@@ -98,11 +74,17 @@ export function SettingsView({ section }: { section: string }) {
                 <span>{g.label}</span>
               </div>
               {g.items.map((i) => (
-                <button key={i.id} className="nav-item" aria-current={i.id === meta.id ? 'page' : undefined} onClick={() => go(i.id)}>
+                <button key={i.id} className="nav-item" aria-current={i.id === current ? 'page' : undefined} onClick={() => go(i.id)}>
                   {i.icon ? <i.icon size={16} className="icon" aria-hidden="true" /> : <span className="repo-dot" aria-hidden="true">{i.label[0].toUpperCase()}</span>}
                   {i.label}
                 </button>
               ))}
+              {g.label === 'Repositories' && (
+                <button className="nav-item" onClick={() => actions.openDialog({ type: 'repository' })}>
+                  <Plus size={16} className="icon" aria-hidden="true" />
+                  Add repository
+                </button>
+              )}
             </section>
           ))}
           {!visible.length && <p className="empty-line">No settings match “{query}”.</p>}
@@ -111,8 +93,8 @@ export function SettingsView({ section }: { section: string }) {
 
       <main className="settings-main">
         <div className="settings-page">
-          <h1 className="title">{meta.label}</h1>
-          {meta.id.startsWith('repo:') ? <Repository id={meta.id.slice(5)} /> : Page && <Page />}
+          <h1 className="title">{meta?.label ?? (current.startsWith('repo:') ? 'Repository' : 'General')}</h1>
+          {current.startsWith('repo:') ? <Repository id={current.slice(5)} /> : Page && <Page />}
         </div>
       </main>
     </div>

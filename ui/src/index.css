@@ -1118,7 +1118,7 @@ button.lane:hover .lane-name {
   word-break: break-all;
 }
 
-.perm pre::before {
+.perm pre[data-shell]::before {
   content: '$ ';
   color: var(--faint);
 }
@@ -1915,6 +1915,116 @@ button.lane:hover .lane-name {
   display: none;
 }
 
+/* ── Estado vindo do daemon ────────────────────────────────────────────────────────── */
+.notices {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(440px, calc(100vw - 32px));
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.notice[data-tone='negative'] {
+  border-color: var(--negative);
+}
+
+.form-error {
+  margin-top: 12px;
+  color: var(--negative);
+  overflow-wrap: anywhere;
+}
+
+.form-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+}
+
+.form-bar .form-error {
+  margin: 0;
+}
+
+.status[data-tone='negative'] {
+  color: var(--negative);
+}
+
+.chat-note {
+  color: var(--muted);
+}
+
+.chat-note[data-tone='negative'] {
+  color: var(--negative);
+  overflow-wrap: anywhere;
+}
+
+.msg-assistant pre,
+.msg-user pre,
+.perm-plan pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: var(--raised);
+  border-radius: var(--radius-chip);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg-user pre {
+  background: var(--surface);
+}
+
+/* um item flex não encolhe abaixo do conteúdo: sem isto o chat não rola */
+.transcript > * {
+  flex-shrink: 0;
+}
+
+.tool summary {
+  margin-left: 24px;
+  cursor: pointer;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.tool pre {
+  max-height: 320px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.perm-desc {
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.perm-plan {
+  margin-bottom: 14px;
+  white-space: pre-wrap;
+}
+
+.perm-rule {
+  height: auto;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* ── Tablet e telefone ─────────────────────────────────────────────────────────────── */
 @media (max-width: 1100px) {
   .ws,
@@ -1925,40 +2035,6 @@ button.lane:hover .lane-name {
 
   .ws-main {
     flex: 1;
-  }
-
-  .ws:not([data-pane='chat']) .ws-main {
-    flex: none;
-  }
-
-  .right-pane {
-    flex: 1;
-    border-left: 0;
-  }
-
-  .ws[data-pane='chat'] .right-pane,
-  .ws:not([data-pane='chat']) .chat-pane {
-    display: none;
-  }
-
-  .ws[data-pane='changes'] .dock,
-  .ws[data-pane='terminal'] .upper,
-  .ws[data-pane='terminal'] .rp-top {
-    display: none;
-  }
-
-  .ws[data-pane='terminal'] .dock {
-    flex: 1;
-    height: auto !important;
-    border-top: 0;
-  }
-
-  .dock-handle {
-    display: none;
-  }
-
-  .pane-switch {
-    display: flex;
   }
 
   .kpis {

@@ -152,7 +152,7 @@ CREATE TABLE pull_request_links (
 
 **Session.state:** `idle ⇄ running`, `running → waiting_for_user` (permissão ou pergunta), `running → failed`, qualquer um `→ archived`. Na partida do daemon, `running` e `waiting_for_user` voltam a `idle` (não há mais processo vivo; a conversa continua com `--resume`).
 
-**Nomes na UI:** o protótipo usa `waiting` onde o banco usa `waiting_for_user`, e o modo de permissão `accept-edits` corresponde a `acceptEdits` na CLI do Claude Code. O mapeamento é feito na borda (API e adapter).
+**Nomes na UI:** a UI mostra `waiting_for_user` como "Waiting for you", e o modo de permissão `accept-edits` corresponde a `acceptEdits` na CLI do Claude Code. O mapeamento é feito na borda (API e adapter).
 
 ## Convenções
 

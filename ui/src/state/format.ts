@@ -8,6 +8,31 @@ export function duration(min: number): string {
   return m ? `${h} h ${String(m).padStart(2, '0')} min` : `${h} h`
 }
 
+export const money = (usd: number): string => `$${usd.toFixed(2)}`
+
 export const NEW_SESSION = 'New session'
 
-export const MODELS = ['Sonnet 5.5', 'Opus 5.5', 'Haiku 5.5']
+/** `value` vai para `claude --model`; vazio usa o padrão do Claude Code. */
+export const MODELS = [
+  { value: '', label: 'Default model' },
+  { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+  { value: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { value: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+]
+
+export const modelLabel = (model: string | null): string =>
+  MODELS.find((m) => m.value === (model ?? ''))?.label ?? model ?? ''
+
+export const MODES = [
+  { value: 'ask', label: 'Ask' },
+  { value: 'plan', label: 'Plan' },
+  { value: 'accept-edits', label: 'Accept edits' },
+] as const
+
+/** Título de sessão a partir da primeira mensagem. */
+export function titleFrom(text: string): string {
+  const line = text.trim().split('\n')[0]
+  return line.length > 40 ? `${line.slice(0, 39)}…` : line
+}
+
+export const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))

@@ -1,30 +1,31 @@
 import { useState } from 'react'
 import { ChevronDown, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
-import { repos } from '../mock/data'
-import { displayState, needsYou, repoName, statusLabel, statusOrder } from '../state/derive'
+import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import type { Workspace } from '../types'
 import { BrandMark, StateIcon } from './parts'
 
-const shortState: Record<string, string> = {
+const shortState: Partial<Record<DisplayState, string>> = {
   running: 'working',
   waiting: 'waiting',
   failed: 'failed',
+  error: 'error',
   creating: 'creating',
 }
 
 export function Sidebar() {
   const { state, actions } = useStore()
   const [scope, setScope] = useState('all')
-  const { workspaces, sessions, route } = state
+  const { workspaces, sessions, repositories, route } = state
 
   const needs = needsYou(workspaces, sessions).length
-  const visible = scope === 'all' ? workspaces : workspaces.filter((w) => w.repoId === scope)
+  // Um repositório removido não pode continuar filtrando.
+  const repo = repositories.some((r) => r.id === scope) ? scope : 'all'
+  const visible = repo === 'all' ? workspaces : workspaces.filter((w) => w.repositoryId === repo)
 
   const row = (w: Workspace) => {
     const ds = displayState(w, sessions)
     const current = route.name === 'workspace' && route.id === w.id
-    const right = w.pr ? `#${w.pr.number}` : (shortState[ds] ?? '')
     return (
       <button
         key={w.id}
@@ -37,9 +38,9 @@ export function Sidebar() {
           <StateIcon state={ds} done={w.status === 'done'} />
         </span>
         <span className="ws-name">{w.name}</span>
-        <span className="ws-state mono">{right}</span>
+        <span className="ws-state mono">{shortState[ds]}</span>
         <span className="ws-sub">
-          {scope === 'all' ? `${repoName(w.repoId)} · ` : ''}
+          {repo === 'all' ? `${repoName(repositories, w.repositoryId)} · ` : ''}
           {w.branch}
         </span>
       </button>
@@ -55,9 +56,9 @@ export function Sidebar() {
 
       <label className="scope">
         <span className="sr-only">Repository</span>
-        <select value={scope} onChange={(e) => setScope(e.target.value)}>
+        <select value={repo} onChange={(e) => setScope(e.target.value)}>
           <option value="all">All repositories</option>
-          {repos.map((r) => (
+          {repositories.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
             </option>
@@ -94,11 +95,11 @@ export function Sidebar() {
             </section>
           )
         })}
-        {!visible.length && <p className="empty-line">No workspaces in this repository.</p>}
+        {state.loaded && !visible.length && <p className="empty-line">No workspaces yet.</p>}
       </div>
 
       <div className="sidebar-foot">
-        <button className="btn btn--primary" onClick={() => actions.openDialog(true)}>
+        <button className="btn btn--primary" disabled={!state.loaded} onClick={() => actions.openDialog({ type: 'workspace' })}>
           <Plus size={16} className="icon" aria-hidden="true" />
           New workspace
         </button>

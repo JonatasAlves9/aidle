@@ -20,15 +20,14 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - Registrar repositório, criar e arquivar workspace (worktree, copy files, setup script). *(feito: `crates/aidle-git` e o serviço de workspaces no daemon)*
 - Criar sessão e conversar com o Claude Code (streaming para a UI). *(feito: `crates/aidle-agent` e o serviço de sessões no daemon)*
 - API REST + WS, token local. *(feito: [api.md](api.md))*
-- UI mínima: sidebar, chat, criar workspace. *(a fazer: o protótipo ainda usa dados falsos)*
+- UI mínima: sidebar, chat, criar workspace. *(feito: [ui.md](ui.md); inclui o cartão de permissão, que estava previsto para o M3)*
 - **Pronto quando:** dá para abrir dois workspaces, rodar dois agentes em paralelo e ver o progresso ao vivo.
-- **Estado:** o daemon faz isso pela API (verificado no macOS com o `claude` real, pelo proxy do Vite). Falta a UI. CI ainda não validou Linux e Windows para o código do M2.
+- **Estado:** pronto e verificado no macOS com o `claude` real, pela UI. CI ainda não validou Linux e Windows para o código do M2.
 
 ## M3: Fluxo de trabalho completo
 - Terminal por workspace (PTY, xterm.js) e script `run` com porta alocada.
 - Diff contra a branch alvo e comentários inline enviados ao agente.
 - Status e seções na sidebar, notificações quando o agente termina ou pede input.
-- Permissões do agente na UI (aprovar/negar).
 - Agentes sobreviverem ao reinício do daemon (processo desacoplado ou supervisor). No M2 o reinício encerra os agentes, e a conversa continua com `--resume`.
 - Responder perguntas do agente (`AskUserQuestion`) pela API e pela UI.
 - `aidle.json` versionado no repositório sobrescrevendo a configuração do banco.
