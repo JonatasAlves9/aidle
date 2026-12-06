@@ -34,6 +34,7 @@ Para rodar e testar, veja [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - [`docs/architecture.md`](docs/architecture.md): componentes, processos e protocolos
 - [`docs/domain-model.md`](docs/domain-model.md): entidades e schema SQLite
 - [`docs/roadmap.md`](docs/roadmap.md): milestones
+- [`docs/ui-prototype.md`](docs/ui-prototype.md): protótipo clicável da UI e decisões de design
 - [`docs/spikes/m1-claude-stream.md`](docs/spikes/m1-claude-stream.md): resultado do spike do Claude Code
 - [`docs/adr/`](docs/adr): registros de decisão
 
