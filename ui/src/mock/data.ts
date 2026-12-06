@@ -311,7 +311,24 @@ export const initialWorkspaces: Workspace[] = [
     base: 'main',
     status: 'review',
     life: 'ready',
-    pr: { number: 48, state: 'open', checks: 'passing' },
+    pr: {
+      number: 48,
+      state: 'open',
+      title: 'Fix invoice rounding on multi-currency totals',
+      description:
+        '## What\n- Round each line item before summing, so totals match the sum of the printed lines\n- Add rounding cases for JPY (no decimals) and KWD (three decimals)\n\n## Notes\nThe old code rounded once at the end, which drifted by one cent on large invoices.',
+      reviewers: [],
+      runs: [
+        { name: 'Test', state: 'passing' },
+        { name: 'Lint', state: 'passing' },
+        { name: 'Build', state: 'passing' },
+        { name: 'Windows build', state: 'failing', optional: true },
+      ],
+      commits: [
+        { sha: '7ac41e2', message: 'fix(invoice): round per line item before summing', ago: '3h ago' },
+        { sha: '19d0b6f', message: 'test(invoice): add JPY and KWD rounding cases', ago: '2h ago' },
+      ],
+    },
     sessionIds: ['denver-1'],
   },
   {
@@ -322,7 +339,24 @@ export const initialWorkspaces: Workspace[] = [
     base: 'main',
     status: 'review',
     life: 'ready',
-    pr: { number: 49, state: 'open', checks: 'failing' },
+    pr: {
+      number: 49,
+      state: 'open',
+      title: 'Add refund endpoint',
+      description:
+        '## What\n- POST /refunds with idempotency key\n- Partial refunds up to the captured amount\n\n## Not done\nWebhook for refund.failed is still missing.',
+      reviewers: ['mara'],
+      runs: [
+        { name: 'Test', state: 'failing' },
+        { name: 'Lint', state: 'passing' },
+        { name: 'Build', state: 'pending' },
+      ],
+      commits: [
+        { sha: 'c8e5a03', message: 'feat(refunds): add POST /refunds', ago: '5h ago' },
+        { sha: '2f4b9d1', message: 'feat(refunds): support partial refunds', ago: '4h ago' },
+        { sha: 'e60a7c8', message: 'test(refunds): idempotency key replay', ago: '4h ago' },
+      ],
+    },
     sessionIds: ['zagreb-1'],
   },
   {
@@ -343,7 +377,18 @@ export const initialWorkspaces: Workspace[] = [
     base: 'main',
     status: 'done',
     life: 'ready',
-    pr: { number: 45, state: 'merged', checks: 'passing' },
+    pr: {
+      number: 45,
+      state: 'merged',
+      title: 'Fix lastmod in sitemap.xml',
+      description: '## What\n- Use the page\'s updated date instead of the build date for `lastmod`',
+      reviewers: ['sam'],
+      runs: [
+        { name: 'Test', state: 'passing' },
+        { name: 'Build', state: 'passing' },
+      ],
+      commits: [{ sha: 'a13d77e', message: 'fix(sitemap): use updated date for lastmod', ago: 'yesterday' }],
+    },
     sessionIds: ['bergen-1'],
   },
 ]
@@ -783,4 +828,11 @@ export const repoScripts: Record<string, { setup: string; run: string; setupLog:
     setupLog: ['Progress: resolved 540, reused 538, downloaded 2', 'Done in 5.8s'],
     runLog: ['> marketing-site@2.0.0 dev', 'astro v5.1.0 started in 612ms', '  Local  http://localhost:4321/'],
   },
+}
+
+/** Checks que o CI do repositório roda num PR novo. */
+export const repoChecks: Record<string, string[]> = {
+  aidle: ['Rust (ubuntu-latest)', 'Rust (macos-latest)', 'Rust (windows-latest)', 'UI'],
+  billing: ['Test', 'Lint', 'Build'],
+  site: ['Test', 'Build'],
 }

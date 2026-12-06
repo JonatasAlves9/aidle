@@ -1,5 +1,5 @@
 import { NOW, repos, waitingSince } from '../mock/data'
-import type { Session, Workspace, WorkspaceStatus } from '../types'
+import type { PullRequest, Session, Workspace, WorkspaceStatus } from '../types'
 
 export type DisplayState = 'creating' | 'failed' | 'waiting' | 'running' | 'idle' | 'none'
 
@@ -58,3 +58,34 @@ export function needsYou(workspaces: Workspace[], sessions: Record<string, Sessi
 }
 
 export const money = (usd: number): string => `$${usd.toFixed(2)}`
+
+export type ChecksState = 'passing' | 'failing' | 'pending'
+
+/** Estado dos checks obrigatórios: os opcionais não mudam o resultado. */
+export function prChecks(pr: PullRequest): ChecksState {
+  const required = pr.runs.filter((r) => !r.optional)
+  if (required.some((r) => r.state === 'failing')) return 'failing'
+  if (required.some((r) => r.state === 'pending')) return 'pending'
+  return 'passing'
+}
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+export function checksSummary(pr: PullRequest): string {
+  if (pr.state === 'merged') return 'Merged'
+  const failing = pr.runs.filter((r) => !r.optional && r.state === 'failing').length
+  const pending = pr.runs.filter((r) => r.state === 'pending').length
+  const state = prChecks(pr)
+  if (state === 'failing') return `${count(failing, 'check')} failing`
+  if (state === 'pending') return `${count(pending, 'check')} pending…`
+  return 'All checks passing'
+}
+
+export function mergeSummary(pr: PullRequest): { text: string; note?: string; ready: boolean } {
+  if (pr.state === 'merged') return { text: 'Merged', ready: false }
+  const state = prChecks(pr)
+  if (state === 'failing') return { text: 'Blocked', note: 'required checks failing', ready: false }
+  if (state === 'pending') return { text: 'Waiting for checks', ready: false }
+  const optional = pr.runs.filter((r) => r.optional && r.state === 'failing').length
+  return { text: 'Ready to merge', note: optional ? `${count(optional, 'optional check')} failing` : undefined, ready: true }
+}

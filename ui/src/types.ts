@@ -15,10 +15,24 @@ export type Repository = {
   name: string
 }
 
+export type CheckRun = {
+  name: string
+  state: 'passing' | 'failing' | 'pending'
+  /** Check opcional: falhar não bloqueia o merge. */
+  optional?: boolean
+}
+
+export type PrCommit = { sha: string; message: string; ago: string }
+
 export type PullRequest = {
   number: number
   state: 'open' | 'merged'
-  checks: 'passing' | 'failing' | 'pending'
+  title: string
+  /** Markdown simples: `## título`, `- item` e parágrafos. */
+  description: string
+  reviewers: string[]
+  runs: CheckRun[]
+  commits: PrCommit[]
 }
 
 export type Workspace = {

@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react'
 import { diffs, fileStats, hhmm, lanes, NOW, WINDOW_START } from '../mock/data'
-import { money, needsYou, repoName } from '../state/derive'
+import { money, needsYou, prChecks, repoName } from '../state/derive'
 import { useStore } from '../state/ctx'
 import { duration, plural } from '../state/format'
 import type { Workspace } from '../types'
@@ -155,8 +155,8 @@ export function Overview() {
             const files = diffs[w.id] ?? []
             const add = files.reduce((s, f) => s + fileStats(f).add, 0)
             const del = files.reduce((s, f) => s + fileStats(f).del, 0)
-            const tone =
-              w.pr?.checks === 'passing' ? 'positive' : w.pr?.checks === 'failing' ? 'negative' : 'neutral'
+            const checks = w.pr ? prChecks(w.pr) : undefined
+            const tone = checks === 'passing' ? 'positive' : checks === 'failing' ? 'negative' : 'neutral'
             return (
               <button key={w.id} className="review-row" onClick={() => open(w)}>
                 <div style={{ minWidth: 0 }}>
@@ -173,7 +173,7 @@ export function Overview() {
                 </div>
                 {w.pr && (
                   <span className="pill" data-tone={tone}>
-                    #{w.pr.number} · checks {w.pr.checks}
+                    #{w.pr.number} · checks {checks}
                   </span>
                 )}
               </button>

@@ -20,6 +20,7 @@ import {
 import { artifacts, diffs, fileStats, repoFiles, repoScripts, type Artifact } from '../mock/data'
 import { useStore } from '../state/ctx'
 import { plural } from '../state/format'
+import { checksSummary, prChecks } from '../state/derive'
 import type { Workspace } from '../types'
 import { ChangesPanel, TerminalPanel } from './RightPanel'
 
@@ -47,10 +48,18 @@ function PrButton({ workspace, changes }: { workspace: Workspace; changes: numbe
   }, [open])
 
   if (workspace.pr) {
+    const pr = workspace.pr
+    const checks = prChecks(pr)
+    const tone = pr.state === 'merged' || checks === 'passing' ? 'positive' : checks === 'failing' ? 'negative' : 'warning'
     return (
-      <span className="pill" data-tone={workspace.pr.state === 'merged' ? 'positive' : 'neutral'}>
-        PR #{workspace.pr.number} {workspace.pr.state}
-      </span>
+      <div className="pr-bar">
+        <button className="btn btn--sm" onClick={() => actions.showPr(workspace.id)} title="Open the pull request">
+          <GitPullRequest size={14} className="icon" aria-hidden="true" />#{pr.number}
+        </button>
+        <span className="pr-status" data-tone={tone}>
+          {checksSummary(pr)}
+        </span>
+      </div>
     )
   }
   if (changes === 0) return null
@@ -156,6 +165,19 @@ function CodeChangesThumb() {
 
 const kindLabel: Record<Artifact['kind'], string> = { md: 'MD', html: 'HTML', png: 'PNG' }
 
+function PrThumb() {
+  return (
+    <svg viewBox="0 0 160 100" width="160" height="100" aria-hidden="true">
+      <rect x="20" y="8" width="120" height="84" rx="4" fill="var(--raised)" stroke="var(--border)" />
+      <circle cx="36" cy="26" r="4" fill="none" stroke="var(--faint)" strokeWidth="2" />
+      <rect x="46" y="23" width="30" height="6" rx="2" fill="var(--faint)" />
+      <rect x="32" y="42" width="96" height="4" rx="2" fill="var(--control)" />
+      <rect x="32" y="52" width="80" height="4" rx="2" fill="var(--control)" />
+      <rect x="32" y="62" width="88" height="4" rx="2" fill="var(--control)" />
+    </svg>
+  )
+}
+
 function ArtifactsView({
   workspace,
   onOpenChanges,
@@ -163,6 +185,7 @@ function ArtifactsView({
   workspace: Workspace
   onOpenChanges: () => void
 }) {
+  const { actions } = useStore()
   const files = diffs[workspace.id] ?? []
   const items = artifacts[workspace.id] ?? []
   const [preview, setPreview] = useState<Artifact | null>(null)
@@ -175,7 +198,8 @@ function ArtifactsView({
     return () => window.removeEventListener('keydown', esc)
   }, [preview])
 
-  if (!files.length && !items.length) {
+  const pr = workspace.pr
+  if (!files.length && !items.length && !pr) {
     return (
       <div className="empty-block">
         No artifacts yet. Files Claude saves to <span className="mono">.context/</span> in this workspace (reports,
@@ -200,6 +224,22 @@ function ArtifactsView({
                 <span className="mono faint">{plural(files.length, 'file')}</span>
               </span>
               <span className="artifact-name">Code changes</span>
+            </button>
+          </li>
+        )}
+        {pr && (
+          <li>
+            <button className="artifact" onClick={() => actions.showPr(workspace.id)}>
+              <span className="artifact-thumb">
+                <PrThumb />
+              </span>
+              <span className="artifact-meta">
+                <span className="mono">#{pr.number}</span>
+                <span className="mono faint">{pr.state === 'merged' ? 'Merged' : 'Open'}</span>
+              </span>
+              <span className="artifact-name" title={pr.title}>
+                {pr.title}
+              </span>
             </button>
           </li>
         )}

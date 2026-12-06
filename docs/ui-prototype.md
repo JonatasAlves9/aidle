@@ -20,6 +20,8 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 | Navegar nos arquivos do repositório, com os alterados marcados M/A | painel direito → All files |
 | Filtrar arquivos por caminho; pedir uma revisão ao agente | ícone de busca e botão Review |
 | Criar PR (botão dividido, com PR em rascunho e copiar branch) | topo do painel direito |
+| Acompanhar o PR: aba "PR #n" com checks (expansíveis), revisores, status de merge, descrição e commits; fazer o merge | aba PR ao lado das sessões; `denver`, `zagreb`, `bergen` |
+| Ver o CI do PR terminar check por check depois de criar o PR | criar PR em qualquer workspace com mudanças |
 | Rodar os scripts Setup/Run do repositório; abrir vários terminais; redimensionar | dock no pé do painel direito |
 | Criar workspace (3 passos de setup) e retomar um setup que falhou | botão "New workspace" / `tallinn` |
 | Iniciar a primeira sessão de um workspace vazio | `kyoto` |
@@ -31,6 +33,7 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 
 - **Estilo:** `data-terminal`, escuro por padrão, com variante clara. Toda seleção (aba, item de navegação, modo) é uma linha de 1 px na cor de destaque, do tamanho do rótulo. A cor de destaque nunca é mais que isso. Números levam sinal no texto, não cor.
 - **Painel direito (inspirado no Conductor):** coluna de altura total. No topo, "Create PR" (botão dividido). Em cima, abas Artifacts / All files / Changes e o botão Review; embaixo, o dock com Setup / Run / Terminal e "+" para novos terminais, com alça para redimensionar e botão de recolher. Desvio deliberado: a aba selecionada usa a linha de 1 px do estilo, não o pill preenchido do Conductor. Em telas estreitas, o alternador Chat / Changes / Terminal mostra uma parte por vez.
+- **Pull request (inspirado no Conductor):** o PR vira uma aba ao lado das sessões, com título, +linhas, resumo dos checks, tabela Branch / Review / Checks / Merge, descrição recolhível e atividade (commits). O topo do painel direito troca "Create PR" por `#n` e o resumo dos checks (texto colorido, sem faixa preenchida). Checks opcionais não bloqueiam o merge. O botão Merge só aparece quando os checks obrigatórios passam.
 - **Shell:** sidebar com rótulos de 264 px (o estilo sorteou uma barra de ícones, mas a navegação do Aidle são os workspaces, que precisam de nome, repositório e estado visíveis). A sidebar nomeia o produto e o escopo (filtro de repositório).
 - **Tipografia:** Public Sans no texto e JetBrains Mono em números e identificadores (branches, caminhos, comandos, custo). Fontes empacotadas com `@fontsource` (funcionam offline, necessário num app local).
 - **Elemento só do Aidle:** a faixa **Parallel runs** do Overview, uma linha do tempo por workspace com o que cada agente fez nos últimos 47 minutos (trabalhando, esperando por você, parado).

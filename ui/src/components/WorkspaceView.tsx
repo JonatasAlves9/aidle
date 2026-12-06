@@ -1,8 +1,9 @@
-import { Check, CircleAlert, GitBranch, LoaderCircle, Plus, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, GitBranch, GitPullRequest, LoaderCircle, Plus, TriangleAlert } from 'lucide-react'
 import { displayState, money, repoName, statusLabel, statusOrder } from '../state/derive'
 import { useStore } from '../state/ctx'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Composer, Transcript } from './Chat'
+import { PrView } from './PrView'
 import { ReviewSidebar } from './ReviewSidebar'
 
 function SetupView({ workspace }: { workspace: Workspace }) {
@@ -56,6 +57,7 @@ function SetupView({ workspace }: { workspace: Workspace }) {
 export function WorkspaceView({ workspace }: { workspace: Workspace }) {
   const { state, actions } = useStore()
   const { sessions, activeSession, pane } = state
+  const prOpen = !!workspace.pr && !!state.prView[workspace.id]
   const ds = displayState(workspace, sessions)
 
   const sessionList = workspace.sessionIds.map((id) => sessions[id]).filter(Boolean)
@@ -121,12 +123,18 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
         <section className="chat-pane" aria-label="Chat">
           <div className="session-bar">
             <div className="tabs" role="tablist" aria-label="Sessions">
+              {workspace.pr && (
+                <button role="tab" className="tab" aria-selected={prOpen} onClick={() => actions.showPr(workspace.id)}>
+                  <GitPullRequest size={14} className="icon" aria-hidden="true" />
+                  PR #{workspace.pr.number}
+                </button>
+              )}
               {sessionList.map((s) => (
                 <button
                   key={s.id}
                   role="tab"
                   className="tab"
-                  aria-selected={session?.id === s.id}
+                  aria-selected={!prOpen && session?.id === s.id}
                   onClick={() => actions.selectSession(workspace.id, s.id)}
                 >
                   {s.state === 'waiting' && (
@@ -150,15 +158,23 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
             >
               <Plus size={16} className="icon" aria-hidden="true" />
             </button>
-            {session && (
+            {session && !prOpen && (
               <div className="meta" aria-label="Session usage">
                 <span>{session.model}</span>
                 <span>{money(session.costUsd)}</span>
               </div>
             )}
           </div>
-          <Transcript session={session} workspaceId={workspace.id} />
-          <Composer workspaceId={workspace.id} session={session} />
+          {prOpen ? (
+            <div className="transcript">
+              <PrView workspace={workspace} />
+            </div>
+          ) : (
+            <>
+              <Transcript session={session} workspaceId={workspace.id} />
+              <Composer workspaceId={workspace.id} session={session} />
+            </>
+          )}
         </section>
       )}
       </div>

@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { Ctx } from './ctx'
 import { NEW_SESSION } from './format'
-import { initialSessions, initialWorkspaces, hhmm, NOW } from '../mock/data'
+import { diffs, initialSessions, initialWorkspaces, hhmm, NOW, repoChecks } from '../mock/data'
 import type {
   ChatEvent,
   DiffComment,
@@ -30,6 +30,8 @@ export type State = {
   workspaces: Workspace[]
   sessions: Record<string, Session>
   activeSession: Record<string, string>
+  /** Workspaces em que a aba do PR (e não uma sessão) está aberta. */
+  prView: Record<string, boolean>
   comments: DiffComment[]
   dialogOpen: boolean
   sidebarOpen: boolean
@@ -43,6 +45,7 @@ type Action =
   | { type: 'sidebar'; open: boolean }
   | { type: 'pane'; pane: Pane }
   | { type: 'active-session'; workspaceId: string; sessionId: string }
+  | { type: 'pr-view'; workspaceId: string; open: boolean }
   | { type: 'add-workspace'; workspace: Workspace }
   | { type: 'patch-workspace'; id: string; patch: Partial<Workspace> }
   | { type: 'add-session'; session: Session }
@@ -81,6 +84,7 @@ const init = (): State => ({
   activeSession: Object.fromEntries(
     initialWorkspaces.filter((w) => w.sessionIds.length).map((w) => [w.id, w.sessionIds[0]]),
   ),
+  prView: {},
   comments: [],
   dialogOpen: false,
   sidebarOpen: false,
@@ -105,7 +109,13 @@ function reducer(state: State, a: Action): State {
     case 'pane':
       return { ...state, pane: a.pane }
     case 'active-session':
-      return { ...state, activeSession: { ...state.activeSession, [a.workspaceId]: a.sessionId } }
+      return {
+        ...state,
+        activeSession: { ...state.activeSession, [a.workspaceId]: a.sessionId },
+        prView: { ...state.prView, [a.workspaceId]: false },
+      }
+    case 'pr-view':
+      return { ...state, prView: { ...state.prView, [a.workspaceId]: a.open } }
     case 'add-workspace':
       return { ...state, workspaces: [...state.workspaces, a.workspace] }
     case 'patch-workspace':
@@ -121,6 +131,7 @@ function reducer(state: State, a: Action): State {
           w.id === a.session.workspaceId ? { ...w, sessionIds: [...w.sessionIds, a.session.id] } : w,
         ),
         activeSession: { ...state.activeSession, [a.session.workspaceId]: a.session.id },
+        prView: { ...state.prView, [a.session.workspaceId]: false },
       }
     case 'patch-session':
       return mapSession(state, a.id, (s) => ({ ...s, ...a.patch }))
@@ -163,6 +174,8 @@ export type Actions = {
   setPane: (p: Pane) => void
   selectSession: (workspaceId: string, sessionId: string) => void
   newSession: (workspaceId: string) => void
+  showPr: (workspaceId: string) => void
+  mergePr: (workspaceId: string) => void
   send: (workspaceId: string, sessionId: string | undefined, text: string) => void
   stop: (sessionId: string) => void
   respond: (sessionId: string, eventId: string, decision: 'allow' | 'always' | 'deny') => void
@@ -382,12 +395,52 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setMode: (id, permissionMode) => dispatch({ type: 'patch-session', id, patch: { permissionMode } }),
       setModel: (id, model) => dispatch({ type: 'patch-session', id, patch: { model } }),
       setStatus: (id, status) => dispatch({ type: 'patch-workspace', id, patch: { status } }),
-      createPr: (id) =>
+      showPr: (workspaceId) => dispatch({ type: 'pr-view', workspaceId, open: true }),
+
+      createPr: (id) => {
+        const w = stateRef.current.workspaces.find((x) => x.id === id)
+        if (!w) return
+        const sid = stateRef.current.activeSession[id] ?? w.sessionIds[0]
+        const title = stateRef.current.sessions[sid]?.title ?? w.branch
+        const files = diffs[id] ?? []
+        const names = repoChecks[w.repoId] ?? ['Test', 'Build']
+        const sha = Math.random().toString(16).slice(2, 9)
         dispatch({
           type: 'patch-workspace',
           id,
-          patch: { pr: { number: 51, state: 'open', checks: 'pending' }, status: 'review' },
-        }),
+          patch: {
+            status: 'review',
+            pr: {
+              number: 51,
+              state: 'open',
+              title,
+              description: `## What\n${files.map((f) => `- ${f.status === 'A' ? 'Add' : 'Update'} \`${f.path}\``).join('\n')}`,
+              reviewers: [],
+              runs: names.map((name) => ({ name, state: 'pending' as const })),
+              commits: [{ sha, message: title, ago: 'just now' }],
+            },
+          },
+        })
+        dispatch({ type: 'pr-view', workspaceId: id, open: true })
+        // O CI do protótipo termina um check de cada vez.
+        names.forEach((_, i) =>
+          later(`pr-${id}`, 1400 * (i + 1), () => {
+            const pr = stateRef.current.workspaces.find((x) => x.id === id)?.pr
+            if (!pr) return
+            dispatch({
+              type: 'patch-workspace',
+              id,
+              patch: { pr: { ...pr, runs: pr.runs.map((r, j) => (j === i ? { ...r, state: 'passing' as const } : r)) } },
+            })
+          }),
+        )
+      },
+
+      mergePr: (id) => {
+        const pr = stateRef.current.workspaces.find((x) => x.id === id)?.pr
+        if (!pr || pr.state === 'merged') return
+        dispatch({ type: 'patch-workspace', id, patch: { pr: { ...pr, state: 'merged' }, status: 'done' } })
+      },
 
       createWorkspace: (repoId, name, base) => {
         const id = name.toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'workspace'
