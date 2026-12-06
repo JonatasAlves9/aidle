@@ -113,6 +113,8 @@ Exposto pelo daemon (HTTP/SSE e stdio) para que um agente controle o app:
 
 ## Configuração por repositório
 
+> **No M2 a configuração vive só no banco** (tabela `repositories`, editada pela API e pela tela de Settings). O arquivo versionado abaixo é o plano para depois, como camada que sobrescreve o banco; o daemon ainda não o lê.
+
 Arquivo versionado na raiz do repo (nome provisório `aidle.json`):
 
 ```json

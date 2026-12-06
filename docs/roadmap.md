@@ -29,6 +29,9 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - Diff contra a branch alvo e comentários inline enviados ao agente.
 - Status e seções na sidebar, notificações quando o agente termina ou pede input.
 - Permissões do agente na UI (aprovar/negar).
+- Agentes sobreviverem ao reinício do daemon (processo desacoplado ou supervisor). No M2 o reinício encerra os agentes, e a conversa continua com `--resume`.
+- Responder perguntas do agente (`AskUserQuestion`) pela API e pela UI.
+- `aidle.json` versionado no repositório sobrescrevendo a configuração do banco.
 - **Pronto quando:** dá para ir de "criar workspace" até "mudança revisada" sem sair do app.
 
 ## M4: GitHub e empacotamento
