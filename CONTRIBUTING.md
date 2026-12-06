@@ -12,6 +12,7 @@ Projeto privado por enquanto (licença e CLA ainda não definidos, ver ADR 0004 
 |---|---|
 | `crates/aidle-daemon` | Daemon headless (API local, orquestração) |
 | `crates/aidle-store` | Armazenamento SQLite e migrações |
+| `crates/aidle-git` | Worktrees git, cópia de arquivos e execução de scripts |
 | `ui/` | UI web (Vite + React + TypeScript) |
 | `desktop/` | Shell Tauri (a fazer, M4) |
 | `spikes/` | Experimentos descartáveis, fora do workspace Cargo |

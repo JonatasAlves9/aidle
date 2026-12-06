@@ -1,0 +1,181 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+
+use tokio::process::Command;
+
+use crate::error::{GitError, Result};
+use crate::names::validate_branch_name;
+
+/// Informações detectadas ao registrar um repositório.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoInfo {
+    /// Raiz do repositório (`git rev-parse --show-toplevel`).
+    pub root: PathBuf,
+    /// Nome da pasta da raiz.
+    pub name: String,
+    pub remote_url: Option<String>,
+    /// `origin/HEAD` se existir; senão a branch atual; senão `main`.
+    pub default_branch: String,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CreateWorktree<'a> {
+    pub repo: &'a Path,
+    /// Diretório do worktree (não pode existir).
+    pub path: &'a Path,
+    /// Branch nova, criada a partir de `base`.
+    pub branch: &'a str,
+    /// Branch, tag ou commit de partida (`main`, `origin/main`).
+    pub base: &'a str,
+}
+
+/// Fachada do `git`. Clonar é barato: todos os clones compartilham os mesmos locks.
+#[derive(Clone, Default)]
+pub struct Git {
+    locks: Arc<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>>,
+}
+
+impl Git {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Um mutex por repositório: worktrees compartilham o `.git`, e `worktree add/remove`
+    /// simultâneos disputam locks internos do git.
+    fn lock_for(&self, repo: &Path) -> Arc<tokio::sync::Mutex<()>> {
+        let mut map = self.locks.lock().unwrap_or_else(|e| e.into_inner());
+        map.entry(repo.to_path_buf()).or_default().clone()
+    }
+
+    pub async fn detect_repo(&self, path: &Path) -> Result<RepoInfo> {
+        let top = git(path, &["rev-parse", "--show-toplevel"])
+            .await
+            .map_err(|_| GitError::NotARepository(path.to_path_buf()))?;
+        let root = PathBuf::from(top);
+        let name = root
+            .file_name()
+            .map_or_else(|| "repo".into(), |n| n.to_string_lossy().into_owned());
+        let remote_url = git(&root, &["remote", "get-url", "origin"]).await.ok();
+        let default_branch = match git(
+            &root,
+            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        )
+        .await
+        {
+            Ok(r) => r.strip_prefix("origin/").unwrap_or(&r).to_string(),
+            Err(_) => git(&root, &["symbolic-ref", "--short", "HEAD"])
+                .await
+                .unwrap_or_else(|_| "main".into()),
+        };
+        Ok(RepoInfo {
+            root,
+            name,
+            remote_url,
+            default_branch,
+        })
+    }
+
+    /// Branches locais e remotas (`main`, `origin/main`), sem `origin/HEAD`.
+    pub async fn list_branches(&self, repo: &Path) -> Result<Vec<String>> {
+        let out = git(
+            repo,
+            &[
+                "for-each-ref",
+                "--format=%(refname:short)",
+                "refs/heads",
+                "refs/remotes",
+            ],
+        )
+        .await?;
+        Ok(out
+            .lines()
+            .filter(|l| !l.is_empty() && *l != "origin" && !l.ends_with("/HEAD"))
+            .map(String::from)
+            .collect())
+    }
+
+    pub async fn branch_exists(&self, repo: &Path, branch: &str) -> Result<bool> {
+        let r = format!("refs/heads/{branch}");
+        Ok(git(repo, &["show-ref", "--verify", "--quiet", &r])
+            .await
+            .is_ok())
+    }
+
+    /// `git worktree add -b <branch> <path> <base>`.
+    pub async fn create_worktree(&self, req: CreateWorktree<'_>) -> Result<()> {
+        validate_branch_name(req.branch)?;
+        git(req.repo, &["check-ref-format", "--branch", req.branch])
+            .await
+            .map_err(|_| GitError::InvalidName(format!("branch {:?}", req.branch)))?;
+        if req.path.exists() {
+            return Err(GitError::InvalidPath(format!(
+                "{} já existe",
+                req.path.display()
+            )));
+        }
+        if let Some(parent) = req.path.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        let path = req.path.to_string_lossy();
+        let lock = self.lock_for(req.repo);
+        let _guard = lock.lock().await;
+        git(
+            req.repo,
+            &["worktree", "add", "-b", req.branch, &path, req.base],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Remove o worktree. A **branch é mantida** (o trabalho não se perde ao arquivar).
+    /// Idempotente: se o diretório já sumiu, só limpa o registro do git.
+    pub async fn remove_worktree(&self, repo: &Path, path: &Path, force: bool) -> Result<()> {
+        let lock = self.lock_for(repo);
+        let _guard = lock.lock().await;
+        if path.exists() {
+            let p = path.to_string_lossy();
+            let mut args = vec!["worktree", "remove"];
+            if force {
+                args.push("--force");
+            }
+            args.push(&p);
+            git(repo, &args).await?;
+        }
+        git(repo, &["worktree", "prune"]).await?;
+        Ok(())
+    }
+
+    /// `git branch -d` (ou `-D` com `force`).
+    pub async fn delete_branch(&self, repo: &Path, branch: &str, force: bool) -> Result<()> {
+        validate_branch_name(branch)?;
+        let lock = self.lock_for(repo);
+        let _guard = lock.lock().await;
+        git(repo, &["branch", if force { "-D" } else { "-d" }, branch]).await?;
+        Ok(())
+    }
+}
+
+/// Roda `git` em `cwd` e devolve o stdout sem espaços nas pontas.
+async fn git(cwd: &Path, args: &[&str]) -> Result<String> {
+    let out = Command::new("git")
+        // Caminhos longos no Windows; ignorado nos outros SOs.
+        .args(["-c", "core.longpaths=true"])
+        .args(args)
+        .current_dir(cwd)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(GitError::Command {
+            args: args.join(" "),
+            status: out.status.to_string(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        })
+    }
+}

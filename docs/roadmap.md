@@ -17,7 +17,7 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 
 ## M2: Núcleo local (MVP técnico)
 - Store SQLite e migrações. *(feito: `crates/aidle-store`, ADR 0007)*
-- Registrar repositório, criar e arquivar workspace (worktree, copy files, setup script).
+- Registrar repositório, criar e arquivar workspace (worktree, copy files, setup script). *(worktrees, copy files e scripts: `crates/aidle-git`; orquestração no daemon, a fazer)*
 - Criar sessão e conversar com o Claude Code (streaming para a UI).
 - API REST + WS, token local.
 - UI mínima: sidebar, chat, criar workspace.
