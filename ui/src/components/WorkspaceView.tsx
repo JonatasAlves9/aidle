@@ -1,0 +1,185 @@
+import { Check, CircleAlert, GitBranch, GitPullRequest, LoaderCircle, Plus, TriangleAlert } from 'lucide-react'
+import { displayState, money, repoName, statusLabel, statusOrder } from '../state/derive'
+import { useStore } from '../state/ctx'
+import type { Workspace, WorkspaceStatus } from '../types'
+import { Composer, Transcript } from './Chat'
+import { PrView } from './PrView'
+import { ReviewSidebar } from './ReviewSidebar'
+
+function SetupView({ workspace }: { workspace: Workspace }) {
+  const { actions } = useStore()
+  const setup = workspace.setup
+  const failed = workspace.life === 'failed'
+  return (
+    <div className="canvas">
+      <section className="card setup-card" aria-labelledby="setup-h">
+        <h2 id="setup-h" style={{ fontSize: 16, fontWeight: 600 }}>
+          {failed ? 'Setup failed' : 'Creating workspace'}
+        </h2>
+        <p className="muted" style={{ marginTop: 4 }}>
+          {failed
+            ? 'The worktree exists, but the setup script did not finish. Claude has not started.'
+            : `Preparing ${workspace.branch} from ${workspace.base}.`}
+        </p>
+        <ol className="setup-steps">
+          {setup?.steps.map((step, i) => {
+            const done = i < (setup?.done ?? 0)
+            const current = i === (setup?.done ?? 0)
+            return (
+              <li key={step} data-s={done ? 'done' : current ? 'current' : 'todo'}>
+                {done ? (
+                  <Check size={16} className="icon" stroke="var(--positive)" aria-label="Done" role="img" />
+                ) : current && failed ? (
+                  <TriangleAlert size={16} className="icon" stroke="var(--negative)" aria-label="Failed" role="img" />
+                ) : current ? (
+                  <LoaderCircle size={16} className="icon spin" aria-label="In progress" role="img" />
+                ) : (
+                  <span style={{ width: 16 }} />
+                )}
+                {step}
+              </li>
+            )
+          })}
+        </ol>
+        {failed && setup?.error && <div className="setup-error">{setup.error}</div>}
+        {failed && (
+          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+            <button className="btn btn--primary" onClick={() => actions.retrySetup(workspace.id)}>
+              Retry setup
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+export function WorkspaceView({ workspace }: { workspace: Workspace }) {
+  const { state, actions } = useStore()
+  const { sessions, activeSession, pane } = state
+  const prOpen = !!workspace.pr && !!state.prView[workspace.id]
+  const ds = displayState(workspace, sessions)
+
+  const sessionList = workspace.sessionIds.map((id) => sessions[id]).filter(Boolean)
+  const session = sessions[activeSession[workspace.id] ?? ''] ?? sessionList[0]
+  const ready = workspace.life === 'ready'
+
+  const stateTone = ds === 'waiting' ? 'warning' : ds === 'failed' ? 'negative' : undefined
+  const stateText =
+    ds === 'running' ? 'Working' : ds === 'waiting' ? 'Waiting for you' : ds === 'failed' ? 'Setup failed' : ds === 'creating' ? 'Creating' : ''
+
+  return (
+    <div className="ws" data-pane={pane} data-ready={ready}>
+      <div className="ws-main">
+      <header className="ws-head">
+        <div className="ws-head-top">
+          <div style={{ minWidth: 0 }}>
+            <h1 className="title">{workspace.name}</h1>
+            <div className="ws-meta">
+              <span>{repoName(workspace.repoId)}</span>
+              <span className="branch">
+                <GitBranch size={14} className="icon" style={{ verticalAlign: -2, marginRight: 6 }} aria-hidden="true" />
+                {workspace.branch} → {workspace.base}
+              </span>
+              {stateText && (
+                <span className="pill" data-tone={stateTone}>
+                  {stateText}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="ws-head-actions">
+            <label>
+              <span className="sr-only">Workspace status</span>
+              <select
+                className="status-select"
+                value={workspace.status}
+                onChange={(e) => actions.setStatus(workspace.id, e.target.value as WorkspaceStatus)}
+              >
+                {statusOrder.map((s) => (
+                  <option key={s} value={s}>
+                    {statusLabel[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {ready && (
+          <div className="tabs pane-switch" role="tablist" aria-label="Panels" style={{ marginTop: 8 }}>
+            {(['chat', 'changes', 'terminal'] as const).map((p) => (
+              <button key={p} role="tab" className="tab" aria-selected={pane === p} onClick={() => actions.setPane(p)}>
+                {p === 'chat' ? 'Chat' : p === 'changes' ? 'Changes' : 'Terminal'}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+
+      {!ready ? (
+        <SetupView workspace={workspace} />
+      ) : (
+        <section className="chat-pane" aria-label="Chat">
+          <div className="session-bar">
+            <div className="tabs" role="tablist" aria-label="Sessions">
+              {workspace.pr && (
+                <button role="tab" className="tab" aria-selected={prOpen} onClick={() => actions.showPr(workspace.id)}>
+                  <GitPullRequest size={14} className="icon" aria-hidden="true" />
+                  PR #{workspace.pr.number}
+                </button>
+              )}
+              {sessionList.map((s) => (
+                <button
+                  key={s.id}
+                  role="tab"
+                  className="tab"
+                  aria-selected={!prOpen && session?.id === s.id}
+                  onClick={() => actions.selectSession(workspace.id, s.id)}
+                >
+                  {s.state === 'waiting' && (
+                    <CircleAlert size={14} className="icon" stroke="var(--warning)" aria-label="Waiting for you" role="img" />
+                  )}
+                  {s.title}
+                </button>
+              ))}
+              {!sessionList.length && (
+                <span className="tab" aria-selected="true">
+                  New session
+                </span>
+              )}
+            </div>
+            <button
+              className="icon-btn session-add"
+              aria-label="New session"
+              title="New session"
+              disabled={!!session && session.events.length === 0}
+              onClick={() => actions.newSession(workspace.id)}
+            >
+              <Plus size={16} className="icon" aria-hidden="true" />
+            </button>
+            {session && !prOpen && (
+              <div className="meta" aria-label="Session usage">
+                <span>{session.model}</span>
+                <span>{money(session.costUsd)}</span>
+              </div>
+            )}
+          </div>
+          {prOpen ? (
+            <div className="transcript">
+              <PrView workspace={workspace} />
+            </div>
+          ) : (
+            <>
+              <Transcript session={session} workspaceId={workspace.id} />
+              <Composer workspaceId={workspace.id} session={session} />
+            </>
+          )}
+        </section>
+      )}
+      </div>
+
+      {ready && <ReviewSidebar key={workspace.id} workspace={workspace} />}
+    </div>
+  )
+}
