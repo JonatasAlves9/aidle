@@ -2,7 +2,7 @@
 
 Orquestrador open source para rodar vários agentes de código em paralelo, cada um isolado num git worktree.
 
-> Status: fase de design. Ainda não há código. Veja `docs/`.
+> Status: esqueleto do M0 pronto e validado só no macOS (o CI ainda não rodou); spike M1 concluído. O daemon só tem `/health`. Veja `docs/roadmap.md`.
 
 ## Decisões já tomadas
 
@@ -17,11 +17,24 @@ Orquestrador open source para rodar vários agentes de código em paralelo, cada
 | Nome | Aidle |
 | Modelo de negócio | Núcleo aberto + serviços/planos pagos (ver ADR 0005) |
 
+## Estrutura
+
+| Pasta | Conteúdo |
+|---|---|
+| `crates/aidle-daemon` | Daemon headless (Rust) |
+| `ui/` | UI web (Vite + React + TS) |
+| `desktop/` | Shell Tauri (a fazer, M4) |
+| `spikes/` | Experimentos descartáveis |
+| `docs/` | Design, roadmap e ADRs |
+
+Para rodar e testar, veja [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## Documentação
 
 - [`docs/architecture.md`](docs/architecture.md): componentes, processos e protocolos
 - [`docs/domain-model.md`](docs/domain-model.md): entidades e schema SQLite
 - [`docs/roadmap.md`](docs/roadmap.md): milestones
+- [`docs/spikes/m1-claude-stream.md`](docs/spikes/m1-claude-stream.md): resultado do spike do Claude Code
 - [`docs/adr/`](docs/adr): registros de decisão
 
 ## Licença

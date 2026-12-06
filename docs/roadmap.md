@@ -7,6 +7,7 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - CONTRIBUTING. Licença e cabeçalhos SPDX ficam para quando a licença for definida (ADR 0004/0005).
 - Definir nome e domínio.
 - **Pronto quando:** CI verde em macOS, Linux e Windows com "hello world" do daemon.
+- **Estado:** monorepo, daemon com `/health` (teste de integração), UI com checagem do daemon e workflow de CI criados. Fmt, clippy, testes, lint e build passam **no macOS**. O CI em si ainda **não rodou**: falta repositório remoto. Linux e Windows continuam sem validação. Shell Tauri e nome/domínio ficam pendentes (Tauri entra no M4).
 
 ## M1: Spike de agente (reduz o maior risco)
 - Rodar Claude Code por `stream-json` e comparar com o Agent SDK.

@@ -1,0 +1,4 @@
+# Fim de linha LF em todos os SOs, para `cargo fmt --check` e diffs não variarem no Windows.
+* text=auto eol=lf
+*.png binary
+*.ico binary

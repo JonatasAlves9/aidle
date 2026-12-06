@@ -1,0 +1,28 @@
+[package]
+name = "aidle-daemon"
+description = "Daemon headless do Aidle: API local, orquestração de agentes e armazenamento."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "aidle_daemon"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aidle-daemon"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
