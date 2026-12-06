@@ -107,6 +107,29 @@ async fn cria_e_remove_worktree_mantendo_a_branch() {
 }
 
 #[tokio::test]
+async fn ref_exists_e_is_dirty() {
+    let (d, repo) = init_repo();
+    let git = Git::new();
+    assert!(git.ref_exists(&repo, "main").await.unwrap());
+    assert!(git.ref_exists(&repo, "HEAD").await.unwrap());
+    for bad in ["nao-existe", "", "--help"] {
+        assert!(!git.ref_exists(&repo, bad).await.unwrap(), "{bad:?}");
+    }
+    let wt = d.path().join("wt");
+    git.create_worktree(CreateWorktree {
+        repo: &repo,
+        path: &wt,
+        branch: "b",
+        base: "main",
+    })
+    .await
+    .unwrap();
+    assert!(!git.is_dirty(&wt).await.unwrap());
+    std::fs::write(wt.join("novo.txt"), "x").unwrap();
+    assert!(git.is_dirty(&wt).await.unwrap());
+}
+
+#[tokio::test]
 async fn remover_worktree_sujo_exige_force() {
     let (d, repo) = init_repo();
     let git = Git::new();

@@ -1,0 +1,59 @@
+use std::ops::Deref;
+use std::sync::Arc;
+
+use aidle_agent::AgentAdapter;
+use aidle_git::Git;
+use aidle_store::{Store, StoreError};
+
+use crate::bus::Bus;
+use crate::config::Config;
+use crate::error::{CoreError, Result};
+
+pub struct Inner {
+    pub config: Config,
+    pub store: Store,
+    pub git: Git,
+    pub bus: Bus,
+    pub agent: Arc<dyn AgentAdapter>,
+}
+
+/// O núcleo do daemon: store, git, agente e bus. Barato de clonar (é um `Arc`).
+/// A API HTTP e os testes falam só com ele.
+#[derive(Clone)]
+pub struct Core {
+    inner: Arc<Inner>,
+}
+
+impl Deref for Core {
+    type Target = Inner;
+    fn deref(&self) -> &Inner {
+        &self.inner
+    }
+}
+
+impl Core {
+    pub fn new(config: Config, store: Store, agent: Arc<dyn AgentAdapter>) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                config,
+                store,
+                git: Git::new(),
+                bus: Bus::new(),
+                agent,
+            }),
+        }
+    }
+
+    /// Roda uma operação do store fora das threads async (o store é síncrono, ADR 0007).
+    pub async fn db<T, F>(&self, f: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Store) -> std::result::Result<T, StoreError> + Send + 'static,
+    {
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || f(&store))
+            .await
+            .map_err(|e| CoreError::Internal(e.to_string()))?
+            .map_err(Into::into)
+    }
+}

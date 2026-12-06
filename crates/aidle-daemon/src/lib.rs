@@ -1,10 +1,19 @@
-//! Núcleo do daemon do Aidle.
-//!
-//! Neste marco (M0) só existe o servidor HTTP com `/health`, para validar
-//! build, testes e CI nos três sistemas operacionais.
+//! Núcleo do daemon do Aidle: orquestra store, git e agentes, e expõe a API local.
+
+mod bus;
+mod config;
+mod core;
+mod error;
+mod workspaces;
 
 use axum::{Json, Router, routing::get};
 use serde::Serialize;
+
+pub use bus::{Bus, ServerEvent};
+pub use config::Config;
+pub use core::Core;
+pub use error::{CoreError, Result};
+pub use workspaces::{ArchiveOutcome, NewWorkspaceRequest, SETUP_STEPS};
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Health {

@@ -103,6 +103,22 @@ impl Git {
             .is_ok())
     }
 
+    /// A referência (branch, tag ou commit) existe e aponta para um commit.
+    pub async fn ref_exists(&self, repo: &Path, name: &str) -> Result<bool> {
+        if name.is_empty() || name.starts_with('-') {
+            return Ok(false);
+        }
+        let spec = format!("{name}^{{commit}}");
+        Ok(git(repo, &["rev-parse", "--verify", "--quiet", &spec])
+            .await
+            .is_ok())
+    }
+
+    /// Há alterações não commitadas (inclusive arquivos novos) no worktree.
+    pub async fn is_dirty(&self, worktree: &Path) -> Result<bool> {
+        Ok(!git(worktree, &["status", "--porcelain"]).await?.is_empty())
+    }
+
     /// `git worktree add -b <branch> <path> <base>`.
     pub async fn create_worktree(&self, req: CreateWorktree<'_>) -> Result<()> {
         validate_branch_name(req.branch)?;

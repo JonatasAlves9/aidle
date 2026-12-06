@@ -1,0 +1,403 @@
+//! Repositórios e workspaces: registrar, criar (worktree → copy files → setup), retomar um setup
+//! que falhou e arquivar.
+
+use std::path::{Path, PathBuf};
+
+use aidle_git::{
+    CopyReport, CreateWorktree, ScriptEnv, ScriptSpec, copy_files, run_script,
+    validate_workspace_name,
+};
+use aidle_store::{NewRepository, NewWorkspace, Repository, Workspace, WorkspaceState};
+
+use crate::bus::ServerEvent;
+use crate::core::Core;
+use crate::error::{CoreError, Result};
+
+/// Passos da criação, na ordem. `workspaces.setup_step` conta quantos já terminaram.
+pub const SETUP_STEPS: [&str; 3] = ["Create worktree", "Copy files", "Run setup script"];
+
+const PORT_START: i64 = 5100;
+const PORT_STEP: i64 = 10;
+
+/// Nomes automáticos quando o usuário não escolhe um.
+const NAMES: &[&str] = &[
+    "lisbon", "kyoto", "denver", "zagreb", "bergen", "tallinn", "oslo", "porto", "quito", "lima",
+    "cairo", "hanoi", "riga", "turin", "malmo", "split", "vienna", "dublin", "seoul", "perth",
+];
+
+#[derive(Debug, Clone, Default)]
+pub struct NewWorkspaceRequest {
+    pub repository_id: String,
+    /// Vazio gera um nome automático.
+    pub name: Option<String>,
+    /// Vazio usa a branch padrão do repositório.
+    pub base_branch: Option<String>,
+    /// Vazio usa `<prefixo><nome>`.
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ArchiveOutcome {
+    pub workspace: Workspace,
+    /// O script de archive falhou ou estourou o tempo; o workspace foi arquivado mesmo assim.
+    pub warning: Option<String>,
+}
+
+/// Troca o que não serve em nome de pasta por `-`.
+fn slug(s: &str) -> String {
+    let t: String = s
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let t = t.trim_matches(|c| c == '-' || c == '.').to_string();
+    if t.is_empty() { "repo".into() } else { t }
+}
+
+fn nonempty(s: &Option<String>) -> Option<&str> {
+    s.as_deref().map(str::trim).filter(|s| !s.is_empty())
+}
+
+impl Core {
+    /// Registra um repositório local (qualquer pasta dentro dele serve).
+    pub async fn register_repository(&self, path: &Path) -> Result<Repository> {
+        let info = self.git.detect_repo(path).await?;
+        let root = info.root.to_string_lossy().into_owned();
+        let new = NewRepository {
+            name: info.name,
+            path: root.clone(),
+            remote_url: info.remote_url,
+            default_branch: Some(info.default_branch),
+            ..Default::default()
+        };
+        // O UNIQUE do banco também protege, mas a mensagem fica melhor assim.
+        if self
+            .db(move |s| s.find_repository_by_path(&root))
+            .await?
+            .is_some()
+        {
+            return Err(CoreError::Conflict(format!(
+                "repositório já registrado: {}",
+                new.path
+            )));
+        }
+        self.db(move |s| s.create_repository(new)).await
+    }
+
+    /// Cria o registro (`creating`) e dispara o provisionamento em segundo plano. O progresso
+    /// chega pelo bus (`WorkspaceUpdated`).
+    pub async fn create_workspace(&self, req: NewWorkspaceRequest) -> Result<Workspace> {
+        let repo_id = req.repository_id.clone();
+        let repo = self.db(move |s| s.get_repository(&repo_id)).await?;
+        let repo_path = PathBuf::from(&repo.path);
+
+        let existing = {
+            let id = repo.id.clone();
+            self.db(move |s| {
+                s.list_workspaces(&aidle_store::WorkspaceFilter {
+                    repository_id: Some(id),
+                    include_archived: true,
+                })
+            })
+            .await?
+        };
+
+        let name = match nonempty(&req.name) {
+            Some(n) => n.to_string(),
+            None => NAMES
+                .iter()
+                .map(|n| n.to_string())
+                .find(|n| !existing.iter().any(|w| &w.name == n))
+                .unwrap_or_else(|| format!("ws-{}", existing.len() + 1)),
+        };
+        validate_workspace_name(&name)?;
+        if existing.iter().any(|w| w.name == name) {
+            return Err(CoreError::Conflict(format!(
+                "já existe um workspace chamado {name:?}"
+            )));
+        }
+
+        let base = nonempty(&req.base_branch)
+            .unwrap_or(&repo.default_branch)
+            .to_string();
+        if !self.git.ref_exists(&repo_path, &base).await? {
+            return Err(CoreError::Invalid(format!(
+                "branch base não encontrada: {base:?}"
+            )));
+        }
+        let branch = match nonempty(&req.branch) {
+            Some(b) => b.to_string(),
+            None => format!("{}{name}", self.config.branch_prefix),
+        };
+        if self.git.branch_exists(&repo_path, &branch).await? {
+            return Err(CoreError::Conflict(format!(
+                "a branch {branch:?} já existe"
+            )));
+        }
+
+        let path = self
+            .config
+            .workspaces_root
+            .join(slug(&repo.name))
+            .join(&name);
+        // Primeira faixa de portas livre entre os workspaces ativos (docs/architecture.md).
+        let used: Vec<i64> = existing
+            .iter()
+            .filter(|w| w.state != WorkspaceState::Archived)
+            .filter_map(|w| w.port_base)
+            .collect();
+        let port_base = (0..)
+            .map(|i| PORT_START + i * PORT_STEP)
+            .find(|p| !used.contains(p));
+
+        let new = NewWorkspace {
+            repository_id: repo.id.clone(),
+            name,
+            branch,
+            base_branch: base,
+            path: path.to_string_lossy().into_owned(),
+            port_base,
+        };
+        let ws = self.db(move |s| s.create_workspace(new)).await?;
+        self.bus.publish(ServerEvent::WorkspaceUpdated(ws.clone()));
+        self.spawn_provision(ws.id.clone());
+        Ok(ws)
+    }
+
+    /// Retoma a criação do passo que falhou.
+    pub async fn retry_workspace_setup(&self, id: &str) -> Result<Workspace> {
+        let ws = self.get_workspace(id).await?;
+        if ws.state != WorkspaceState::Failed {
+            return Err(CoreError::Conflict(format!(
+                "só dá para retomar um workspace com falha (estado atual: {})",
+                ws.state
+            )));
+        }
+        let wid = id.to_string();
+        let ws = self.db(move |s| s.mark_workspace_retrying(&wid)).await?;
+        self.bus.publish(ServerEvent::WorkspaceUpdated(ws.clone()));
+        self.spawn_provision(ws.id.clone());
+        Ok(ws)
+    }
+
+    pub async fn get_workspace(&self, id: &str) -> Result<Workspace> {
+        let id = id.to_string();
+        self.db(move |s| s.get_workspace(&id)).await
+    }
+
+    fn spawn_provision(&self, id: String) {
+        let core = self.clone();
+        tokio::spawn(async move {
+            if let Err(e) = core.provision(&id).await {
+                tracing::error!(workspace = %id, "provisionamento abortado: {e}");
+            }
+        });
+    }
+
+    /// Executa os passos pendentes. Falhas esperadas (git, script) viram `failed` com o motivo.
+    async fn provision(&self, id: &str) -> Result<()> {
+        let ws = self.get_workspace(id).await?;
+        let repo = {
+            let rid = ws.repository_id.clone();
+            self.db(move |s| s.get_repository(&rid)).await?
+        };
+        let repo_path = PathBuf::from(&repo.path);
+        let ws_path = PathBuf::from(&ws.path);
+
+        for (step, step_name) in SETUP_STEPS
+            .iter()
+            .enumerate()
+            .skip(ws.setup_step.max(0) as usize)
+        {
+            if let Err(reason) = self.run_step(step, &ws, &repo, &repo_path, &ws_path).await {
+                let (wid, name) = (ws.id.clone(), *step_name);
+                let failed = self
+                    .db(move |s| s.mark_workspace_failed(&wid, name, &reason))
+                    .await?;
+                self.bus.publish(ServerEvent::WorkspaceUpdated(failed));
+                return Ok(());
+            }
+            if step + 1 < SETUP_STEPS.len() {
+                let (wid, done) = (ws.id.clone(), step as i64 + 1);
+                let w = self.db(move |s| s.mark_workspace_step(&wid, done)).await?;
+                self.bus.publish(ServerEvent::WorkspaceUpdated(w));
+            }
+        }
+        let (wid, total) = (ws.id.clone(), SETUP_STEPS.len() as i64);
+        let ready = self
+            .db(move |s| s.mark_workspace_ready(&wid, total))
+            .await?;
+        self.bus.publish(ServerEvent::WorkspaceUpdated(ready));
+        Ok(())
+    }
+
+    /// Um passo da criação. O erro é o texto que vai para `failure_reason`.
+    async fn run_step(
+        &self,
+        step: usize,
+        ws: &Workspace,
+        repo: &Repository,
+        repo_path: &Path,
+        ws_path: &Path,
+    ) -> std::result::Result<(), String> {
+        match step {
+            0 => {
+                // Retomada depois de um crash entre o `git worktree add` e o registro do passo.
+                let already = ws_path.join(".git").exists()
+                    && self
+                        .git
+                        .branch_exists(repo_path, &ws.branch)
+                        .await
+                        .unwrap_or(false);
+                if already {
+                    return Ok(());
+                }
+                self.git
+                    .create_worktree(CreateWorktree {
+                        repo: repo_path,
+                        path: ws_path,
+                        branch: &ws.branch,
+                        base: &ws.base_branch,
+                    })
+                    .await
+                    .map_err(|e| e.to_string())
+            }
+            1 => copy_files(repo_path, ws_path, &repo.copy_files)
+                .await
+                .map(|_: CopyReport| ())
+                .map_err(|e| e.to_string()),
+            _ => {
+                let Some(script) = nonempty(&repo.setup_script) else {
+                    return Ok(());
+                };
+                let r = run_script(&ScriptSpec {
+                    script: script.to_string(),
+                    cwd: ws_path.to_path_buf(),
+                    env: self.script_env(ws, repo_path),
+                    shell: None,
+                    timeout: Some(self.config.setup_timeout),
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+                if r.success {
+                    Ok(())
+                } else if r.timed_out {
+                    Err(format!(
+                        "o script de setup passou do limite de tempo\n{}",
+                        r.output_tail
+                    ))
+                } else {
+                    Err(format!(
+                        "o script de setup saiu com código {}\n{}",
+                        r.exit_code.map_or("?".into(), |c| c.to_string()),
+                        r.output_tail
+                    ))
+                }
+            }
+        }
+    }
+
+    fn script_env(&self, ws: &Workspace, repo_path: &Path) -> Vec<(String, String)> {
+        ScriptEnv {
+            workspace_name: ws.name.clone(),
+            workspace_path: PathBuf::from(&ws.path),
+            root_path: repo_path.to_path_buf(),
+            base_branch: ws.base_branch.clone(),
+            port: ws.port_base.and_then(|p| u16::try_from(p).ok()),
+        }
+        .vars()
+    }
+
+    /// Arquiva: roda o script de archive, remove o worktree (a **branch fica**) e marca o
+    /// workspace e as sessões como arquivados. Recusa se houver alterações não commitadas,
+    /// a menos que `force`.
+    pub async fn archive_workspace(&self, id: &str, force: bool) -> Result<ArchiveOutcome> {
+        let ws = self.get_workspace(id).await?;
+        match ws.state {
+            WorkspaceState::Archived => {
+                return Ok(ArchiveOutcome {
+                    workspace: ws,
+                    warning: None,
+                });
+            }
+            WorkspaceState::Creating => {
+                return Err(CoreError::Conflict(
+                    "o workspace ainda está sendo criado".into(),
+                ));
+            }
+            WorkspaceState::Ready | WorkspaceState::Failed => {}
+        }
+        let repo = {
+            let rid = ws.repository_id.clone();
+            self.db(move |s| s.get_repository(&rid)).await?
+        };
+        let repo_path = PathBuf::from(&repo.path);
+        let ws_path = PathBuf::from(&ws.path);
+        let has_tree = ws_path.join(".git").exists();
+
+        if has_tree && !force && self.git.is_dirty(&ws_path).await? {
+            return Err(CoreError::Conflict(
+                "o workspace tem alterações não commitadas; use force para descartá-las".into(),
+            ));
+        }
+
+        let mut warning = None;
+        if has_tree && let Some(script) = nonempty(&repo.archive_script) {
+            match run_script(&ScriptSpec {
+                script: script.to_string(),
+                cwd: ws_path.clone(),
+                env: self.script_env(&ws, &repo_path),
+                shell: None,
+                timeout: Some(self.config.setup_timeout),
+            })
+            .await
+            {
+                Ok(r) if r.success => {}
+                Ok(r) => warning = Some(format!("o script de archive falhou:\n{}", r.output_tail)),
+                Err(e) => warning = Some(format!("o script de archive não rodou: {e}")),
+            }
+        }
+
+        self.git.remove_worktree(&repo_path, &ws_path, true).await?;
+        let wid = id.to_string();
+        let archived = self.db(move |s| s.archive_workspace(&wid)).await?;
+        self.bus
+            .publish(ServerEvent::WorkspaceUpdated(archived.clone()));
+        Ok(ArchiveOutcome {
+            workspace: archived,
+            warning,
+        })
+    }
+
+    /// Na partida do daemon: um workspace `creating` não tem mais tarefa rodando. Vira `failed`
+    /// no passo em que estava, e o usuário retoma com `retry_workspace_setup`.
+    pub async fn reconcile_workspaces(&self) -> Result<usize> {
+        let stuck = self
+            .db(|s| {
+                s.list_workspaces(&aidle_store::WorkspaceFilter::default())
+                    .map(|v| {
+                        v.into_iter()
+                            .filter(|w| w.state == WorkspaceState::Creating)
+                            .collect::<Vec<_>>()
+                    })
+            })
+            .await?;
+        let n = stuck.len();
+        for ws in stuck {
+            let step = SETUP_STEPS[(ws.setup_step as usize).min(SETUP_STEPS.len() - 1)];
+            let id = ws.id.clone();
+            let failed = self
+                .db(move |s| {
+                    s.mark_workspace_failed(&id, step, "o daemon foi reiniciado durante a criação")
+                })
+                .await?;
+            self.bus.publish(ServerEvent::WorkspaceUpdated(failed));
+        }
+        Ok(n)
+    }
+}
