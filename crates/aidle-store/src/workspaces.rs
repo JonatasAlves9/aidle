@@ -1,0 +1,176 @@
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::{
+    NewWorkspace, Result, SessionState, Store, StoreError, Workspace, WorkspaceFilter,
+    WorkspaceStatus, new_id, now_ms, parse_col,
+};
+
+const COLS: &str = "id, repository_id, name, branch, base_branch, path, status, state, port_base, \
+                    setup_step, failed_step, failure_reason, created_at, archived_at";
+
+fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
+    Ok(Workspace {
+        id: r.get(0)?,
+        repository_id: r.get(1)?,
+        name: r.get(2)?,
+        branch: r.get(3)?,
+        base_branch: r.get(4)?,
+        path: r.get(5)?,
+        status: parse_col(6, &r.get::<_, String>(6)?)?,
+        state: parse_col(7, &r.get::<_, String>(7)?)?,
+        port_base: r.get(8)?,
+        setup_step: r.get(9)?,
+        failed_step: r.get(10)?,
+        failure_reason: r.get(11)?,
+        created_at: r.get(12)?,
+        archived_at: r.get(13)?,
+    })
+}
+
+fn fetch(conn: &Connection, id: &str) -> Result<Workspace> {
+    conn.query_row(
+        &format!("SELECT {COLS} FROM workspaces WHERE id = ?1"),
+        [id],
+        from_row,
+    )
+    .optional()?
+    .ok_or_else(|| StoreError::NotFound {
+        entity: "workspace",
+        id: id.into(),
+    })
+}
+
+/// Executa um `UPDATE` de um workspace e devolve a linha nova.
+fn update(
+    conn: &Connection,
+    id: &str,
+    sql: &str,
+    args: &[&dyn rusqlite::ToSql],
+) -> Result<Workspace> {
+    if conn.execute(sql, args)? == 0 {
+        return Err(StoreError::NotFound {
+            entity: "workspace",
+            id: id.into(),
+        });
+    }
+    fetch(conn, id)
+}
+
+impl Store {
+    /// Cria o registro em `creating`, com nenhum passo concluído.
+    pub fn create_workspace(&self, new: NewWorkspace) -> Result<Workspace> {
+        let id = new_id();
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO workspaces (id, repository_id, name, branch, base_branch, path, \
+             port_base, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                id,
+                new.repository_id,
+                new.name,
+                new.branch,
+                new.base_branch,
+                new.path,
+                new.port_base,
+                now_ms()
+            ],
+        )?;
+        fetch(&conn, &id)
+    }
+
+    pub fn get_workspace(&self, id: &str) -> Result<Workspace> {
+        fetch(&self.lock(), id)
+    }
+
+    /// Mais antigos primeiro (UUID v7 ordena por tempo).
+    pub fn list_workspaces(&self, filter: &WorkspaceFilter) -> Result<Vec<Workspace>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLS} FROM workspaces \
+             WHERE (?1 IS NULL OR repository_id = ?1) AND (?2 OR state <> 'archived') \
+             ORDER BY id"
+        ))?;
+        Ok(stmt
+            .query_map(
+                params![filter.repository_id, filter.include_archived],
+                from_row,
+            )?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn set_workspace_status(&self, id: &str, status: WorkspaceStatus) -> Result<Workspace> {
+        let conn = self.lock();
+        update(
+            &conn,
+            id,
+            "UPDATE workspaces SET status = ?2 WHERE id = ?1",
+            &[&id, &status.as_str()],
+        )
+    }
+
+    /// Registra que `done` passos da criação terminaram. O estado continua `creating`.
+    pub fn mark_workspace_step(&self, id: &str, done: i64) -> Result<Workspace> {
+        let conn = self.lock();
+        update(
+            &conn,
+            id,
+            "UPDATE workspaces SET state = 'creating', setup_step = ?2, failed_step = NULL, \
+             failure_reason = NULL WHERE id = ?1 AND state IN ('creating', 'failed')",
+            &[&id, &done],
+        )
+    }
+
+    /// Volta de `failed` para `creating`, mantendo `setup_step` (retomada do passo que falhou).
+    pub fn mark_workspace_retrying(&self, id: &str) -> Result<Workspace> {
+        let conn = self.lock();
+        update(
+            &conn,
+            id,
+            "UPDATE workspaces SET state = 'creating', failed_step = NULL, failure_reason = NULL \
+             WHERE id = ?1 AND state = 'failed'",
+            &[&id],
+        )
+    }
+
+    pub fn mark_workspace_ready(&self, id: &str, total_steps: i64) -> Result<Workspace> {
+        let conn = self.lock();
+        update(
+            &conn,
+            id,
+            "UPDATE workspaces SET state = 'ready', setup_step = ?2, failed_step = NULL, \
+             failure_reason = NULL WHERE id = ?1 AND state = 'creating'",
+            &[&id, &total_steps],
+        )
+    }
+
+    pub fn mark_workspace_failed(&self, id: &str, step: &str, reason: &str) -> Result<Workspace> {
+        let conn = self.lock();
+        update(
+            &conn,
+            id,
+            "UPDATE workspaces SET state = 'failed', failed_step = ?2, failure_reason = ?3 \
+             WHERE id = ?1 AND state = 'creating'",
+            &[&id, &step, &reason],
+        )
+    }
+
+    /// Arquiva o workspace e todas as sessões dele, numa transação.
+    pub fn archive_workspace(&self, id: &str) -> Result<Workspace> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        let now = now_ms();
+        let n = tx.execute(
+            "UPDATE workspaces SET state = 'archived', archived_at = ?2 \
+             WHERE id = ?1 AND state <> 'archived'",
+            params![id, now],
+        )?;
+        if n > 0 {
+            tx.execute(
+                "UPDATE sessions SET state = ?2, updated_at = ?3 WHERE workspace_id = ?1",
+                params![id, SessionState::Archived.as_str(), now],
+            )?;
+        }
+        tx.commit()?;
+        fetch(&conn, id)
+    }
+}
