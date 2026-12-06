@@ -11,7 +11,8 @@ Código: [`spikes/claude-stream`](../../spikes/claude-stream) (Rust, tokio). Rod
 | Cancelamento | OK. `kill` encerra em milissegundos (testado no meio de um turno) |
 | Retomada de sessão | OK. Processo novo com `--resume <session_id>` lembra o contexto e mantém o mesmo `session_id` |
 | Uso de tokens e custo | OK. O evento `result` traz `total_cost_usd` e `usage` |
-| **Pedidos de permissão** | **Não validado.** O spike roda com `--permission-mode dontAsk` |
+| Pedidos de permissão (permitir e negar) | OK. Via `--permission-prompt-tool stdio` (ver abaixo) |
+| Streaming parcial de texto | OK. Com `--include-partial-messages` chegam `stream_event` com `text_delta` |
 
 ## Protocolo observado
 
@@ -34,18 +35,52 @@ claude -p --input-format stream-json --output-format stream-json --verbose \
 - `--verbose` é obrigatório com `stream-json` na saída.
 - O `init` leva cerca de 0,7 s após a primeira mensagem (com os hooks e MCPs do usuário carregando).
 
+## Permissões (`--permission-prompt-tool stdio`)
+
+Flags: `--permission-prompt-tool stdio --permission-mode manual`. A flag `--permission-prompt-tool` não aparece no `--help`, mas funciona e é a usada pelos SDKs.
+
+1. Antes de rodar a ferramenta, o agente emite no stdout:
+   ```json
+   {"type":"control_request","request_id":"<uuid>",
+    "request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash",
+               "input":{"command":"touch ola.txt","description":"..."},
+               "description":"...","permission_suggestions":[ ... ]}}
+   ```
+2. O agente **bloqueia** até receber, no stdin:
+   ```json
+   {"type":"control_response","response":{"subtype":"success","request_id":"<uuid>",
+    "response":{"behavior":"allow","updatedInput":{ ...input... }}}}
+   ```
+   ou `{"behavior":"deny","message":"..."}`.
+3. Permitir: a ferramenta roda e o `tool_result` volta normalmente. Negar: o `tool_result` vem com `is_error: true` e a `message`, e o agente explica ao usuário que não pôde executar e não insiste. Testado nos dois casos (o arquivo foi ou não foi criado, conforme a decisão).
+4. `permission_suggestions` traz opções prontas para a UI ("sempre permitir este comando", "permitir este diretório", "mudar o modo"), que o daemon pode devolver para gravar a regra.
+
+Latência observada entre o `init` e o primeiro pedido: 2 a 6 s (inclui o modelo decidir a chamada).
+
+## Streaming parcial
+
+Com `--include-partial-messages` chegam eventos `stream_event`; os de interesse são `event.delta.type == "text_delta"` com `event.delta.text`. Em um teste curto (contar de 1 a 15) vieram 6 deltas, o primeiro após cerca de 1,4 s, mais a mensagem `assistant` completa no fim. A UI deve montar o texto pelos deltas e substituir pela mensagem final.
+
+## Custo
+
+`result.total_cost_usd` é **acumulado por processo**, não por turno:
+- no mesmo processo, o valor do turno 2 foi maior que o do turno 1 nas duas execuções;
+- em um processo novo com `--resume`, o valor recomeçou baixo (0,0030 contra 0,0056 do processo anterior).
+
+Regra para o daemon: guardar o último valor por processo e gravar a diferença como custo do turno; ao iniciar um processo novo (inclusive com `--resume`), zerar a linha de base. A conclusão vem de duas execuções, e o custo por turno varia com o cache, então vale revalidar quando o dashboard for implementado.
+
 ## Implicações para o design
 
 1. **Um processo por sessão, vivo entre turnos.** O daemon guarda o `session_id` em `sessions.agent_session_id` e usa `--resume` depois de reinício ou crash. A retomada funcionou sem reenviar contexto.
 2. **O fim do turno é o `result`**, não o fim do processo. A máquina de estados da sessão (`running`/`idle`) deve se guiar por ele.
 3. **Ruído de configuração do usuário** (hooks, MCPs, skills) chega no `init` e nos hooks. `--bare` ou `--setting-sources` podem isolar o ambiente, mas mudam o comportamento que o usuário espera. Decidir no M2 (opção por sessão).
-4. **Custo:** `result.total_cost_usd` alimenta o dashboard de custo, mas ainda não confirmei se o valor é acumulado na sessão ou por turno. Verificar antes de somar.
-5. **`kill_on_drop`** garante que filhos morrem junto com o daemon, mas isso também significa que reiniciar o daemon mata agentes em andamento. Para sobreviver a reinícios (requisito do ADR 0001) é preciso desacoplar o processo (grupo de processos separado ou supervisor próprio). Fica para o M2.
+4. **Custo:** acumulado por processo; gravar a diferença (ver seção Custo).
+5. **Permissões bloqueiam o agente.** Se o daemon cair ou a UI ficar sem resposta, o agente espera indefinidamente. O daemon precisa persistir pedidos pendentes (`waiting_for_user`), reapresentá-los depois de reconectar e definir política de timeout. Um pedido pendente não sobrevive a reiniciar o processo do agente: depois do `--resume` o agente refaz a chamada.
+6. **`kill_on_drop`** garante que filhos morrem junto com o daemon, mas isso também significa que reiniciar o daemon mata agentes em andamento. Para sobreviver a reinícios (requisito do ADR 0001) é preciso desacoplar o processo (grupo de processos separado ou supervisor próprio). Fica para o M2.
 
-## Pendências do M1
+## Pendências
 
-- [ ] **Permissões:** testar `--permission-prompts host` e o `--permission-prompt-tool` (MCP) para o daemon receber o pedido, mostrar na UI e responder. É a parte mais arriscada que falta.
-- [ ] Confirmar se `total_cost_usd` é acumulado ou por turno.
-- [ ] Testar `--include-partial-messages` para streaming de texto token a token.
-- [ ] Comparar com o Agent SDK (a decisão de linguagem já está fechada em Rust, então a pergunta agora é só se o SDK expõe algo que a CLI não expõe, principalmente permissões).
+- [ ] Testar o que acontece com um pedido de permissão pendente quando o processo é morto e retomado com `--resume` (hipótese acima, não testada).
+- [ ] Testar aplicar uma `permission_suggestion` (regra "sempre permitir") e confirmar que não pergunta de novo.
+- [ ] Comparar com o Agent SDK. A linguagem já está decidida (Rust); a pergunta é se o SDK expõe algo que a CLI não expõe. Até aqui a CLI cobriu todos os requisitos do M1.
 - [ ] Rodar o spike no Linux e no Windows (CI do M0).

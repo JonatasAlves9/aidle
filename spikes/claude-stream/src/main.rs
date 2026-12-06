@@ -25,6 +25,10 @@ enum AgentEvent {
     Text(String),
     ToolUse { id: String, name: String, input: Value },
     ToolResult { tool_use_id: String, is_error: bool },
+    /// O agente pede permissão para usar uma ferramenta (`control_request/can_use_tool`).
+    PermissionRequest { request_id: String, tool_name: String, input: Value },
+    /// Pedaço de texto em streaming (`--include-partial-messages`).
+    TextDelta(String),
     Result { ok: bool, text: String, cost_usd: f64, output_tokens: u64, session_id: String },
     Ignored,
 }
@@ -68,6 +72,21 @@ fn normalize(line: &str) -> Result<Vec<AgentEvent>> {
                 }
             }
         }
+        ("control_request", _) if v["request"]["subtype"] == "can_use_tool" => {
+            out.push(AgentEvent::PermissionRequest {
+                request_id: v["request_id"].as_str().unwrap_or_default().into(),
+                tool_name: v["request"]["tool_name"].as_str().unwrap_or_default().into(),
+                input: v["request"]["input"].clone(),
+            })
+        }
+        ("stream_event", _) => {
+            let d = &v["event"]["delta"];
+            if d["type"] == "text_delta" {
+                out.push(AgentEvent::TextDelta(d["text"].as_str().unwrap_or_default().into()));
+            } else {
+                out.push(AgentEvent::Ignored);
+            }
+        }
         ("result", _) => out.push(AgentEvent::Result {
             ok: sub == "success" && !v["is_error"].as_bool().unwrap_or(false),
             text: v["result"].as_str().unwrap_or_default().into(),
@@ -87,8 +106,17 @@ struct ClaudeProc {
     events: mpsc::UnboundedReceiver<AgentEvent>,
 }
 
+#[derive(Default, Clone, Copy)]
+struct Opts<'a> {
+    resume: Option<&'a str>,
+    /// Permissões roteadas ao daemon (`--permission-prompt-tool stdio`) em vez de `dontAsk`.
+    host_permissions: bool,
+    /// Streaming de texto token a token.
+    partial: bool,
+}
+
 impl ClaudeProc {
-    fn spawn(cwd: &Path, resume: Option<&str>) -> Result<Self> {
+    fn spawn(cwd: &Path, o: Opts) -> Result<Self> {
         let mut cmd = Command::new("claude");
         cmd.current_dir(cwd)
             .args([
@@ -96,14 +124,21 @@ impl ClaudeProc {
                 "--input-format", "stream-json",
                 "--output-format", "stream-json",
                 "--verbose",
-                "--permission-mode", "dontAsk",
             ])
+            .args(if o.host_permissions {
+                vec!["--permission-prompt-tool", "stdio", "--permission-mode", "manual"]
+            } else {
+                vec!["--permission-mode", "dontAsk"]
+            })
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             // garante que o filho morre se o daemon cair
             .kill_on_drop(true);
-        if let Some(id) = resume {
+        if o.partial {
+            cmd.arg("--include-partial-messages");
+        }
+        if let Some(id) = o.resume {
             cmd.args(["--resume", id]);
         }
 
@@ -129,6 +164,19 @@ impl ClaudeProc {
 
     async fn send(&mut self, text: &str) -> Result<()> {
         let msg = json!({"type":"user","message":{"role":"user","content":text}});
+        self.stdin.write_all(format!("{msg}\n").as_bytes()).await?;
+        self.stdin.flush().await?;
+        Ok(())
+    }
+
+    async fn respond_permission(&mut self, request_id: &str, allow: bool, input: &Value) -> Result<()> {
+        let response = if allow {
+            json!({"behavior":"allow","updatedInput":input})
+        } else {
+            json!({"behavior":"deny","message":"Negado pelo usuário"})
+        };
+        let msg = json!({"type":"control_response","response":{
+            "subtype":"success","request_id":request_id,"response":response}});
         self.stdin.write_all(format!("{msg}\n").as_bytes()).await?;
         self.stdin.flush().await?;
         Ok(())
@@ -189,7 +237,7 @@ async fn main() -> Result<()> {
 
     // ── Cenário 1: multi-turno no mesmo processo ────────────────────────────────────
     println!("\n[1] multi-turno no mesmo processo");
-    let mut p = ClaudeProc::spawn(&dir, None)?;
+    let mut p = ClaudeProc::spawn(&dir, Opts::default())?;
     let t0 = Instant::now();
     p.send("Memorize: o código secreto é 4242. Responda apenas: ok").await?;
     let (session_id, model) = p.wait_init().await?;
@@ -203,12 +251,18 @@ async fn main() -> Result<()> {
         }
     };
     check("turno 1 terminou com sucesso", matches!(r1, AgentEvent::Result { ok: true, .. }))?;
+    let mut cost_t2 = 0.0;
+    let cost_t1 = if let AgentEvent::Result { cost_usd, .. } = r1 { cost_usd } else { 0.0 };
+    println!("    custo reportado no turno 1: {cost_t1:.4} USD");
 
     let (a2, r2) = p.run_turn("Qual é o código secreto? Responda só o número.").await?;
     check("turno 2 lembra o contexto (4242)", a2.contains("4242"))?;
     if let AgentEvent::Result { cost_usd, output_tokens, .. } = r2 {
         check("result traz custo e tokens", cost_usd > 0.0 && output_tokens > 0)?;
-        println!("    custo={cost_usd:.4} USD, output_tokens={output_tokens}");
+        println!("    custo reportado no turno 2: {cost_usd:.4} USD, output_tokens={output_tokens}");
+        // Se o valor do turno 2 for >= ao do turno 1 e crescer, é acumulado na sessão.
+        println!("    acumulado? turno2 > turno1: {}", cost_usd > cost_t1);
+        cost_t2 = cost_usd;
     }
 
     // ── Cenário 2: cancelamento no meio de um turno ─────────────────────────────────
@@ -230,14 +284,69 @@ async fn main() -> Result<()> {
 
     // ── Cenário 3: retomada em processo novo ────────────────────────────────────────
     println!("\n[3] retomada com --resume {session_id}");
-    let mut p2 = ClaudeProc::spawn(&dir, Some(&session_id))?;
+    let mut p2 = ClaudeProc::spawn(&dir, Opts { resume: Some(&session_id), ..Default::default() })?;
     let (a3, r3) = p2.run_turn("Qual era o código secreto? Responda só o número.").await?;
     check("sessão retomada lembra o código (4242)", a3.contains("4242"))?;
-    if let AgentEvent::Result { session_id: sid2, .. } = r3 {
+    if let AgentEvent::Result { session_id: sid2, cost_usd: c3, .. } = r3 {
+        println!("    custo reportado após resume: {c3:.4} USD (turno 2 do processo anterior: {cost_t2:.4})");
         println!("    session_id após resume: {sid2} (original: {session_id})");
         println!("    mesmo id? {}", sid2 == session_id);
     }
     p2.cancel().await?;
+
+    // ── Cenário 4: permissões roteadas ao daemon ────────────────────────────────────
+    for allow in [true, false] {
+        println!("\n[4] permissão via control_request ({})", if allow { "permitir" } else { "negar" });
+        let wd = std::env::temp_dir().join(format!("aidle-spike-perm-{allow}"));
+        let _ = std::fs::remove_dir_all(&wd);
+        std::fs::create_dir_all(&wd)?;
+        let mut pp = ClaudeProc::spawn(&wd, Opts { host_permissions: true, ..Default::default() })?;
+        pp.send("Use a ferramenta Bash para executar exatamente: touch ola.txt . Depois responda: feito.").await?;
+        let mut asked = false;
+        let mut answer = String::new();
+        let t_req = Instant::now();
+        loop {
+            let ev = timeout(Duration::from_secs(120), pp.events.recv()).await?.context("fim")?;
+            match ev {
+                AgentEvent::PermissionRequest { request_id, tool_name, input } => {
+                    asked = true;
+                    println!("    pedido: {tool_name} {input} (após {:?})", t_req.elapsed());
+                    pp.respond_permission(&request_id, allow, &input).await?;
+                }
+                AgentEvent::Text(t) => answer.push_str(&t),
+                AgentEvent::Result { .. } => break,
+                _ => {}
+            }
+        }
+        let created = wd.join("ola.txt").exists();
+        check("daemon recebeu o pedido de permissão", asked)?;
+        check(if allow { "arquivo criado após permitir" } else { "arquivo NÃO criado após negar" }, created == allow)?;
+        println!("    resposta do agente: {}", answer.lines().next().unwrap_or(""));
+        pp.cancel().await?;
+    }
+
+    // ── Cenário 5: streaming parcial ────────────────────────────────────────────────
+    println!("\n[5] streaming parcial (--include-partial-messages)");
+    let mut pq = ClaudeProc::spawn(&dir, Opts { partial: true, ..Default::default() })?;
+    pq.send("Conte de 1 a 15, separados por vírgula, sem mais nada.").await?;
+    let (mut deltas, mut full) = (0usize, 0usize);
+    let mut first_delta: Option<Duration> = None;
+    let t_s = Instant::now();
+    loop {
+        let ev = timeout(Duration::from_secs(120), pq.events.recv()).await?.context("fim")?;
+        match ev {
+            AgentEvent::TextDelta(_) => {
+                deltas += 1;
+                first_delta.get_or_insert(t_s.elapsed());
+            }
+            AgentEvent::Text(_) => full += 1,
+            AgentEvent::Result { .. } => break,
+            _ => {}
+        }
+    }
+    println!("    deltas={deltas} mensagens completas={full} primeiro delta em {:?}", first_delta);
+    check("recebeu deltas de texto antes do fim do turno", deltas > 0)?;
+    pq.cancel().await?;
 
     println!("\nTodos os cenários passaram.");
     Ok(())
