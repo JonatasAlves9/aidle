@@ -7,3 +7,5 @@ export function duration(min: number): string {
   const m = min % 60
   return m ? `${h} h ${String(m).padStart(2, '0')} min` : `${h} h`
 }
+
+export const NEW_SESSION = 'New session'

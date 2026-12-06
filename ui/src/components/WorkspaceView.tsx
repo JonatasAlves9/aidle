@@ -1,4 +1,4 @@
-import { Check, CircleAlert, GitBranch, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, GitBranch, LoaderCircle, Plus, TriangleAlert } from 'lucide-react'
 import { displayState, money, repoName, statusLabel, statusOrder } from '../state/derive'
 import { useStore } from '../state/ctx'
 import type { Workspace, WorkspaceStatus } from '../types'
@@ -141,6 +141,15 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                 </span>
               )}
             </div>
+            <button
+              className="icon-btn session-add"
+              aria-label="New session"
+              title="New session"
+              disabled={!!session && session.events.length === 0}
+              onClick={() => actions.newSession(workspace.id)}
+            >
+              <Plus size={16} className="icon" aria-hidden="true" />
+            </button>
             {session && (
               <div className="meta" aria-label="Session usage">
                 <span>{session.model}</span>

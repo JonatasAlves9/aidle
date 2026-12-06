@@ -102,7 +102,7 @@ export function Transcript({ session, workspaceId }: { session: Session | undefi
     if (el) el.scrollTop = el.scrollHeight
   }, [tick, session?.id])
 
-  if (!session) {
+  if (!session || session.events.length === 0) {
     return (
       <div className="transcript" ref={ref}>
         <div className="starter">
@@ -113,7 +113,7 @@ export function Transcript({ session, workspaceId }: { session: Session | undefi
           <ul>
             {STARTERS.map((t) => (
               <li key={t}>
-                <button onClick={() => actions.send(workspaceId, undefined, t)}>{t}</button>
+                <button onClick={() => actions.send(workspaceId, session?.id, t)}>{t}</button>
               </li>
             ))}
           </ul>

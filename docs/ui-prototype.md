@@ -23,6 +23,7 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 | Rodar os scripts Setup/Run do repositório; abrir vários terminais; redimensionar | dock no pé do painel direito |
 | Criar workspace (3 passos de setup) e retomar um setup que falhou | botão "New workspace" / `tallinn` |
 | Iniciar a primeira sessão de um workspace vazio | `kyoto` |
+| Criar outra sessão no mesmo workspace (botão "+" ao lado das abas) | qualquer workspace pronto |
 | Trocar status, abrir PR, trocar modelo e modo de permissão | cabeçalho e composer |
 | Tema escuro e claro, tablet e celular | rodapé da sidebar, redimensionar |
 

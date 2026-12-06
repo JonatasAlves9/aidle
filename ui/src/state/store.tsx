@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Ctx } from './ctx'
+import { NEW_SESSION } from './format'
 import { initialSessions, initialWorkspaces, hhmm, NOW } from '../mock/data'
 import type {
   ChatEvent,
@@ -161,6 +162,7 @@ export type Actions = {
   openSidebar: (open: boolean) => void
   setPane: (p: Pane) => void
   selectSession: (workspaceId: string, sessionId: string) => void
+  newSession: (workspaceId: string) => void
   send: (workspaceId: string, sessionId: string | undefined, text: string) => void
   stop: (sessionId: string) => void
   respond: (sessionId: string, eventId: string, decision: 'allow' | 'always' | 'deny') => void
@@ -259,6 +261,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       selectSession: (workspaceId, sessionId) =>
         dispatch({ type: 'active-session', workspaceId, sessionId }),
 
+      newSession: (workspaceId) =>
+        dispatch({
+          type: 'add-session',
+          session: {
+            id: nextId('session'),
+            workspaceId,
+            title: NEW_SESSION,
+            state: 'idle',
+            model: 'Sonnet 5.5',
+            permissionMode: 'ask',
+            costUsd: 0,
+            events: [],
+          },
+        }),
+
       send: (workspaceId, sessionId, text) => {
         let sid = sessionId
         if (!sid) {
@@ -279,6 +296,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           })
         }
         const id = sid
+        const current = stateRef.current.sessions[id]
+        if (current && current.title === NEW_SESSION && current.events.length === 0)
+          dispatch({ type: 'patch-session', id, patch: { title: text.slice(0, 32) } })
         dispatch({
           type: 'add-event',
           sessionId: id,

@@ -2116,3 +2116,17 @@ button.lane:hover .lane-name {
     min-height: 44px;
   }
 }
+
+/* Barra de sessões: abas rolam, o "+" fica junto delas e o custo vai para a direita. */
+.session-bar .tabs {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.session-bar .session-add {
+  flex: none;
+}
+
+.session-bar .meta {
+  margin-left: auto;
+}
