@@ -304,6 +304,57 @@ fn eventos_sao_ordenados_paginados_e_append_only() {
 }
 
 #[test]
+fn pedidos_de_permissao_pendentes() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "a");
+    let w = workspace(&store, &r, "um");
+    let s = session(&store, &w);
+    let outra = session(&store, &w);
+    let pedido = |id: &str| json!({"requestId": id, "toolName": "Bash"});
+    for id in ["r1", "r2", "r3"] {
+        store
+            .append_event(&s.id, EventType::PermissionRequest, &pedido(id))
+            .unwrap();
+    }
+    store
+        .append_event(&outra.id, EventType::PermissionRequest, &pedido("r1"))
+        .unwrap();
+    store
+        .append_event(
+            &s.id,
+            EventType::PermissionResolved,
+            &json!({"requestId": "r2", "decision": "allow"}),
+        )
+        .unwrap();
+    let pendentes = store.pending_permission_requests(&s.id).unwrap();
+    let ids: Vec<_> = pendentes
+        .iter()
+        .map(|e| e.payload["requestId"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["r1", "r3"]);
+    assert_eq!(
+        store.pending_permission_requests(&outra.id).unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn esquece_o_id_do_agente() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "a");
+    let w = workspace(&store, &r, "um");
+    let s = session(&store, &w);
+    store.set_agent_session_id(&s.id, "abc").unwrap();
+    assert_eq!(
+        store
+            .clear_agent_session_id(&s.id)
+            .unwrap()
+            .agent_session_id,
+        None
+    );
+}
+
+#[test]
 fn log_de_eventos_rejeita_update_e_delete() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("aidle.db");

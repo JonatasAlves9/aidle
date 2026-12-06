@@ -129,6 +129,22 @@ impl Store {
         fetch(&conn, id)
     }
 
+    /// Esquece o id do agente (a conversa anterior não pode mais ser retomada).
+    pub fn clear_agent_session_id(&self, id: &str) -> Result<Session> {
+        let conn = self.lock();
+        if conn.execute(
+            "UPDATE sessions SET agent_session_id = NULL, updated_at = ?2 WHERE id = ?1",
+            params![id, now_ms()],
+        )? == 0
+        {
+            return Err(StoreError::NotFound {
+                entity: "sessão",
+                id: id.into(),
+            });
+        }
+        fetch(&conn, id)
+    }
+
     /// Reconciliação na partida do daemon: sessões `running` ou `waiting_for_user` não têm mais
     /// processo vivo, então voltam a `idle` (retomam com `--resume`). Devolve as afetadas.
     pub fn reset_live_sessions(&self) -> Result<Vec<Session>> {

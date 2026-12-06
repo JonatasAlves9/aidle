@@ -135,11 +135,12 @@ CREATE TABLE pull_request_links (
 | `tool_use` | `toolUseId`, `name`, `input` |
 | `tool_result` | `toolUseId`, `isError`, `content` |
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
-| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`) |
-| `usage` | `turnCostUsd`, `inputTokens`, `outputTokens` |
-| `status` | `state` |
+| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`) |
+| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens` |
+| `status` | `state` (`cancelled`, `interrupted`) |
 | `error` | `message` |
 
+- `expired` marca um pedido que ficou sem resposta porque o processo do agente morreu (cancelamento, queda ou reinício do daemon): o agente retomado com `--resume` não o enxerga mais.
 - A decisão de uma permissão é um evento próprio, para a UI reconstruir "permitido/negado" depois de recarregar.
 - Deltas de texto em streaming **não são gravados**: vão só pelo WebSocket (`session.delta`), e a mensagem completa vem depois como `assistant_message`.
 - O custo de uma sessão é a soma de `turnCostUsd` dos eventos `usage`. O `total_cost_usd` do Claude Code é acumulado por processo; o adapter grava a diferença (ver `docs/spikes/m1-claude-stream.md`).

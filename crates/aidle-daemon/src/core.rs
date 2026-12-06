@@ -8,6 +8,7 @@ use aidle_store::{Store, StoreError};
 use crate::bus::Bus;
 use crate::config::Config;
 use crate::error::{CoreError, Result};
+use crate::sessions::Live;
 
 pub struct Inner {
     pub config: Config,
@@ -15,6 +16,8 @@ pub struct Inner {
     pub git: Git,
     pub bus: Bus,
     pub agent: Arc<dyn AgentAdapter>,
+    /// Sessões com processo de agente vivo.
+    pub(crate) live: Live,
 }
 
 /// O núcleo do daemon: store, git, agente e bus. Barato de clonar (é um `Arc`).
@@ -40,6 +43,7 @@ impl Core {
                 git: Git::new(),
                 bus: Bus::new(),
                 agent,
+                live: Live::default(),
             }),
         }
     }

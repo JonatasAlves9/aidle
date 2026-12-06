@@ -4,15 +4,18 @@ mod bus;
 mod config;
 mod core;
 mod error;
+mod sessions;
 mod workspaces;
 
 use axum::{Json, Router, routing::get};
 use serde::Serialize;
 
+pub use aidle_agent::PermissionDecision;
 pub use bus::{Bus, ServerEvent};
 pub use config::Config;
 pub use core::Core;
 pub use error::{CoreError, Result};
+pub use sessions::NewSessionRequest;
 pub use workspaces::{ArchiveOutcome, NewWorkspaceRequest, SETUP_STEPS};
 
 #[derive(Debug, Serialize, PartialEq, Eq)]

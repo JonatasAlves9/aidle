@@ -87,6 +87,22 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Pedidos de permissão sem `permission_resolved` correspondente, do mais antigo ao mais novo.
+    pub fn pending_permission_requests(&self, session_id: &str) -> Result<Vec<SessionEvent>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT e.id, e.session_id, e.type, e.payload, e.created_at FROM session_events e \
+             WHERE e.session_id = ?1 AND e.type = 'permission_request' AND NOT EXISTS ( \
+               SELECT 1 FROM session_events r WHERE r.session_id = e.session_id \
+                 AND r.type = 'permission_resolved' \
+                 AND json_extract(r.payload, '$.requestId') = json_extract(e.payload, '$.requestId')) \
+             ORDER BY e.id",
+        )?;
+        Ok(stmt
+            .query_map([session_id], from_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Maior `id` já gravado (0 se vazio).
     pub fn last_event_id(&self) -> Result<i64> {
         Ok(self

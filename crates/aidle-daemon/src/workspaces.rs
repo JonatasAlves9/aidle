@@ -363,6 +363,8 @@ impl Core {
             }
         }
 
+        // O agente usa o worktree como cwd (e no Windows isso trava a remoção): encerra antes.
+        self.stop_workspace_sessions(id).await?;
         self.git.remove_worktree(&repo_path, &ws_path, true).await?;
         let wid = id.to_string();
         let archived = self.db(move |s| s.archive_workspace(&wid)).await?;

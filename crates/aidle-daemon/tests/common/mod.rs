@@ -77,3 +77,87 @@ pub async fn wait_workspace(
     .await
     .expect("timeout esperando o workspace")
 }
+
+use aidle_daemon::{NewSessionRequest, NewWorkspaceRequest};
+use aidle_store::{EventType, Session, SessionState};
+
+/// Cria um workspace e espera ficar pronto.
+pub async fn ready_workspace(e: &Env, name: &str) -> Workspace {
+    let repo = match e
+        .core
+        .db(|s| s.list_repositories())
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+    {
+        Some(r) => r,
+        None => e.core.register_repository(&e.repo_path).await.unwrap(),
+    };
+    let mut rx = e.core.bus.subscribe();
+    let ws = e
+        .core
+        .create_workspace(NewWorkspaceRequest {
+            repository_id: repo.id,
+            name: Some(name.into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    wait_workspace(&mut rx, &ws.id, &[WorkspaceState::Ready]).await
+}
+
+pub async fn new_session(e: &Env, ws: &Workspace) -> Session {
+    e.core
+        .create_session(NewSessionRequest {
+            workspace_id: ws.id.clone(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+}
+
+/// Consome o bus até a sessão chegar ao estado; devolve tudo que passou (inclusive o estado).
+pub async fn until_state(
+    rx: &mut Receiver<Arc<ServerEvent>>,
+    session_id: &str,
+    state: SessionState,
+) -> Vec<Arc<ServerEvent>> {
+    let mut seen = vec![];
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let ev = rx.recv().await.unwrap();
+            let hit = matches!(&*ev, ServerEvent::SessionUpdated(s) if s.id == session_id && s.state == state);
+            seen.push(ev);
+            if hit {
+                return;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("timeout esperando a sessão ficar {state}; vi {seen:#?}"));
+    seen
+}
+
+/// Tipos dos eventos persistidos que passaram, na ordem.
+pub fn event_types(seen: &[Arc<ServerEvent>], session_id: &str) -> Vec<EventType> {
+    seen.iter()
+        .filter_map(|e| match &**e {
+            ServerEvent::SessionEvent(ev) if ev.session_id == session_id => Some(ev.event_type),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn find_event(
+    seen: &[Arc<ServerEvent>],
+    session_id: &str,
+    ty: EventType,
+) -> Option<aidle_store::SessionEvent> {
+    seen.iter().find_map(|e| match &**e {
+        ServerEvent::SessionEvent(ev) if ev.session_id == session_id && ev.event_type == ty => {
+            Some(ev.clone())
+        }
+        _ => None,
+    })
+}
