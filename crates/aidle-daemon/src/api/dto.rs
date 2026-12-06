@@ -1,0 +1,339 @@
+//! Formatos de entrada e saída da API. Os testes geram os tipos TypeScript correspondentes em
+//! `ui/src/api/generated/` (ts-rs): ao mudar algo aqui, rode `cargo test` e versione o resultado.
+
+use aidle_store::{
+    EventType, PermissionMode, Repository, Session, SessionEvent, SessionState, Workspace,
+    WorkspaceState, WorkspaceStatus,
+};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use ts_rs::TS;
+
+use crate::workspaces::SETUP_STEPS;
+
+/// Distingue campo ausente (`None`) de `null` explícito (`Some(None)`) num PATCH.
+fn nullable<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
+// ── respostas ───────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RepositoryDto {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub remote_url: Option<String>,
+    pub default_branch: String,
+    pub setup_script: Option<String>,
+    pub run_script: Option<String>,
+    pub archive_script: Option<String>,
+    pub copy_files: Vec<String>,
+    pub created_at: i64,
+}
+
+impl From<Repository> for RepositoryDto {
+    fn from(r: Repository) -> Self {
+        Self {
+            id: r.id,
+            name: r.name,
+            path: r.path,
+            remote_url: r.remote_url,
+            default_branch: r.default_branch,
+            setup_script: r.setup_script,
+            run_script: r.run_script,
+            archive_script: r.archive_script,
+            copy_files: r.copy_files,
+            created_at: r.created_at,
+        }
+    }
+}
+
+/// Progresso da criação do workspace.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetupDto {
+    pub steps: Vec<String>,
+    /// Quantos passos já terminaram.
+    pub done: i64,
+    pub failed_step: Option<String>,
+    pub failure_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WorkspaceDto {
+    pub id: String,
+    pub repository_id: String,
+    pub name: String,
+    pub branch: String,
+    pub base_branch: String,
+    pub path: String,
+    #[ts(type = "\"backlog\" | \"in_progress\" | \"review\" | \"done\"")]
+    pub status: WorkspaceStatus,
+    #[ts(type = "\"creating\" | \"ready\" | \"failed\" | \"archived\"")]
+    pub state: WorkspaceState,
+    /// Início da faixa de portas do workspace (`PORT` nos scripts).
+    pub port_base: Option<i64>,
+    pub setup: SetupDto,
+    pub created_at: i64,
+    pub archived_at: Option<i64>,
+}
+
+impl From<Workspace> for WorkspaceDto {
+    fn from(w: Workspace) -> Self {
+        Self {
+            id: w.id,
+            repository_id: w.repository_id,
+            name: w.name,
+            branch: w.branch,
+            base_branch: w.base_branch,
+            path: w.path,
+            status: w.status,
+            state: w.state,
+            port_base: w.port_base,
+            setup: SetupDto {
+                steps: SETUP_STEPS.map(String::from).to_vec(),
+                done: w.setup_step,
+                failed_step: w.failed_step,
+                failure_reason: w.failure_reason,
+            },
+            created_at: w.created_at,
+            archived_at: w.archived_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionEventDto {
+    /// Ordem global e crescente: o `lastEventId` do WebSocket.
+    pub id: i64,
+    pub session_id: String,
+    #[serde(rename = "type")]
+    #[ts(
+        type = "\"user_message\" | \"assistant_message\" | \"tool_use\" | \"tool_result\" | \"permission_request\" | \"permission_resolved\" | \"usage\" | \"status\" | \"error\""
+    )]
+    pub event_type: EventType,
+    pub payload: Value,
+    pub created_at: i64,
+}
+
+impl From<SessionEvent> for SessionEventDto {
+    fn from(e: SessionEvent) -> Self {
+        Self {
+            id: e.id,
+            session_id: e.session_id,
+            event_type: e.event_type,
+            payload: e.payload,
+            created_at: e.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub agent: String,
+    pub model: Option<String>,
+    #[ts(type = "\"ask\" | \"plan\" | \"accept-edits\"")]
+    pub permission_mode: PermissionMode,
+    pub title: Option<String>,
+    #[ts(type = "\"idle\" | \"running\" | \"waiting_for_user\" | \"failed\" | \"archived\"")]
+    pub state: SessionState,
+    /// Custo acumulado, em USD.
+    pub cost_usd: f64,
+    /// Eventos `permission_request` ainda sem resposta.
+    pub pending_permissions: Vec<SessionEventDto>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl SessionDto {
+    pub fn new(s: Session, cost_usd: f64, pending: Vec<SessionEvent>) -> Self {
+        Self {
+            id: s.id,
+            workspace_id: s.workspace_id,
+            agent: s.agent,
+            model: s.model,
+            permission_mode: s.permission_mode,
+            title: s.title,
+            state: s.state,
+            cost_usd,
+            pending_permissions: pending.into_iter().map(Into::into).collect(),
+            created_at: s.created_at,
+            updated_at: s.updated_at,
+        }
+    }
+}
+
+/// Estado inicial da UI numa chamada só.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SnapshotDto {
+    pub last_event_id: i64,
+    pub repositories: Vec<RepositoryDto>,
+    pub workspaces: Vec<WorkspaceDto>,
+    pub sessions: Vec<SessionDto>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ArchiveResponse {
+    pub workspace: WorkspaceDto,
+    /// O script de archive falhou; o workspace foi arquivado mesmo assim.
+    pub warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct ErrorDetail {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct ErrorBody {
+    pub error: ErrorDetail,
+}
+
+/// Mensagens que o daemon envia pelo WebSocket.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "type")]
+#[ts(export)]
+pub enum ServerMessage {
+    /// Primeira mensagem de toda conexão.
+    #[serde(rename = "hello", rename_all = "camelCase")]
+    Hello { last_event_id: i64 },
+    #[serde(rename = "workspace.updated")]
+    WorkspaceUpdated { workspace: WorkspaceDto },
+    #[serde(rename = "session.updated")]
+    SessionUpdated { session: SessionDto },
+    #[serde(rename = "session.event")]
+    SessionEvent { event: SessionEventDto },
+    /// Texto parcial; não é gravado nem tem id.
+    #[serde(rename = "session.delta", rename_all = "camelCase")]
+    SessionDelta { session_id: String, text: String },
+    /// O cliente ficou para trás: refaça o snapshot por REST.
+    #[serde(rename = "resync")]
+    Resync,
+}
+
+// ── pedidos ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct RegisterRepositoryBody {
+    pub path: String,
+}
+
+/// Campos ausentes não mudam; `null` apaga os scripts.
+#[derive(Debug, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+#[ts(export, optional_fields)]
+pub struct RepositoryPatchBody {
+    pub name: Option<String>,
+    pub default_branch: Option<String>,
+    #[serde(deserialize_with = "nullable")]
+    #[ts(optional, type = "string | null")]
+    pub setup_script: Option<Option<String>>,
+    #[serde(deserialize_with = "nullable")]
+    #[ts(optional, type = "string | null")]
+    pub run_script: Option<Option<String>>,
+    #[serde(deserialize_with = "nullable")]
+    #[ts(optional, type = "string | null")]
+    pub archive_script: Option<Option<String>>,
+    pub copy_files: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, optional_fields)]
+pub struct CreateWorkspaceBody {
+    pub repository_id: String,
+    pub name: Option<String>,
+    pub base_branch: Option<String>,
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct WorkspacePatchBody {
+    #[ts(type = "\"backlog\" | \"in_progress\" | \"review\" | \"done\"")]
+    pub status: WorkspaceStatus,
+}
+
+#[derive(Debug, Default, Deserialize, TS)]
+#[serde(deny_unknown_fields, default)]
+#[ts(export, optional_fields)]
+pub struct ArchiveBody {
+    /// Descarta alterações não commitadas.
+    pub force: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+#[ts(export, optional_fields)]
+pub struct CreateSessionBody {
+    pub model: Option<String>,
+    #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\"")]
+    pub permission_mode: Option<PermissionMode>,
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+#[ts(export, optional_fields)]
+pub struct SessionPatchBody {
+    #[serde(deserialize_with = "nullable")]
+    #[ts(optional, type = "string | null")]
+    pub model: Option<Option<String>>,
+    #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\"")]
+    pub permission_mode: Option<PermissionMode>,
+    #[serde(deserialize_with = "nullable")]
+    #[ts(optional, type = "string | null")]
+    pub title: Option<Option<String>>,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SendMessageBody {
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum DecisionDto {
+    Allow,
+    Deny,
+    /// Permitir e aplicar a regra sugerida pelo agente (vale para a sessão).
+    Always,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, optional_fields)]
+pub struct PermissionBody {
+    pub decision: DecisionDto,
+    /// Motivo enviado ao agente quando `deny`.
+    pub message: Option<String>,
+}

@@ -32,6 +32,15 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
         run: cargo test --workspace
+      - name: tipos TypeScript da API em dia
+        if: runner.os == 'Linux'
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=all ui/src/api/generated)" ]; then
+            git status --short ui/src/api/generated
+            git diff ui/src/api/generated
+            echo "Rode cargo test e versione ui/src/api/generated"
+            exit 1
+          fi
 
   # Os spikes não fazem parte do workspace; só garantimos que compilam nos três SOs.
   spikes:

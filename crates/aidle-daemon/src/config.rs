@@ -14,6 +14,8 @@ pub struct Config {
     pub setup_timeout: Duration,
     /// Executável do agente. `None` procura `claude` no PATH.
     pub claude_program: Option<PathBuf>,
+    /// Origens de navegador aceitas além de `localhost` (ex.: `tauri://localhost`).
+    pub allowed_origins: Vec<String>,
 }
 
 impl Config {
@@ -24,6 +26,7 @@ impl Config {
             branch_prefix: "aidle/".into(),
             setup_timeout: Duration::from_secs(10 * 60),
             claude_program: None,
+            allowed_origins: vec![],
         }
     }
 
@@ -47,6 +50,13 @@ impl Config {
         };
         let mut cfg = Self::new(data_dir, workspaces_root);
         cfg.claude_program = var("AIDLE_CLAUDE");
+        if let Ok(v) = std::env::var("AIDLE_ALLOWED_ORIGINS") {
+            cfg.allowed_origins = v
+                .split(',')
+                .map(|o| o.trim().to_string())
+                .filter(|o| !o.is_empty())
+                .collect();
+        }
         Ok(cfg)
     }
 

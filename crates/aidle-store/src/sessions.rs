@@ -71,6 +71,14 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
+    pub fn list_all_sessions(&self) -> Result<Vec<Session>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!("SELECT {COLS} FROM sessions ORDER BY id"))?;
+        Ok(stmt
+            .query_map([], from_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn update_session(&self, id: &str, patch: SessionPatch) -> Result<Session> {
         let conn = self.lock();
         let mut s = fetch(&conn, id)?;

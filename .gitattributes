@@ -2,3 +2,5 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+# Gerado pelos testes do daemon (ts-rs).
+ui/src/api/generated/** linguist-generated

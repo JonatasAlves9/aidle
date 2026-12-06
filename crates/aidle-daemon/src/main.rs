@@ -1,31 +1,71 @@
+use std::io::IsTerminal;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
+use aidle_agent::ClaudeAdapter;
+use aidle_daemon::{Config, Core, load_or_create_token, router};
+use aidle_store::Store;
 use anyhow::{Context, Result};
+use tracing_subscriber::EnvFilter;
 
 /// Porta padrão do daemon. Pode ser sobrescrita com `AIDLE_PORT` (0 = porta livre qualquer).
 const DEFAULT_PORT: u16 = 7433;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        // sem códigos de cor quando a saída vai para um arquivo
+        .with_ansi(std::io::stdout().is_terminal())
+        .init();
+
     let port = match std::env::var("AIDLE_PORT") {
         Ok(v) => v.parse::<u16>().context("AIDLE_PORT inválida")?,
         Err(_) => DEFAULT_PORT,
     };
+    let config = Config::from_env()?;
+    // Escuta antes de abrir o banco: uma segunda instância na mesma porta para aqui, sem
+    // "reconciliar" as sessões da primeira.
     // Somente loopback: acesso remoto só entra depois, com TLS e autenticação (docs/architecture.md).
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .with_context(|| format!("não foi possível escutar em {addr}"))?;
+
+    let token = load_or_create_token(&config.data_dir)?;
+    let store = Store::open(config.db_path()).context("não foi possível abrir o banco")?;
+
+    let agent = match &config.claude_program {
+        Some(p) => ClaudeAdapter::with_program(p),
+        None => ClaudeAdapter::detect().unwrap_or_else(|e| {
+            tracing::warn!("{e}; o resto do daemon funciona, mas as sessões não vão iniciar");
+            ClaudeAdapter::with_program("claude")
+        }),
+    };
+    let token_path = config.data_dir.join("token");
+    let core = Core::new(config, store, Arc::new(agent));
+    let workspaces = core.reconcile_workspaces().await?;
+    let sessions = core.reconcile_sessions().await?;
+    if workspaces + sessions > 0 {
+        tracing::info!("reconciliados: {workspaces} workspace(s), {sessions} sessão(ões)");
+    }
+
     println!(
         "aidle-daemon escutando em http://{}",
         listener.local_addr()?
     );
+    println!("token da API em {}", token_path.display());
 
-    axum::serve(listener, aidle_daemon::router())
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await
-        .context("erro no servidor")?;
+    // Um WebSocket aberto nunca termina sozinho, então não esperamos o fim das conexões:
+    // no Ctrl+C, encerramos os agentes e saímos.
+    tokio::select! {
+        r = axum::serve(listener, router(core.clone(), token)) => r.context("erro no servidor")?,
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!("encerrando agentes");
+            core.shutdown_sessions().await;
+        }
+    }
     Ok(())
 }

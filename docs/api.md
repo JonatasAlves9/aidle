@@ -1,0 +1,68 @@
+# API local do daemon
+
+Implementação em `crates/aidle-daemon/src/api/`. Os formatos (corpos e respostas) são os DTOs de `dto.rs`, com tipos TypeScript gerados em `ui/src/api/generated/`. JSON em camelCase; tempos em epoch ms.
+
+## Acesso
+
+- O daemon escuta só em `127.0.0.1` (porta 7433, ou `AIDLE_PORT`).
+- Na primeira execução grava um token em `<dados>/token` (`~/.aidle/token`, 0600 em Unix; no Windows herda a ACL da pasta do usuário).
+- Tudo, menos `GET /health`, exige `Authorization: Bearer <token>`. No WebSocket o navegador não manda cabeçalhos, então vale também `?token=`.
+- `Host` precisa ser de loopback (contra DNS rebinding). `Origin`, quando presente, precisa ser `http(s)://localhost|127.0.0.1|[::1]` ou estar em `AIDLE_ALLOWED_ORIGINS` (lista separada por vírgulas).
+- Em desenvolvimento, o proxy do Vite lê o token do arquivo e injeta o cabeçalho: a UI chama `/api/...` sem conhecer o token. Quem alcançar o servidor do Vite usa a API, então não o exponha na rede.
+
+Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `403 forbidden`, `404 not_found`, `409 conflict`, `500 git|internal` e `503 agent_unavailable`.
+
+## Rotas
+
+| Método e caminho | Corpo | Resposta |
+|---|---|---|
+| `GET /health` | | `{status, version}` |
+| `GET /snapshot` | | `SnapshotDto`: repositórios, workspaces e sessões não arquivados, mais `lastEventId` |
+| `GET /repositories` | | `RepositoryDto[]` |
+| `POST /repositories` | `{path}` (absoluto; qualquer pasta dentro do repositório) | `201 RepositoryDto` |
+| `GET /repositories/{id}` | | `RepositoryDto` |
+| `PATCH /repositories/{id}` | `RepositoryPatchBody` (ausente mantém, `null` apaga o script) | `RepositoryDto` |
+| `DELETE /repositories/{id}` | | `204`; `409` se houver workspaces, mesmo arquivados |
+| `GET /workspaces?repositoryId=&includeArchived=` | | `WorkspaceDto[]` |
+| `POST /workspaces` | `{repositoryId, name?, baseBranch?, branch?}` | `202 WorkspaceDto` (`creating`) |
+| `GET /workspaces/{id}` | | `WorkspaceDto` |
+| `PATCH /workspaces/{id}` | `{status}` | `WorkspaceDto` |
+| `POST /workspaces/{id}/retry-setup` | | `202 WorkspaceDto`; só se `failed` |
+| `POST /workspaces/{id}/archive` | `{force?}` (opcional) | `{workspace, warning}`; `409` com alterações não commitadas e sem `force` |
+| `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
+| `POST /workspaces/{id}/sessions` | `{model?, permissionMode?, title?}` | `201 SessionDto` |
+| `GET /sessions/{id}` | | `SessionDto` (com `costUsd` e `pendingPermissions`) |
+| `PATCH /sessions/{id}` | `{model?, permissionMode?, title?}` | `SessionDto`; modelo e modo só entre turnos |
+| `POST /sessions/{id}/messages` | `{text}` | `202`; `409` se há um turno em andamento |
+| `POST /sessions/{id}/cancel` | | `204` (idempotente) |
+| `POST /sessions/{id}/permissions/{requestId}` | `{decision: allow\|deny\|always, message?}` | `204`; `404` se o pedido não está mais ativo |
+| `GET /sessions/{id}/events?afterId=&limit=` | | `SessionEventDto[]` (padrão 500, máximo 2000) |
+
+Arquivar remove o worktree e **mantém a branch**.
+
+## WebSocket
+
+`GET /ws?token=…&lastEventId=…`. Só o daemon envia (`ServerMessage`); comandos vão por REST.
+
+| `type` | Conteúdo | Gravado? |
+|---|---|---|
+| `hello` | `lastEventId`: maior id de evento no banco. Sempre a primeira mensagem | |
+| `workspace.updated` | `workspace` inteiro (inclui o progresso do setup) | não |
+| `session.updated` | `session` inteira (estado, modelo, custo, pendências) | não |
+| `session.event` | `event` (tipos e payloads em [domain-model.md](domain-model.md#eventos-de-sessão)) | sim |
+| `session.delta` | `sessionId`, `text`: pedaço de resposta em streaming | não |
+| `resync` | o cliente perdeu mensagens: refazer o snapshot | |
+
+**Primeira carga:** abrir o WebSocket, esperar o `hello`, então buscar `/snapshot` e o histórico das sessões abertas. Eventos que chegarem por dois caminhos se reconhecem pelo `id`.
+
+**Reconexão:** abrir com `lastEventId=<último visto>`; os eventos de sessão gravados depois dele são reenviados (até 5000, senão vem `resync`). Como `*.updated` não é gravado, buscar `/snapshot` de novo.
+
+**Streaming:** montar o texto pelos `session.delta` e substituí-lo pelo `assistant_message` quando ele chegar.
+
+## Limitações conhecidas
+
+- Perguntas do agente (a ferramenta `AskUserQuestion`) chegam como pedido de permissão, e não há como enviar as respostas. **Não testado.**
+- Pedidos de permissão não têm timeout: o agente espera até a resposta, um cancelamento ou o fim do processo.
+- Reiniciar o daemon encerra os agentes. A conversa continua com `--resume` na próxima mensagem.
+- Uma segunda instância na **mesma porta** falha ao subir. Duas instâncias em portas diferentes sobre o mesmo diretório de dados não são detectadas.
+- Sem limite de agentes simultâneos. Um processo `claude` fica vivo por sessão usada, até ser cancelado, arquivado ou o daemon sair.

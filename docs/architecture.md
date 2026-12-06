@@ -87,9 +87,10 @@ interface AgentAdapter {
 
 ### Event bus e API
 
-- REST para comandos e consultas, WebSocket para eventos (`workspace.updated`, `session.event`, `terminal.output`, `diff.changed`).
-- Contrato descrito em OpenAPI, e tipos TS gerados para a UI.
-- Reconexão: o cliente manda `lastEventId` e o daemon reenvia o que faltou.
+- REST para comandos e consultas, WebSocket para eventos. Rotas, mensagens e protocolo de reconexão em [api.md](api.md).
+- Tipos TypeScript gerados dos DTOs em Rust (`ts-rs`). Um contrato OpenAPI pode vir depois, se houver clientes de fora.
+- Reconexão: o cliente manda `lastEventId` e o daemon reenvia os eventos de sessão que faltaram.
+- `terminal.output` e `diff.changed` entram no M3.
 
 ### MCP server (orquestração)
 

@@ -1,0 +1,313 @@
+use std::path::PathBuf;
+
+use aidle_agent::PermissionDecision;
+use aidle_store::{RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter};
+use axum::Json;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use serde::Deserialize;
+
+use super::AppState;
+use super::dto::*;
+use super::error::{ApiError, ApiResult};
+use crate::core::Core;
+use crate::sessions::NewSessionRequest;
+use crate::workspaces::NewWorkspaceRequest;
+
+type Body<T> = Result<Json<T>, JsonRejection>;
+
+fn body<T>(b: Body<T>) -> ApiResult<T> {
+    Ok(b?.0)
+}
+
+/// Limite padrão e máximo de eventos por página.
+const EVENTS_DEFAULT: u32 = 500;
+const EVENTS_MAX: u32 = 2000;
+
+/// Sessão com o custo e os pedidos pendentes.
+pub(super) async fn session_view(core: &Core, s: Session) -> ApiResult<SessionDto> {
+    let cost = core.session_cost_usd(&s.id).await?;
+    let pending = core.pending_permissions(&s.id).await?;
+    Ok(SessionDto::new(s, cost, pending))
+}
+
+async fn session_views(core: &Core, sessions: Vec<Session>) -> ApiResult<Vec<SessionDto>> {
+    let mut out = Vec::with_capacity(sessions.len());
+    for s in sessions {
+        out.push(session_view(core, s).await?);
+    }
+    Ok(out)
+}
+
+// ── snapshot ────────────────────────────────────────────────────────────────────────────
+
+pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>> {
+    let core = &st.core;
+    // Lido antes do resto: o que mudar depois chega pelo WebSocket com id maior.
+    let last_event_id = core.last_event_id().await?;
+    let repositories = core.list_repositories().await?;
+    let workspaces = core.list_workspaces(WorkspaceFilter::default()).await?;
+    let sessions = core
+        .list_all_sessions()
+        .await?
+        .into_iter()
+        .filter(|s| s.state != SessionState::Archived)
+        .collect();
+    Ok(Json(SnapshotDto {
+        last_event_id,
+        repositories: repositories.into_iter().map(Into::into).collect(),
+        workspaces: workspaces.into_iter().map(Into::into).collect(),
+        sessions: session_views(core, sessions).await?,
+    }))
+}
+
+// ── repositórios ────────────────────────────────────────────────────────────────────────
+
+pub async fn list_repositories(State(st): State<AppState>) -> ApiResult<Json<Vec<RepositoryDto>>> {
+    let v = st.core.list_repositories().await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+pub async fn register_repository(
+    State(st): State<AppState>,
+    b: Body<RegisterRepositoryBody>,
+) -> ApiResult<(StatusCode, Json<RepositoryDto>)> {
+    let path = PathBuf::from(body(b)?.path);
+    if !path.is_absolute() {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid",
+            "use um caminho absoluto",
+        ));
+    }
+    let repo = st.core.register_repository(&path).await?;
+    Ok((StatusCode::CREATED, Json(repo.into())))
+}
+
+pub async fn get_repository(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<RepositoryDto>> {
+    Ok(Json(st.core.get_repository(&id).await?.into()))
+}
+
+pub async fn update_repository(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<RepositoryPatchBody>,
+) -> ApiResult<Json<RepositoryDto>> {
+    let b = body(b)?;
+    let patch = RepositoryPatch {
+        name: b.name,
+        remote_url: None,
+        default_branch: b.default_branch,
+        setup_script: b.setup_script,
+        run_script: b.run_script,
+        archive_script: b.archive_script,
+        copy_files: b.copy_files,
+    };
+    Ok(Json(st.core.update_repository(&id, patch).await?.into()))
+}
+
+pub async fn delete_repository(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.delete_repository(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ── workspaces ──────────────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceQuery {
+    repository_id: Option<String>,
+    #[serde(default)]
+    include_archived: bool,
+}
+
+pub async fn list_workspaces(
+    State(st): State<AppState>,
+    q: Result<Query<WorkspaceQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<WorkspaceDto>>> {
+    let q = q?.0;
+    let v = st
+        .core
+        .list_workspaces(WorkspaceFilter {
+            repository_id: q.repository_id,
+            include_archived: q.include_archived,
+        })
+        .await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+pub async fn create_workspace(
+    State(st): State<AppState>,
+    b: Body<CreateWorkspaceBody>,
+) -> ApiResult<(StatusCode, Json<WorkspaceDto>)> {
+    let b = body(b)?;
+    let ws = st
+        .core
+        .create_workspace(NewWorkspaceRequest {
+            repository_id: b.repository_id,
+            name: b.name,
+            base_branch: b.base_branch,
+            branch: b.branch,
+        })
+        .await?;
+    // 202: o worktree e o setup continuam em segundo plano.
+    Ok((StatusCode::ACCEPTED, Json(ws.into())))
+}
+
+pub async fn get_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<WorkspaceDto>> {
+    Ok(Json(st.core.get_workspace(&id).await?.into()))
+}
+
+pub async fn update_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<WorkspacePatchBody>,
+) -> ApiResult<Json<WorkspaceDto>> {
+    let status = body(b)?.status;
+    Ok(Json(
+        st.core.set_workspace_status(&id, status).await?.into(),
+    ))
+}
+
+pub async fn retry_setup(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<(StatusCode, Json<WorkspaceDto>)> {
+    let ws = st.core.retry_workspace_setup(&id).await?;
+    Ok((StatusCode::ACCEPTED, Json(ws.into())))
+}
+
+pub async fn archive_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Result<Option<Json<ArchiveBody>>, JsonRejection>,
+) -> ApiResult<Json<ArchiveResponse>> {
+    // o corpo é opcional: sem ele, `force = false`
+    let force = b?.and_then(|Json(b)| b.force).unwrap_or(false);
+    let out = st.core.archive_workspace(&id, force).await?;
+    Ok(Json(ArchiveResponse {
+        workspace: out.workspace.into(),
+        warning: out.warning,
+    }))
+}
+
+// ── sessões ─────────────────────────────────────────────────────────────────────────────
+
+pub async fn list_sessions(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> ApiResult<Json<Vec<SessionDto>>> {
+    st.core.get_workspace(&workspace_id).await?; // 404 se não existe
+    let v = st.core.list_sessions(&workspace_id).await?;
+    Ok(Json(session_views(&st.core, v).await?))
+}
+
+pub async fn create_session(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+    b: Body<CreateSessionBody>,
+) -> ApiResult<(StatusCode, Json<SessionDto>)> {
+    let b = body(b)?;
+    let s = st
+        .core
+        .create_session(NewSessionRequest {
+            workspace_id,
+            model: b.model,
+            permission_mode: b.permission_mode,
+            title: b.title,
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(session_view(&st.core, s).await?)))
+}
+
+pub async fn get_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<SessionDto>> {
+    let s = st.core.get_session(&id).await?;
+    Ok(Json(session_view(&st.core, s).await?))
+}
+
+pub async fn update_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<SessionPatchBody>,
+) -> ApiResult<Json<SessionDto>> {
+    let b = body(b)?;
+    let s = st
+        .core
+        .update_session(
+            &id,
+            SessionPatch {
+                model: b.model,
+                permission_mode: b.permission_mode,
+                title: b.title,
+            },
+        )
+        .await?;
+    Ok(Json(session_view(&st.core, s).await?))
+}
+
+pub async fn send_message(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<SendMessageBody>,
+) -> ApiResult<StatusCode> {
+    st.core.send_message(&id, &body(b)?.text).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+pub async fn cancel_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.cancel_session(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn respond_permission(
+    State(st): State<AppState>,
+    Path((id, request_id)): Path<(String, String)>,
+    b: Body<PermissionBody>,
+) -> ApiResult<StatusCode> {
+    let b = body(b)?;
+    let decision = match b.decision {
+        DecisionDto::Allow => PermissionDecision::Allow,
+        DecisionDto::Always => PermissionDecision::AllowAlways,
+        DecisionDto::Deny => PermissionDecision::Deny { message: b.message },
+    };
+    st.core
+        .respond_permission(&id, &request_id, decision)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventsQuery {
+    #[serde(default)]
+    after_id: i64,
+    limit: Option<u32>,
+}
+
+pub async fn list_events(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<EventsQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<SessionEventDto>>> {
+    let q = q?.0;
+    st.core.get_session(&id).await?; // 404 se não existe
+    let limit = q.limit.unwrap_or(EVENTS_DEFAULT).min(EVENTS_MAX);
+    let v = st.core.list_session_events(&id, q.after_id, limit).await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}

@@ -77,6 +77,21 @@ impl Core {
         self.db(move |s| s.get_session(&id)).await
     }
 
+    /// Todas as sessões, das mais antigas às mais novas (a UI agrupa por workspace).
+    pub async fn list_all_sessions(&self) -> Result<Vec<Session>> {
+        self.db(|s| s.list_all_sessions()).await
+    }
+
+    /// Maior `id` de evento gravado (0 se não houver nenhum).
+    pub async fn last_event_id(&self) -> Result<i64> {
+        self.db(|s| s.last_event_id()).await
+    }
+
+    /// Eventos de todas as sessões com `id > after_id` (replay do WebSocket).
+    pub async fn list_events_after(&self, after_id: i64, limit: u32) -> Result<Vec<SessionEvent>> {
+        self.db(move |s| s.list_events_after(after_id, limit)).await
+    }
+
     pub async fn list_sessions(&self, workspace_id: &str) -> Result<Vec<Session>> {
         let id = workspace_id.to_string();
         self.db(move |s| s.list_sessions(&id)).await

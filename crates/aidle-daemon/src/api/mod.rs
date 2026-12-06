@@ -1,0 +1,86 @@
+//! API local: REST para comandos e consultas, WebSocket para eventos.
+
+mod auth;
+mod dto;
+mod error;
+mod routes;
+mod ws;
+
+use std::sync::Arc;
+
+use axum::routing::{get, post};
+use axum::{Json, Router, middleware};
+use serde::Serialize;
+
+pub use auth::load_or_create_token;
+
+use crate::core::Core;
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Health {
+    pub status: &'static str,
+    pub version: &'static str,
+}
+
+async fn health() -> Json<Health> {
+    Json(Health {
+        status: "ok",
+        version: env!("CARGO_PKG_VERSION"),
+    })
+}
+
+#[derive(Clone)]
+pub(crate) struct AppState {
+    pub core: Core,
+    pub token: Arc<str>,
+}
+
+/// Monta o roteador da API. Tudo, menos `/health`, exige o `token`.
+pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
+    use routes as r;
+    let state = AppState {
+        core,
+        token: token.into(),
+    };
+    Router::new()
+        .route("/health", get(health))
+        .route("/snapshot", get(r::snapshot))
+        .route("/ws", get(ws::handler))
+        .route(
+            "/repositories",
+            get(r::list_repositories).post(r::register_repository),
+        )
+        .route(
+            "/repositories/{id}",
+            get(r::get_repository)
+                .patch(r::update_repository)
+                .delete(r::delete_repository),
+        )
+        .route(
+            "/workspaces",
+            get(r::list_workspaces).post(r::create_workspace),
+        )
+        .route(
+            "/workspaces/{id}",
+            get(r::get_workspace).patch(r::update_workspace),
+        )
+        .route("/workspaces/{id}/retry-setup", post(r::retry_setup))
+        .route("/workspaces/{id}/archive", post(r::archive_workspace))
+        .route(
+            "/workspaces/{id}/sessions",
+            get(r::list_sessions).post(r::create_session),
+        )
+        .route(
+            "/sessions/{id}",
+            get(r::get_session).patch(r::update_session),
+        )
+        .route("/sessions/{id}/messages", post(r::send_message))
+        .route("/sessions/{id}/cancel", post(r::cancel_session))
+        .route(
+            "/sessions/{id}/permissions/{request_id}",
+            post(r::respond_permission),
+        )
+        .route("/sessions/{id}/events", get(r::list_events))
+        .layer(middleware::from_fn_with_state(state.clone(), auth::guard))
+        .with_state(state)
+}

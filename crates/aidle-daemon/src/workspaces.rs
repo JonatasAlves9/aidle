@@ -7,7 +7,10 @@ use aidle_git::{
     CopyReport, CreateWorktree, ScriptEnv, ScriptSpec, copy_files, run_script,
     validate_workspace_name,
 };
-use aidle_store::{NewRepository, NewWorkspace, Repository, Workspace, WorkspaceState};
+use aidle_store::{
+    NewRepository, NewWorkspace, Repository, RepositoryPatch, Workspace, WorkspaceFilter,
+    WorkspaceState, WorkspaceStatus,
+};
 
 use crate::bus::ServerEvent;
 use crate::core::Core;
@@ -99,7 +102,7 @@ impl Core {
         let existing = {
             let id = repo.id.clone();
             self.db(move |s| {
-                s.list_workspaces(&aidle_store::WorkspaceFilter {
+                s.list_workspaces(&WorkspaceFilter {
                     repository_id: Some(id),
                     include_archived: true,
                 })
@@ -182,6 +185,44 @@ impl Core {
         let ws = self.db(move |s| s.mark_workspace_retrying(&wid)).await?;
         self.bus.publish(ServerEvent::WorkspaceUpdated(ws.clone()));
         self.spawn_provision(ws.id.clone());
+        Ok(ws)
+    }
+
+    pub async fn list_repositories(&self) -> Result<Vec<Repository>> {
+        self.db(|s| s.list_repositories()).await
+    }
+
+    pub async fn get_repository(&self, id: &str) -> Result<Repository> {
+        let id = id.to_string();
+        self.db(move |s| s.get_repository(&id)).await
+    }
+
+    pub async fn update_repository(&self, id: &str, patch: RepositoryPatch) -> Result<Repository> {
+        let id = id.to_string();
+        self.db(move |s| s.update_repository(&id, patch)).await
+    }
+
+    /// Falha com `Conflict` enquanto houver workspaces (inclusive arquivados) no repositório.
+    pub async fn delete_repository(&self, id: &str) -> Result<()> {
+        let id = id.to_string();
+        self.db(move |s| s.delete_repository(&id)).await
+    }
+
+    pub async fn list_workspaces(&self, filter: WorkspaceFilter) -> Result<Vec<Workspace>> {
+        self.db(move |s| s.list_workspaces(&filter)).await
+    }
+
+    /// Muda a coluna do quadro (`backlog`, `in_progress`, `review`, `done`).
+    pub async fn set_workspace_status(
+        &self,
+        id: &str,
+        status: WorkspaceStatus,
+    ) -> Result<Workspace> {
+        let id = id.to_string();
+        let ws = self
+            .db(move |s| s.set_workspace_status(&id, status))
+            .await?;
+        self.bus.publish(ServerEvent::WorkspaceUpdated(ws.clone()));
         Ok(ws)
     }
 

@@ -19,9 +19,10 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - Store SQLite e migrações. *(feito: `crates/aidle-store`, ADR 0007)*
 - Registrar repositório, criar e arquivar workspace (worktree, copy files, setup script). *(feito: `crates/aidle-git` e o serviço de workspaces no daemon)*
 - Criar sessão e conversar com o Claude Code (streaming para a UI). *(feito: `crates/aidle-agent` e o serviço de sessões no daemon)*
-- API REST + WS, token local.
-- UI mínima: sidebar, chat, criar workspace.
+- API REST + WS, token local. *(feito: [api.md](api.md))*
+- UI mínima: sidebar, chat, criar workspace. *(a fazer: o protótipo ainda usa dados falsos)*
 - **Pronto quando:** dá para abrir dois workspaces, rodar dois agentes em paralelo e ver o progresso ao vivo.
+- **Estado:** o daemon faz isso pela API (verificado no macOS com o `claude` real, pelo proxy do Vite). Falta a UI. CI ainda não validou Linux e Windows para o código do M2.
 
 ## M3: Fluxo de trabalho completo
 - Terminal por workspace (PTY, xterm.js) e script `run` com porta alocada.
