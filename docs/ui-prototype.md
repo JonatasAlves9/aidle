@@ -40,6 +40,11 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 - **Consistência dos dados:** custos, contagens e totais são calculados a partir das mesmas linhas, com asserções no console (`mock/data.ts`).
 - **Idioma:** a interface está em inglês, como seria numa ferramenta open source. Trocar é uma decisão de produto (e de i18n), não técnica.
 
+## Decisões de escopo
+
+- **Project (vários repositórios) fica para a V2.** A UI só tem Repositório → Workspace → Sessão. Isso só afeta o filtro de repositório da sidebar e a criação de workspace.
+- **Um workspace tem várias sessões.** Cada sessão tem seu modelo, modo de permissão e custo.
+
 ## Verificação
 
 `inspect.mjs --app` (skill de design): 0 FAIL em Overview e nos 9 workspaces, nos três tamanhos (1440, 768, 390). Restam avisos:
