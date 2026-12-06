@@ -9,7 +9,7 @@ export function NewWorkspaceDialog() {
   const taken = new Set(state.workspaces.map((w) => w.id))
   const [repoId, setRepoId] = useState(repos[0].id)
   const [name, setName] = useState(() => SUGGESTED.find((n) => !taken.has(n)) ?? 'workspace')
-  const [base, setBase] = useState('main')
+  const [base, setBase] = useState(state.settings.repos[repos[0].id]?.base ?? state.settings.defaultBase)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && actions.openDialog(false)
@@ -37,7 +37,13 @@ export function NewWorkspaceDialog() {
 
         <label className="field">
           <span>Repository</span>
-          <select value={repoId} onChange={(e) => setRepoId(e.target.value)}>
+          <select
+            value={repoId}
+            onChange={(e) => {
+              setRepoId(e.target.value)
+              setBase(state.settings.repos[e.target.value]?.base ?? state.settings.defaultBase)
+            }}
+          >
             {repos.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}

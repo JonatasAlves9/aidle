@@ -9,3 +9,5 @@ export function duration(min: number): string {
 }
 
 export const NEW_SESSION = 'New session'
+
+export const MODELS = ['Sonnet 5.5', 'Opus 5.5', 'Haiku 5.5']

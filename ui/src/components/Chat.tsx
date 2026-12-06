@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowUp, Check, CircleAlert, LoaderCircle, Square, X } from 'lucide-react'
 import { useStore } from '../state/ctx'
+import { MODELS } from '../state/format'
 import type { ChatEvent, PermissionMode, Session } from '../types'
 
 /** Troca `código` entre crases por <code>, o suficiente para o protótipo. */
@@ -159,10 +160,9 @@ const MODES: { id: PermissionMode; label: string }[] = [
   { id: 'plan', label: 'Plan' },
   { id: 'accept-edits', label: 'Accept edits' },
 ]
-const MODELS = ['Sonnet 5.5', 'Opus 5.5', 'Haiku 5.5']
 
 export function Composer({ workspaceId, session }: { workspaceId: string; session: Session | undefined }) {
-  const { actions } = useStore()
+  const { state, actions } = useStore()
   const [text, setText] = useState('')
   const running = session?.state === 'running'
 
@@ -173,10 +173,11 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     setText('')
   }
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      submit()
-    }
+    if (e.key !== 'Enter' || e.shiftKey) return
+    const needsMod = state.settings.sendKey === 'mod-enter'
+    if (needsMod && !(e.metaKey || e.ctrlKey)) return
+    e.preventDefault()
+    submit()
   }
 
   return (

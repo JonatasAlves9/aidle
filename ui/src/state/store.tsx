@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { Ctx } from './ctx'
 import { NEW_SESSION } from './format'
+import { loadSettings, saveSettings, type Settings } from './settings'
 import { diffs, initialSessions, initialWorkspaces, hhmm, NOW, repoChecks } from '../mock/data'
 import type {
   ChatEvent,
@@ -21,12 +22,15 @@ import type {
   WorkspaceStatus,
 } from '../types'
 
-export type Route = { name: 'overview' } | { name: 'workspace'; id: string }
+export type Route = { name: 'overview' } | { name: 'workspace'; id: string } | { name: 'settings'; section: string }
 export type Pane = 'chat' | 'changes' | 'terminal'
 
 export type State = {
   theme: Theme
   route: Route
+  /** Para onde o botão Back das configurações volta. */
+  backTo: Route
+  settings: Settings
   workspaces: Workspace[]
   sessions: Record<string, Session>
   activeSession: Record<string, string>
@@ -41,6 +45,7 @@ export type State = {
 type Action =
   | { type: 'theme'; theme: Theme }
   | { type: 'route'; route: Route }
+  | { type: 'settings'; patch: Partial<Settings> }
   | { type: 'dialog'; open: boolean }
   | { type: 'sidebar'; open: boolean }
   | { type: 'pane'; pane: Pane }
@@ -72,6 +77,8 @@ function readTheme(): Theme {
 
 /** `#/workspace/lisbon` abre o workspace; qualquer outra coisa abre o Overview. */
 function readRoute(): Route {
+  const sec = /^#\/settings\/([\w:-]+)$/.exec(window.location.hash)
+  if (sec) return { name: 'settings', section: sec[1] }
   const m = /^#\/workspace\/([\w-]+)$/.exec(window.location.hash)
   return m && initialWorkspaces.some((w) => w.id === m[1]) ? { name: 'workspace', id: m[1] } : { name: 'overview' }
 }
@@ -79,6 +86,8 @@ function readRoute(): Route {
 const init = (): State => ({
   theme: readTheme(),
   route: readRoute(),
+  backTo: { name: 'overview' },
+  settings: loadSettings(),
   workspaces: initialWorkspaces,
   sessions: Object.fromEntries(initialSessions.map((s) => [s.id, s])),
   activeSession: Object.fromEntries(
@@ -101,7 +110,15 @@ function reducer(state: State, a: Action): State {
     case 'theme':
       return { ...state, theme: a.theme }
     case 'route':
-      return { ...state, route: a.route, sidebarOpen: false, pane: 'chat' }
+      return {
+        ...state,
+        route: a.route,
+        backTo: a.route.name === 'settings' && state.route.name !== 'settings' ? state.route : state.backTo,
+        sidebarOpen: false,
+        pane: 'chat',
+      }
+    case 'settings':
+      return { ...state, settings: { ...state.settings, ...a.patch } }
     case 'dialog':
       return { ...state, dialogOpen: a.open }
     case 'sidebar':
@@ -169,6 +186,8 @@ function reducer(state: State, a: Action): State {
 export type Actions = {
   setTheme: (t: Theme) => void
   go: (r: Route) => void
+  goBack: () => void
+  setSettings: (patch: Partial<Settings>) => void
   openDialog: (open: boolean) => void
   openSidebar: (open: boolean) => void
   setPane: (p: Pane) => void
@@ -216,9 +235,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    const hash = state.route.name === 'workspace' ? `#/workspace/${state.route.id}` : '#/'
+    const r = state.route
+    const hash = r.name === 'workspace' ? `#/workspace/${r.id}` : r.name === 'settings' ? `#/settings/${r.section}` : '#/'
     if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
   }, [state.route])
+
+  useEffect(() => {
+    saveSettings(state.settings)
+    document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduced' : 'full'
+  }, [state.settings])
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme
@@ -268,6 +293,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       setTheme: (theme) => dispatch({ type: 'theme', theme }),
       go: (route) => dispatch({ type: 'route', route }),
+      goBack: () => dispatch({ type: 'route', route: stateRef.current.backTo }),
+      setSettings: (patch) => dispatch({ type: 'settings', patch }),
       openDialog: (open) => dispatch({ type: 'dialog', open }),
       openSidebar: (open) => dispatch({ type: 'sidebar', open }),
       setPane: (pane) => dispatch({ type: 'pane', pane }),
@@ -282,8 +309,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             workspaceId,
             title: NEW_SESSION,
             state: 'idle',
-            model: 'Sonnet 5.5',
-            permissionMode: 'ask',
+            model: stateRef.current.settings.defaultModel,
+            permissionMode: stateRef.current.settings.defaultMode,
             costUsd: 0,
             events: [],
           },
@@ -301,8 +328,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               workspaceId,
               title: text.slice(0, 32),
               state: 'idle',
-              model: 'Sonnet 5.5',
-              permissionMode: 'ask',
+              model: stateRef.current.settings.defaultModel,
+              permissionMode: stateRef.current.settings.defaultMode,
               costUsd: 0,
               events: [],
             },
@@ -451,7 +478,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             id,
             name: id,
             repoId,
-            branch: `feat/${id}`,
+            branch: `${stateRef.current.settings.branchPrefix}${id}`,
             base,
             status: 'in_progress',
             life: 'creating',

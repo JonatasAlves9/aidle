@@ -29,7 +29,7 @@ type DockTab = 'setup' | 'run' | `term-${number}`
 
 // ── Botão "Create PR" com menu ─────────────────────────────────────────────────────
 function PrButton({ workspace, changes }: { workspace: Workspace; changes: number }) {
-  const { actions } = useStore()
+  const { state, actions } = useStore()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -63,6 +63,14 @@ function PrButton({ workspace, changes }: { workspace: Workspace; changes: numbe
     )
   }
   if (changes === 0) return null
+
+  if (!state.settings.github.connected)
+    return (
+      <button className="btn" onClick={() => actions.go({ name: 'settings', section: 'account' })}>
+        <GitPullRequest size={16} className="icon" aria-hidden="true" />
+        Connect GitHub to create a PR
+      </button>
+    )
 
   return (
     <div className="split" ref={ref}>
@@ -405,12 +413,14 @@ function useStream(initial: string[] = []) {
 }
 
 function SetupPane({ workspace }: { workspace: Workspace }) {
+  const { state } = useStore()
   const script = repoScripts[workspace.repoId]
+  const command = state.settings.repos[workspace.repoId]?.setup ?? script.setup
   const s = useStream(script.setupLog)
   return (
     <div className="script-pane">
       <div className="script-head">
-        <code>$ {script.setup}</code>
+        <code>$ {command}</code>
         <button className="btn btn--sm" disabled={s.running} onClick={() => s.play(script.setupLog, false)}>
           <RotateCcw size={14} className="icon" aria-hidden="true" />
           Run again
@@ -427,12 +437,14 @@ function SetupPane({ workspace }: { workspace: Workspace }) {
 }
 
 function RunPane({ workspace }: { workspace: Workspace }) {
+  const { state } = useStore()
   const script = repoScripts[workspace.repoId]
+  const command = state.settings.repos[workspace.repoId]?.run ?? script.run
   const s = useStream()
   return (
     <div className="script-pane">
       <div className="script-head">
-        <code>$ {script.run}</code>
+        <code>$ {command}</code>
         {s.running ? (
           <button className="btn btn--sm" onClick={() => s.halt('^C  stopped')}>
             <Square size={14} className="icon" aria-hidden="true" />

@@ -6,7 +6,7 @@ Protótipo clicável em `ui/`, só com dados falsos (`ui/src/mock/data.ts`). Ser
 cd ui && pnpm install && pnpm dev     # http://localhost:5173
 ```
 
-Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). `?theme=light` força o tema claro.
+Deep links: `#/` (Overview), `#/workspace/<nome>` (ex.: `#/workspace/lisbon`) e `#/settings/<seção>` (ex.: `#/settings/git`, `#/settings/repo:billing`). `?theme=light` força o tema claro.
 
 ## O que o protótipo permite experimentar
 
@@ -28,6 +28,14 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 | Criar outra sessão no mesmo workspace (botão "+" ao lado das abas) | qualquer workspace pronto |
 | Trocar status, abrir PR, trocar modelo e modo de permissão | cabeçalho e composer |
 | Tema escuro e claro, tablet e celular | rodapé da sidebar, redimensionar |
+
+## Configurações
+
+Ícone de engrenagem no rodapé da sidebar (ou `⌘,`). Tela cheia, no formato do Conductor: botão Back, busca no menu e grupos **Personal** (General, Account, Usage, Appearance, Keyboard shortcuts, Default models, Artifacts, Git), **Agents & environment** (Agents, Environment, MCP), **Repositories** (uma página por repositório: base branch, setup, run e arquivos a copiar) e **More** (Advanced). As configurações ficam no `localStorage`.
+
+**Têm efeito no protótipo:** tecla de envio (Enter ou ⌘Enter), modelo e modo de permissão padrão das sessões novas, prefixo de branch e base branch ao criar workspace, comando de Setup e Run no dock, tema, reduzir movimento, conta do GitHub (sem login, "Create PR" vira "Connect GitHub to create a PR"), teste do som de conclusão, Usage (calculado das sessões), reset.
+
+**Só são guardadas, sem efeito ainda:** comportamento de follow-up, notificações, ordenar workspaces à mão, converter texto longo, manter o computador acordado, PRs como rascunho, apagar a branch depois do merge, limite de agentes, variáveis de ambiente, servidores MCP, nível de log, pasta de artifacts. O login do GitHub é simulado (código fixo, nada é enviado); o fluxo real é o descrito no ADR 0006 e ainda precisa do spike do `gh auth login --web`.
 
 ## Decisões de design
 

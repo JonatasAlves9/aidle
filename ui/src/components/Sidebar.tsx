@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, LayoutDashboard, Moon, Plus, Sun } from 'lucide-react'
+import { ChevronDown, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { repos } from '../mock/data'
 import { displayState, needsYou, repoName, statusLabel, statusOrder } from '../state/derive'
 import { useStore } from '../state/ctx'
@@ -101,6 +101,14 @@ export function Sidebar() {
         <button className="btn btn--primary" onClick={() => actions.openDialog(true)}>
           <Plus size={16} className="icon" aria-hidden="true" />
           New workspace
+        </button>
+        <button
+          className="icon-btn"
+          aria-label="Settings"
+          title="Settings (⌘,)"
+          onClick={() => actions.go({ name: 'settings', section: 'general' })}
+        >
+          <Settings size={16} className="icon" aria-hidden="true" />
         </button>
         <button
           className="icon-btn"
