@@ -1,0 +1,71 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Uso de tokens de um turno.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnUsage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_creation_tokens: u64,
+}
+
+/// Evento normalizado, independente do agente. O daemon converte cada um em `session_events`
+/// (ou, no caso de `TextDelta`, só repassa pelo WebSocket).
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentEvent {
+    /// O agente começou (traz o id para `--resume`). No Claude Code só vem depois da primeira
+    /// mensagem do usuário.
+    Started {
+        agent_session_id: String,
+        model: String,
+    },
+    /// Mudança de estado informada pelo agente (`running`, `idle`, `requires_action`).
+    StateChanged {
+        state: String,
+    },
+    AssistantMessage {
+        message_id: String,
+        text: String,
+    },
+    ToolUse {
+        tool_use_id: String,
+        name: String,
+        input: Value,
+    },
+    ToolResult {
+        tool_use_id: String,
+        is_error: bool,
+        content: String,
+    },
+    /// O agente está **bloqueado** esperando a decisão (`AgentProcess::respond_permission`).
+    PermissionRequest {
+        request_id: String,
+        tool_use_id: Option<String>,
+        tool_name: String,
+        input: Value,
+        description: Option<String>,
+        /// `permission_suggestions` do agente, opacas para o núcleo.
+        suggestions: Vec<Value>,
+    },
+    /// Pedaço de texto em streaming; a mensagem completa chega depois em `AssistantMessage`.
+    TextDelta {
+        text: String,
+    },
+    /// Fim do turno (o `result` do Claude Code).
+    TurnFinished {
+        ok: bool,
+        error: Option<String>,
+        /// Custo **deste turno**. O `total_cost_usd` do agente é acumulado por processo; o
+        /// [`Normalizer`](crate::Normalizer) grava a diferença.
+        turn_cost_usd: f64,
+        usage: TurnUsage,
+    },
+    /// O processo terminou (último evento de um processo). `stderr_tail` ajuda a diagnosticar
+    /// falhas de início, como uma sessão para retomar que não existe.
+    Exited {
+        code: Option<i32>,
+        stderr_tail: String,
+    },
+}

@@ -78,9 +78,20 @@ Regra para o daemon: guardar o último valor por processo e gravar a diferença 
 5. **Permissões bloqueiam o agente.** Se o daemon cair ou a UI ficar sem resposta, o agente espera indefinidamente. O daemon precisa persistir pedidos pendentes (`waiting_for_user`), reapresentá-los depois de reconectar e definir política de timeout. Hipótese, ainda não testada: um pedido pendente não sobrevive a reiniciar o processo do agente, e depois do `--resume` o agente refaria a chamada (ver Pendências).
 6. **`kill_on_drop`** garante que filhos morrem junto com o daemon, mas isso também significa que reiniciar o daemon mata agentes em andamento. Para sobreviver a reinícios (requisito do ADR 0001) é preciso desacoplar o processo (grupo de processos separado ou supervisor próprio). Fica para o M2.
 
+## Verificações do M2 (Claude Code 2.1.337, macOS)
+
+Feitas ao implementar `crates/aidle-agent`, com um driver em Python e com o teste `real_claude` (`cargo test -p aidle-agent -- --ignored`).
+
+- **Permissão pendente não sobrevive a um reinício.** Matei o processo com um pedido em aberto e retomei com `--resume`: o comando não rodou, e o agente só voltou a pedir (com `request_id` novo) depois de receber uma mensagem. Regra para o daemon: ao retomar, marcar os pedidos antigos como expirados (`permission_resolved` com `decision: expired`) e não tentar respondê-los.
+- **"Sempre permitir" funciona.** Devolver `updatedPermissions` com a regra `addRules` sugerida faz o mesmo comando não perguntar de novo no mesmo processo; um comando diferente pergunta. O destino sugerido é `localSettings`, que **gravaria `.claude/settings.local.json` dentro do worktree**; o adapter troca para `session` (vale só enquanto o processo vive). Ainda não testado: se a regra de sessão sobrevive a `--resume` (a suposição é que não).
+- **Estado `requires_action`:** `session_state_changed` emite `requires_action` enquanto um pedido de permissão está pendente, e `running` quando ele é respondido. Serve para `waiting_for_user`.
+- **Ordem dos eventos de uma ferramenta:** `assistant` com o `tool_use` → `requires_action` → `control_request` → `running` → `user` com o `tool_result`. O `tool_result.content` é texto (ou lista de blocos `text`).
+- **`result.usage` é do turno** (tokens de entrada, saída, cache de leitura e de criação); só o `total_cost_usd` é acumulado por processo.
+- **Rotas de falha:** `--resume` de um id que não existe faz o processo sair com erro no stderr; o adapter devolve o código e o fim do stderr no evento `Exited`.
+
 ## Pendências
 
-- [ ] Testar o que acontece com um pedido de permissão pendente quando o processo é morto e retomado com `--resume` (hipótese acima, não testada).
-- [ ] Testar aplicar uma `permission_suggestion` (regra "sempre permitir") e confirmar que não pergunta de novo.
-- [ ] Comparar com o Agent SDK. A linguagem já está decidida (Rust); a pergunta é se o SDK expõe algo que a CLI não expõe. Até aqui a CLI cobriu todos os requisitos do M1.
-- [ ] Rodar o spike no Linux e no Windows (CI do M0).
+- [ ] Comparar com o Agent SDK. A linguagem já está decidida (Rust); a pergunta é se o SDK expõe algo que a CLI não expõe. Até aqui a CLI cobriu todos os requisitos.
+- [ ] Rodar o spike e o teste `real_claude` no Linux e no Windows.
+- [ ] Ver se uma regra de "sempre permitir" de sessão sobrevive a `--resume`.
+- [ ] Isolar hooks, MCPs e skills do usuário por sessão (`--bare` / `--setting-sources`), como opção.

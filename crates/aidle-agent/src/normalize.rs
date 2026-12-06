@@ -1,0 +1,355 @@
+use serde_json::Value;
+
+use crate::event::{AgentEvent, TurnUsage};
+
+/// Converte as linhas do stdout do Claude Code em [`AgentEvent`]s.
+///
+/// Tem estado só para o custo: `total_cost_usd` é acumulado por processo (spike M1), então o
+/// custo do turno é a diferença para o `result` anterior. Um processo novo (inclusive com
+/// `--resume`) começa do zero, e por isso cada processo tem o seu `Normalizer`.
+#[derive(Debug, Default)]
+pub struct Normalizer {
+    last_total_cost: f64,
+}
+
+fn s(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+fn opt(v: &Value) -> Option<String> {
+    v.as_str().filter(|x| !x.is_empty()).map(String::from)
+}
+
+/// `content` de um `tool_result` é texto ou uma lista de blocos `{type: "text", text}`.
+fn tool_content(v: &Value) -> String {
+    match v {
+        Value::String(t) => t.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|b| b["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+fn usage(v: &Value) -> TurnUsage {
+    let n = |k: &str| v[k].as_u64().unwrap_or(0);
+    TurnUsage {
+        input_tokens: n("input_tokens"),
+        output_tokens: n("output_tokens"),
+        cache_read_tokens: n("cache_read_input_tokens"),
+        cache_creation_tokens: n("cache_creation_input_tokens"),
+    }
+}
+
+impl Normalizer {
+    /// Uma linha pode virar zero, um ou vários eventos. Linhas que não são JSON, e tipos que o
+    /// daemon não usa (hooks, rate limit, lista de comandos), viram lista vazia.
+    pub fn feed(&mut self, line: &str) -> Vec<AgentEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return vec![];
+        };
+        let sub = v["subtype"].as_str().unwrap_or_default();
+        match v["type"].as_str().unwrap_or_default() {
+            "system" => match sub {
+                "init" => vec![AgentEvent::Started {
+                    agent_session_id: s(&v["session_id"]),
+                    model: s(&v["model"]),
+                }],
+                "session_state_changed" => vec![AgentEvent::StateChanged {
+                    state: s(&v["state"]),
+                }],
+                _ => vec![],
+            },
+            "assistant" => v["message"]["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|b| match b["type"].as_str() {
+                    Some("text") => Some(AgentEvent::AssistantMessage {
+                        message_id: s(&v["message"]["id"]),
+                        text: s(&b["text"]),
+                    }),
+                    Some("tool_use") => Some(AgentEvent::ToolUse {
+                        tool_use_id: s(&b["id"]),
+                        name: s(&b["name"]),
+                        input: b["input"].clone(),
+                    }),
+                    _ => None,
+                })
+                .collect(),
+            "user" => v["message"]["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|b| b["type"] == "tool_result")
+                .map(|b| AgentEvent::ToolResult {
+                    tool_use_id: s(&b["tool_use_id"]),
+                    is_error: b["is_error"].as_bool().unwrap_or(false),
+                    content: tool_content(&b["content"]),
+                })
+                .collect(),
+            "control_request" if v["request"]["subtype"] == "can_use_tool" => {
+                let r = &v["request"];
+                vec![AgentEvent::PermissionRequest {
+                    request_id: s(&v["request_id"]),
+                    tool_use_id: opt(&r["tool_use_id"]),
+                    tool_name: s(&r["tool_name"]),
+                    input: r["input"].clone(),
+                    description: opt(&r["description"]),
+                    suggestions: r["permission_suggestions"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default(),
+                }]
+            }
+            "stream_event" => {
+                let d = &v["event"]["delta"];
+                if d["type"] == "text_delta" {
+                    vec![AgentEvent::TextDelta {
+                        text: s(&d["text"]),
+                    }]
+                } else {
+                    vec![]
+                }
+            }
+            "result" => {
+                let total = v["total_cost_usd"].as_f64().unwrap_or(0.0);
+                let turn_cost_usd = (total - self.last_total_cost).max(0.0);
+                self.last_total_cost = total;
+                let failed = sub != "success" || v["is_error"].as_bool().unwrap_or(false);
+                let error = failed.then(|| {
+                    opt(&v["result"])
+                        .or_else(|| {
+                            let errs: Vec<&str> = v["errors"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(Value::as_str)
+                                .collect();
+                            (!errs.is_empty()).then(|| errs.join("; "))
+                        })
+                        .unwrap_or_else(|| sub.to_string())
+                });
+                vec![AgentEvent::TurnFinished {
+                    ok: !failed,
+                    error,
+                    turn_cost_usd,
+                    usage: usage(&v["usage"]),
+                }]
+            }
+            _ => vec![],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn one(n: &mut Normalizer, v: Value) -> AgentEvent {
+        let mut evs = n.feed(&v.to_string());
+        assert_eq!(evs.len(), 1, "{evs:?}");
+        evs.remove(0)
+    }
+
+    // As amostras abaixo foram capturadas do Claude Code 2.1.337 (campos de ruído removidos).
+
+    #[test]
+    fn init_e_estado() {
+        let mut n = Normalizer::default();
+        assert_eq!(
+            one(
+                &mut n,
+                json!({"type":"system","subtype":"init","session_id":"abc","model":"claude-sonnet-5-5","tools":[]})
+            ),
+            AgentEvent::Started {
+                agent_session_id: "abc".into(),
+                model: "claude-sonnet-5-5".into()
+            }
+        );
+        assert_eq!(
+            one(
+                &mut n,
+                json!({"type":"system","subtype":"session_state_changed","state":"requires_action"})
+            ),
+            AgentEvent::StateChanged {
+                state: "requires_action".into()
+            }
+        );
+        assert!(
+            n.feed(r#"{"type":"system","subtype":"hook_started"}"#)
+                .is_empty()
+        );
+        assert!(n.feed(r#"{"type":"rate_limit_event"}"#).is_empty());
+        assert!(n.feed("isto não é json").is_empty());
+    }
+
+    #[test]
+    fn mensagem_tool_use_e_tool_result() {
+        let mut n = Normalizer::default();
+        let evs = n.feed(
+            &json!({"type":"assistant","message":{"id":"msg_1","content":[
+                {"type":"text","text":"vou rodar"},
+                {"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"touch ola.txt"}}
+            ]}})
+            .to_string(),
+        );
+        assert_eq!(
+            evs,
+            vec![
+                AgentEvent::AssistantMessage {
+                    message_id: "msg_1".into(),
+                    text: "vou rodar".into()
+                },
+                AgentEvent::ToolUse {
+                    tool_use_id: "toolu_1".into(),
+                    name: "Bash".into(),
+                    input: json!({"command":"touch ola.txt"})
+                },
+            ]
+        );
+
+        // `content` em texto e em blocos
+        let r = one(
+            &mut n,
+            json!({"type":"user","message":{"role":"user","content":[
+            {"tool_use_id":"toolu_1","type":"tool_result","content":"(Bash completed with no output)","is_error":false}]}}),
+        );
+        assert_eq!(
+            r,
+            AgentEvent::ToolResult {
+                tool_use_id: "toolu_1".into(),
+                is_error: false,
+                content: "(Bash completed with no output)".into()
+            }
+        );
+        let r = one(
+            &mut n,
+            json!({"type":"user","message":{"content":[
+            {"tool_use_id":"t2","type":"tool_result","is_error":true,"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}]}}),
+        );
+        assert_eq!(
+            r,
+            AgentEvent::ToolResult {
+                tool_use_id: "t2".into(),
+                is_error: true,
+                content: "a\nb".into()
+            }
+        );
+        // mensagem de texto do usuário (eco) não vira evento
+        assert!(
+            n.feed(&json!({"type":"user","message":{"content":"oi"}}).to_string())
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn pedido_de_permissao() {
+        let mut n = Normalizer::default();
+        let e = one(
+            &mut n,
+            json!({"type":"control_request","request_id":"r1","request":{
+            "subtype":"can_use_tool","tool_name":"Bash","input":{"command":"touch ola.txt"},
+            "description":"Create empty file","tool_use_id":"toolu_1",
+            "permission_suggestions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"touch ola.txt"}],"behavior":"allow","destination":"localSettings"}]}}),
+        );
+        let AgentEvent::PermissionRequest {
+            request_id,
+            tool_use_id,
+            tool_name,
+            description,
+            suggestions,
+            ..
+        } = e
+        else {
+            panic!("não é PermissionRequest")
+        };
+        assert_eq!((request_id.as_str(), tool_name.as_str()), ("r1", "Bash"));
+        assert_eq!(tool_use_id.as_deref(), Some("toolu_1"));
+        assert_eq!(description.as_deref(), Some("Create empty file"));
+        assert_eq!(suggestions.len(), 1);
+        // outros control_request não são pedidos de permissão
+        assert!(n.feed(r#"{"type":"control_request","request_id":"x","request":{"subtype":"hook_callback"}}"#).is_empty());
+    }
+
+    #[test]
+    fn delta_de_texto() {
+        let mut n = Normalizer::default();
+        assert_eq!(
+            one(
+                &mut n,
+                json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"ol"}}})
+            ),
+            AgentEvent::TextDelta { text: "ol".into() }
+        );
+        assert!(
+            n.feed(r#"{"type":"stream_event","event":{"type":"message_start"}}"#)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn custo_do_turno_e_a_diferenca_do_acumulado() {
+        let result = |total: f64| {
+            json!({"type":"result","subtype":"success","is_error":false,"total_cost_usd":total,
+            "usage":{"input_tokens":4,"output_tokens":87,"cache_read_input_tokens":37254,"cache_creation_input_tokens":23392}})
+        };
+        let cost = |e: AgentEvent| match e {
+            AgentEvent::TurnFinished { turn_cost_usd, .. } => turn_cost_usd,
+            other => panic!("{other:?}"),
+        };
+        let mut n = Normalizer::default();
+        let c1 = cost(one(&mut n, result(0.0056)));
+        let c2 = cost(one(&mut n, result(0.0983)));
+        assert!(
+            (c1 - 0.0056).abs() < 1e-9 && (c2 - 0.0927).abs() < 1e-9,
+            "{c1} {c2}"
+        );
+
+        // processo novo recomeça do zero
+        let mut novo = Normalizer::default();
+        assert!((cost(one(&mut novo, result(0.0030))) - 0.0030).abs() < 1e-9);
+
+        let AgentEvent::TurnFinished {
+            usage, ok, error, ..
+        } = one(&mut n, result(0.1))
+        else {
+            unreachable!()
+        };
+        assert!(ok && error.is_none());
+        assert_eq!(
+            usage,
+            TurnUsage {
+                input_tokens: 4,
+                output_tokens: 87,
+                cache_read_tokens: 37254,
+                cache_creation_tokens: 23392
+            }
+        );
+    }
+
+    #[test]
+    fn resultado_com_erro() {
+        let mut n = Normalizer::default();
+        let AgentEvent::TurnFinished { ok, error, .. } = one(
+            &mut n,
+            json!({"type":"result","subtype":"error_max_turns","is_error":true,"total_cost_usd":0.1,"errors":["limite","outro"]}),
+        ) else {
+            panic!()
+        };
+        assert!(!ok);
+        assert_eq!(error.as_deref(), Some("limite; outro"));
+        let AgentEvent::TurnFinished { ok, error, .. } = one(
+            &mut n,
+            json!({"type":"result","subtype":"success","is_error":true,"result":"API Error: 529","total_cost_usd":0.1}),
+        ) else {
+            panic!()
+        };
+        assert!(!ok);
+        assert_eq!(error.as_deref(), Some("API Error: 529"));
+    }
+}
