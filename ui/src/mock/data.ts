@@ -683,3 +683,104 @@ for (const [id, segs] of Object.entries(lanes)) {
   })
 }
 console.assert(lisbonStats.every((s) => s.add + s.del > 0), 'diff vazio no lisbon')
+
+// ── Painel direito: artifacts, árvore de arquivos e scripts do repositório ───────────
+export type Artifact = {
+  id: string
+  name: string
+  kind: 'html' | 'md' | 'png'
+  /** Texto do preview (só para md). */
+  body?: string
+}
+
+/** Arquivos que o agente deixou em `.context/` do workspace. */
+export const artifacts: Record<string, Artifact[]> = {
+  lisbon: [
+    {
+      id: 'a1',
+      name: 'worktree-lifecycle.html',
+      kind: 'html',
+    },
+    {
+      id: 'a2',
+      name: 'git-worktree-notes.md',
+      kind: 'md',
+      body: '# git worktree: notas\n\n- `git worktree add -b <branch> <dir> <base>` cria o diretório e a branch de uma vez.\n- `git worktree remove --force` apaga mesmo com alterações não commitadas.\n- Duas chamadas ao mesmo repositório ao mesmo tempo disputam o lock do `.git`: serializar por caminho de repositório.\n- Em Windows, caminhos longos exigem `core.longpaths=true`.',
+    },
+    { id: 'a3', name: 'add-remove-timing.png', kind: 'png' },
+  ],
+  osaka: [
+    {
+      id: 'a4',
+      name: 'migrations-plan.md',
+      kind: 'md',
+      body: '# Plano de migrações\n\n1. `0001_init.sql`: repositories e workspaces.\n2. `0002_sessions.sql`: sessions e session_events (append-only).\n3. `0003_comments.sql`: diff_comments e pull_request_links.\n\nCada arquivo roda uma vez, em ordem, dentro de uma transação.',
+    },
+  ],
+  denver: [{ id: 'a5', name: 'rounding-cases.md', kind: 'md', body: '# Casos de arredondamento\n\n| carrinho | antes | depois |\n|---|---|---|\n| 3 × 0,10 | 0,30000000000000004 → 0,30 | 0,30 |\n| 7 × 19,99 | 139,92999999999998 → 139,93 | 139,93 |' }],
+}
+
+/** Árvore de arquivos de cada repositório (parcial; as mudanças do diff entram por cima). */
+export const repoFiles: Record<string, string[]> = {
+  aidle: [
+    'Cargo.toml',
+    'README.md',
+    'rust-toolchain.toml',
+    '.github/workflows/ci.yml',
+    'crates/aidle-daemon/Cargo.toml',
+    'crates/aidle-daemon/src/lib.rs',
+    'crates/aidle-daemon/src/main.rs',
+    'crates/aidle-daemon/tests/health.rs',
+    'docs/architecture.md',
+    'docs/domain-model.md',
+    'docs/roadmap.md',
+    'ui/package.json',
+    'ui/src/App.tsx',
+    'ui/src/main.tsx',
+  ],
+  billing: [
+    'package.json',
+    'src/invoice/total.ts',
+    'src/invoice/total.test.ts',
+    'src/invoice/format.ts',
+    'src/refunds/service.ts',
+    'src/server.ts',
+    'README.md',
+  ],
+  site: [
+    'package.json',
+    'astro.config.mjs',
+    'src/pages/index.astro',
+    'src/pages/blog/[slug].astro',
+    'src/pages/sitemap.xml.ts',
+    'src/components/Header.astro',
+    'public/favicon.svg',
+  ],
+}
+
+/** Scripts configurados por repositório (Setup e Run do dock). */
+export const repoScripts: Record<string, { setup: string; run: string; setupLog: string[]; runLog: string[] }> = {
+  aidle: {
+    setup: 'cd ui && pnpm install',
+    run: 'cargo run -p aidle-daemon',
+    setupLog: ['Lockfile is up to date, resolution step is skipped', 'Packages: +124', 'Done in 3.1s'],
+    runLog: [
+      '   Compiling aidle-daemon v0.0.1',
+      '    Finished `dev` profile [unoptimized + debuginfo] in 4.2s',
+      '     Running `target/debug/aidle-daemon`',
+      'aidle-daemon escutando em http://127.0.0.1:7433',
+    ],
+  },
+  billing: {
+    setup: 'pnpm install',
+    run: 'pnpm dev',
+    setupLog: ['Progress: resolved 312, reused 312, downloaded 0', 'Done in 2.4s'],
+    runLog: ['> billing-service@1.4.0 dev', '> tsx watch src/server.ts', 'listening on http://localhost:4000'],
+  },
+  site: {
+    setup: 'pnpm install',
+    run: 'pnpm dev',
+    setupLog: ['Progress: resolved 540, reused 538, downloaded 2', 'Done in 5.8s'],
+    runLog: ['> marketing-site@2.0.0 dev', 'astro v5.1.0 started in 612ms', '  Local  http://localhost:4321/'],
+  },
+}

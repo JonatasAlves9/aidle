@@ -15,8 +15,12 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 | Ver o que precisa de você agora | Overview → "Needs you" |
 | Permitir ou negar um comando do agente (inclusive "sempre permitir") | Overview ou card no chat |
 | Ver o agente continuar: tool call, resultado, resposta em streaming, custo subindo | depois de permitir |
-| Comentar uma linha do diff e enviar os comentários ao agente | workspace → Changes |
-| Terminal do workspace | workspace → Terminal |
+| Comentar uma linha do diff e enviar os comentários ao agente | workspace → Changes (painel direito) |
+| Ver artifacts do agente (relatórios, páginas, imagens) e abrir um preview | painel direito → Artifacts |
+| Navegar nos arquivos do repositório, com os alterados marcados M/A | painel direito → All files |
+| Filtrar arquivos por caminho; pedir uma revisão ao agente | ícone de busca e botão Review |
+| Criar PR (botão dividido, com PR em rascunho e copiar branch) | topo do painel direito |
+| Rodar os scripts Setup/Run do repositório; abrir vários terminais; redimensionar | dock no pé do painel direito |
 | Criar workspace (3 passos de setup) e retomar um setup que falhou | botão "New workspace" / `tallinn` |
 | Iniciar a primeira sessão de um workspace vazio | `kyoto` |
 | Trocar status, abrir PR, trocar modelo e modo de permissão | cabeçalho e composer |
@@ -25,6 +29,7 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 ## Decisões de design
 
 - **Estilo:** `data-terminal`, escuro por padrão, com variante clara. Toda seleção (aba, item de navegação, modo) é uma linha de 1 px na cor de destaque, do tamanho do rótulo. A cor de destaque nunca é mais que isso. Números levam sinal no texto, não cor.
+- **Painel direito (inspirado no Conductor):** coluna de altura total. No topo, "Create PR" (botão dividido). Em cima, abas Artifacts / All files / Changes e o botão Review; embaixo, o dock com Setup / Run / Terminal e "+" para novos terminais, com alça para redimensionar e botão de recolher. Desvio deliberado: a aba selecionada usa a linha de 1 px do estilo, não o pill preenchido do Conductor. Em telas estreitas, o alternador Chat / Changes / Terminal mostra uma parte por vez.
 - **Shell:** sidebar com rótulos de 264 px (o estilo sorteou uma barra de ícones, mas a navegação do Aidle são os workspaces, que precisam de nome, repositório e estado visíveis). A sidebar nomeia o produto e o escopo (filtro de repositório).
 - **Tipografia:** Public Sans no texto e JetBrains Mono em números e identificadores (branches, caminhos, comandos, custo). Fontes empacotadas com `@fontsource` (funcionam offline, necessário num app local).
 - **Elemento só do Aidle:** a faixa **Parallel runs** do Overview, uma linha do tempo por workspace com o que cada agente fez nos últimos 47 minutos (trabalhando, esperando por você, parado).
@@ -38,6 +43,7 @@ Deep links: `#/` (Overview) e `#/workspace/<nome>` (ex.: `#/workspace/lisbon`). 
 
 `inspect.mjs --app` (skill de design): 0 FAIL em Overview e nos 9 workspaces, nos três tamanhos (1440, 768, 390). Restam avisos:
 
+- `ragged-row` e `panel-void` no painel direito: o dock (terminal) tem espaço vazio embaixo por natureza, e a coluna de cima e o dock têm alturas diferentes por desenho.
 - `tiny-text`: o estilo define texto de dados em 12 px e código de diff em 12 px. É uma ferramenta densa e de sessões longas.
 - `blank-gap` / `hero-void` em conversas curtas (`zagreb`, `bergen`). Faz parte de ter pouca coisa para mostrar.
 - Uso de mono em dezenas de pontos: é a "cara" escolhida (identificadores e figuras em mono).

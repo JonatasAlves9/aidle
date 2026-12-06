@@ -136,13 +136,16 @@ function FileDiff({ workspaceId, file }: { workspaceId: string; file: DiffFile }
   )
 }
 
-export function ChangesPanel({ workspace }: { workspace: Workspace }) {
+export function ChangesPanel({ workspace, query = '' }: { workspace: Workspace; query?: string }) {
   const { state, actions } = useStore()
-  const files = diffs[workspace.id] ?? []
+  const all = diffs[workspace.id] ?? []
+  const q = query.trim().toLowerCase()
+  const files = q ? all.filter((f) => f.path.toLowerCase().includes(q)) : all
   const add = files.reduce((s, f) => s + fileStats(f).add, 0)
   const del = files.reduce((s, f) => s + fileStats(f).del, 0)
   const pending = state.comments.filter((c) => c.workspaceId === workspace.id && !c.sent).length
 
+  if (all.length && !files.length) return <div className="empty-block">No changed files match “{query}”.</div>
   if (!files.length) {
     return (
       <div className="empty-block">
