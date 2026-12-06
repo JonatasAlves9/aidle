@@ -212,6 +212,13 @@ fn arquivar_workspace_arquiva_sessoes_e_some_da_lista() {
         store.get_session(&s.id).unwrap().state,
         SessionState::Archived
     );
+    // arquivada é terminal, e sessão inexistente continua sendo erro
+    let depois = store.set_session_state(&s.id, SessionState::Idle).unwrap();
+    assert_eq!(depois.state, SessionState::Archived);
+    assert!(matches!(
+        store.set_session_state("nada", SessionState::Idle),
+        Err(StoreError::NotFound { .. })
+    ));
 
     let ativos = store.list_workspaces(&WorkspaceFilter::default()).unwrap();
     assert_eq!(

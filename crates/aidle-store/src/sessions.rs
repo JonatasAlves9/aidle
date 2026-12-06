@@ -98,19 +98,14 @@ impl Store {
         Ok(s)
     }
 
+    /// Muda o estado. `archived` é terminal: uma escrita atrasada não "desarquiva" a sessão.
     pub fn set_session_state(&self, id: &str, state: SessionState) -> Result<Session> {
         let conn = self.lock();
-        if conn.execute(
-            "UPDATE sessions SET state = ?2, updated_at = ?3 WHERE id = ?1",
+        conn.execute(
+            "UPDATE sessions SET state = ?2, updated_at = ?3 WHERE id = ?1 AND state <> 'archived'",
             params![id, state.as_str(), now_ms()],
-        )? == 0
-        {
-            return Err(StoreError::NotFound {
-                entity: "sessão",
-                id: id.into(),
-            });
-        }
-        fetch(&conn, id)
+        )?;
+        fetch(&conn, id) // `NotFound` se não existe
     }
 
     /// Guarda o id do agente para retomar com `--resume`.

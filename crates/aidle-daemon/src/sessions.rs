@@ -197,6 +197,7 @@ impl Core {
                 pending: HashSet::new(),
                 kill: None,
                 acks: vec![],
+                registered: true,
                 saw_started: false,
                 known_agent_id: session.agent_session_id,
             };
@@ -353,6 +354,8 @@ struct Actor {
     /// `Some(announce)` quando pedimos a morte do processo.
     kill: Option<bool>,
     acks: Vec<oneshot::Sender<()>>,
+    /// Ainda estamos no registro de sessões vivas.
+    registered: bool,
 }
 
 impl Actor {
@@ -371,11 +374,7 @@ impl Actor {
             }
         }
         // A entrada sai do registro antes dos avisos, para um `send_message` seguinte reabrir.
-        self.core
-            .live
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.session_id);
+        self.deregister();
         for ack in self.acks.drain(..) {
             let _ = ack.send(());
         }
@@ -529,28 +528,29 @@ impl Actor {
         false
     }
 
+    /// O processo terminou. Enquanto um turno está aberto a sessão continua "ocupada" no
+    /// registro; o estado final só é publicado **depois** de sair dele, para quem reagir ao
+    /// evento já poder enviar a próxima mensagem (que abre um processo novo).
     async fn on_exit(&mut self, code: Option<i32>, stderr_tail: &str) {
         let id = self.session_id.clone();
-        self.set_busy(false);
         for request_id in std::mem::take(&mut self.pending) {
             let p = json!({"requestId": request_id, "decision": "expired"});
             self.log(self.core.emit(&id, EventType::PermissionResolved, p).await);
         }
-        match (self.kill, self.turn_open) {
+        let final_state = match (self.kill, self.turn_open) {
             // pedimos a morte durante um turno
-            (Some(true), true) => {
-                self.log(
-                    self.core
-                        .emit(&id, EventType::Status, json!({"state": "cancelled"}))
-                        .await,
-                );
-                self.state(SessionState::Idle).await;
+            (Some(announce), true) => {
+                if announce {
+                    let p = json!({"state": "cancelled"});
+                    self.log(self.core.emit(&id, EventType::Status, p).await);
+                }
+                Some(SessionState::Idle)
             }
-            (Some(false), true) => self.state(SessionState::Idle).await,
             // morte pedida entre turnos, ou processo ocioso que caiu: nada a anunciar
-            (Some(_), false) => {}
+            (Some(_), false) => None,
             (None, false) => {
-                tracing::debug!(session = %id, "agente ocioso terminou (código {code:?})")
+                tracing::debug!(session = %id, "agente ocioso terminou (código {code:?})");
+                None
             }
             // morreu sozinho no meio de um turno
             (None, true) => {
@@ -569,15 +569,61 @@ impl Actor {
                     }
                     msg.push_str(" — a conversa anterior não pôde ser retomada; a próxima mensagem começa uma nova");
                 }
-                self.log(
-                    self.core
-                        .emit(&id, EventType::Error, json!({"message": msg}))
-                        .await,
-                );
-                self.state(SessionState::Failed).await;
+                let p = json!({"message": msg});
+                self.log(self.core.emit(&id, EventType::Error, p).await);
+                Some(SessionState::Failed)
+            }
+        };
+        self.turn_open = false;
+
+        let updated = match final_state {
+            Some(state) => {
+                let sid = id.clone();
+                self.core
+                    .db(move |s| s.set_session_state(&sid, state))
+                    .await
+                    .ok()
+            }
+            None => None,
+        };
+        self.deregister();
+        if let Some(s) = updated {
+            self.core.bus.publish(ServerEvent::SessionUpdated(s));
+        }
+        self.drain().await;
+    }
+
+    /// Comandos que entraram na fila quando o processo já estava saindo. Nada some em silêncio.
+    async fn drain(&mut self) {
+        while let Ok(cmd) = self.rx.try_recv() {
+            match cmd {
+                SessionCmd::Send(text) => {
+                    let id = self.session_id.clone();
+                    let p = json!({"text": text});
+                    self.log(self.core.emit(&id, EventType::UserMessage, p).await);
+                    let p = json!({"message": "o agente terminou antes de receber a mensagem; envie de novo"});
+                    self.log(self.core.emit(&id, EventType::Error, p).await);
+                    self.state(SessionState::Failed).await;
+                }
+                SessionCmd::Respond { reply, .. } => {
+                    let _ = reply.send(Err(CoreError::NotFound(
+                        "o pedido não está mais ativo (o agente foi encerrado)".into(),
+                    )));
+                }
+                SessionCmd::Kill { ack, .. } => self.acks.push(ack),
             }
         }
-        self.turn_open = false;
+    }
+
+    fn deregister(&mut self) {
+        // Só removemos a nossa entrada uma vez: depois disso outro ator pode ocupar a chave.
+        if std::mem::take(&mut self.registered) {
+            self.core
+                .live
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.session_id);
+        }
     }
 
     fn set_busy(&self, busy: bool) {

@@ -265,6 +265,24 @@ async fn processo_que_cai_marca_falha_e_a_sessao_se_recupera() {
 }
 
 #[tokio::test]
+async fn mensagem_enviada_assim_que_falha_nao_se_perde() {
+    let e = env();
+    let ws = ready_workspace(&e, "turin").await;
+    let s = new_session(&e, &ws).await;
+    for i in 0..15 {
+        let mut rx = e.core.bus.subscribe();
+        e.core.send_message(&s.id, "crash").await.unwrap();
+        until_state(&mut rx, &s.id, SessionState::Failed).await;
+        // sem pausa: quem reage ao `failed` já pode enviar
+        let mut rx = e.core.bus.subscribe();
+        e.core.send_message(&s.id, "echo vivo").await.unwrap();
+        let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+        let reply = find_event(&seen, &s.id, AssistantMessage);
+        assert_eq!(reply.unwrap().payload["text"], "echo: vivo", "iteração {i}");
+    }
+}
+
+#[tokio::test]
 async fn retomada_impossivel_esquece_a_conversa_antiga() {
     let e = env();
     let ws = ready_workspace(&e, "lima").await;
