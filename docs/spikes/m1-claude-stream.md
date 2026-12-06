@@ -75,7 +75,7 @@ Regra para o daemon: guardar o último valor por processo e gravar a diferença 
 2. **O fim do turno é o `result`**, não o fim do processo. A máquina de estados da sessão (`running`/`idle`) deve se guiar por ele.
 3. **Ruído de configuração do usuário** (hooks, MCPs, skills) chega no `init` e nos hooks. `--bare` ou `--setting-sources` podem isolar o ambiente, mas mudam o comportamento que o usuário espera. Decidir no M2 (opção por sessão).
 4. **Custo:** acumulado por processo; gravar a diferença (ver seção Custo).
-5. **Permissões bloqueiam o agente.** Se o daemon cair ou a UI ficar sem resposta, o agente espera indefinidamente. O daemon precisa persistir pedidos pendentes (`waiting_for_user`), reapresentá-los depois de reconectar e definir política de timeout. Um pedido pendente não sobrevive a reiniciar o processo do agente: depois do `--resume` o agente refaz a chamada.
+5. **Permissões bloqueiam o agente.** Se o daemon cair ou a UI ficar sem resposta, o agente espera indefinidamente. O daemon precisa persistir pedidos pendentes (`waiting_for_user`), reapresentá-los depois de reconectar e definir política de timeout. Hipótese, ainda não testada: um pedido pendente não sobrevive a reiniciar o processo do agente, e depois do `--resume` o agente refaria a chamada (ver Pendências).
 6. **`kill_on_drop`** garante que filhos morrem junto com o daemon, mas isso também significa que reiniciar o daemon mata agentes em andamento. Para sobreviver a reinícios (requisito do ADR 0001) é preciso desacoplar o processo (grupo de processos separado ou supervisor próprio). Fica para o M2.
 
 ## Pendências
