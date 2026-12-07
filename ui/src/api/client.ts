@@ -1,6 +1,7 @@
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, httpUrl, socketUrl } from './connection'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
+import type { AttachmentDto } from './generated/AttachmentDto'
 import type { ArtifactDto } from './generated/ArtifactDto'
 import type { ChangeDto } from './generated/ChangeDto'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
@@ -33,11 +34,16 @@ const UNREACHABLE = "Can't reach the Aidle daemon. Is it running?"
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
+  // Um arquivo vai como está; o resto, em JSON.
+  const file = body instanceof Blob
   try {
     res = await fetch(httpUrl(path), {
       method,
-      headers: { ...authHeaders(), ...(body !== undefined && { 'content-type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: {
+        ...authHeaders(),
+        ...(body !== undefined && { 'content-type': file ? 'application/octet-stream' : 'application/json' }),
+      },
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, UNREACHABLE)
@@ -79,6 +85,10 @@ export const api = {
     request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { status }),
   retrySetup: (ws: string) => request<WorkspaceDto>('POST', `/workspaces/${id(ws)}/retry-setup`),
   archive: (ws: string, force: boolean) => request<ArchiveResponse>('POST', `/workspaces/${id(ws)}/archive`, { force }),
+
+  /** Guarda o arquivo no worktree e devolve o caminho que o agente vai ler. */
+  attach: (ws: string, file: File) =>
+    request<AttachmentDto>('POST', `/workspaces/${id(ws)}/attachments?name=${encodeURIComponent(file.name)}`, file),
 
   createSession: (ws: string, body: CreateSessionBody) =>
     request<SessionDto>('POST', `/workspaces/${id(ws)}/sessions`, body),

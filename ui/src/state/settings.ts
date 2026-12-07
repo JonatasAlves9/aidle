@@ -8,6 +8,8 @@ export type Settings = {
   defaultModel: string
   defaultMode: PermissionMode
   defaultEffort: string
+  /** Painel de contexto, uso e limites aberto acima do campo de mensagem. */
+  showUsage: boolean
 }
 
 export const defaultSettings = (): Settings => ({
@@ -16,6 +18,7 @@ export const defaultSettings = (): Settings => ({
   defaultModel: '',
   defaultMode: 'ask',
   defaultEffort: '',
+  showUsage: false,
 })
 
 // "v2": o protótipo guardava nomes de modelo que o daemon não aceita.

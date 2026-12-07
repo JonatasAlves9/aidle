@@ -26,7 +26,8 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
 export function UsageBar({ session }: { session: Session | undefined }) {
   const { state } = useStore()
   const { context, totalTokens, limits, auth } = usageOf(session?.id, state.events)
-  if (!context && !totalTokens && !limits) return null
+  if (!context && !totalTokens && !limits)
+    return <p className="usage-bar usage-empty">Usage appears after the first turn.</p>
 
   return (
     <dl className="usage-bar">

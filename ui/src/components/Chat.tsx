@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowUp, Check, CircleAlert, LoaderCircle, Square, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, CircleAlert, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { buildChat, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
 import type { PermissionBody } from '../api/generated/PermissionBody'
+import { splitAttachments } from '../state/attachments'
 import { useStore } from '../state/ctx'
-import { EFFORTS, MODELS, MODES } from '../state/format'
-import type { Draft } from '../state/store'
 import type { Session, Workspace } from '../types'
 import { Markdown } from './Markdown'
 import { QuestionForm, type Question } from './QuestionForm'
@@ -22,6 +21,26 @@ function Rich({ text }: { text: string }) {
         })
       })}
     </>
+  )
+}
+
+function UserMessage({ message, workspaceId }: { message: string; workspaceId: string }) {
+  const { actions } = useStore()
+  const { text, paths } = splitAttachments(message)
+  return (
+    <div className="msg-user">
+      <Rich text={text} />
+      {!!paths.length && (
+        <div className="msg-files">
+          {paths.map((path) => (
+            <button key={path} type="button" title={path} onClick={() => actions.openFile(workspaceId, path)}>
+              <Paperclip size={12} className="icon" aria-hidden="true" />
+              {path.split('/').pop()}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -244,11 +263,7 @@ export function Transcript({ session, workspace }: { session: Session | undefine
       {items.map((item) => {
         switch (item.kind) {
           case 'user':
-            return (
-              <div className="msg-user" key={item.id}>
-                <Rich text={item.text} />
-              </div>
-            )
+            return <UserMessage key={item.id} message={item.text} workspaceId={workspace.id} />
           case 'assistant':
             return (
               <div className="msg-assistant md" data-streaming={item.streaming} key={item.id}>
@@ -272,120 +287,6 @@ export function Transcript({ session, workspace }: { session: Session | undefine
           Working…
         </div>
       )}
-    </div>
-  )
-}
-
-export function Composer({ workspaceId, session }: { workspaceId: string; session: Session | undefined }) {
-  const { state, actions } = useStore()
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
-  // Antes da primeira mensagem não há sessão: modelo e modo ficam aqui.
-  const [draft, setDraft] = useState<Draft>(() => ({
-    model: state.settings.defaultModel,
-    permissionMode: state.settings.defaultMode,
-    effort: state.settings.defaultEffort,
-  }))
-  const busy = session?.state === 'running' || session?.state === 'waiting_for_user'
-  const model = session ? (session.model ?? '') : draft.model
-  const mode = session?.permissionMode ?? draft.permissionMode
-  const effort = session ? (session.effort ?? '') : draft.effort
-  const models = MODELS.some((m) => m.value === model) ? MODELS : [...MODELS, { value: model, label: model }]
-
-  const submit = () => {
-    const value = text.trim()
-    if (!value || busy || sending) return
-    setSending(true)
-    setText('')
-    void actions.send(workspaceId, session?.id, value, draft).then((sent) => {
-      setSending(false)
-      if (!sent) setText(value)
-    })
-  }
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-    if (state.settings.sendKey === 'mod-enter' && !(e.metaKey || e.ctrlKey)) return
-    e.preventDefault()
-    submit()
-  }
-
-  return (
-    <div className="composer">
-      <label>
-        <span className="sr-only">Message to Claude</span>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKey}
-          placeholder={
-            session?.state === 'waiting_for_user'
-              ? 'Answer the request above, or press Stop to redirect Claude…'
-              : 'Describe the task or reply to Claude…'
-          }
-        />
-      </label>
-      <div className="composer-bar">
-        <div className="composer-left">
-          <label>
-            <span className="sr-only">Model</span>
-            <select
-              value={model}
-              disabled={busy}
-              onChange={(e) =>
-                session ? actions.setModel(session.id, e.target.value) : setDraft({ ...draft, model: e.target.value })
-              }
-            >
-              {models.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="sr-only">Effort</span>
-            <select
-              value={effort}
-              disabled={busy}
-              onChange={(e) =>
-                session ? actions.setEffort(session.id, e.target.value) : setDraft({ ...draft, effort: e.target.value })
-              }
-            >
-              {EFFORTS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="modes" role="group" aria-label="Permission mode">
-            {MODES.map((m) => (
-              <button
-                key={m.value}
-                className="mode"
-                aria-pressed={mode === m.value}
-                disabled={busy}
-                onClick={() =>
-                  session ? actions.setMode(session.id, m.value) : setDraft({ ...draft, permissionMode: m.value })
-                }
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {busy ? (
-          <button className="btn" onClick={() => session && actions.stop(session.id)}>
-            <Square size={14} className="icon" aria-hidden="true" />
-            Stop
-          </button>
-        ) : (
-          <button className="btn btn--primary" disabled={!text.trim() || sending} onClick={submit}>
-            <ArrowUp size={16} className="icon" aria-hidden="true" />
-            Send
-          </button>
-        )}
-      </div>
     </div>
   )
 }

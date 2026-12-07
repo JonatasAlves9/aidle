@@ -5,7 +5,8 @@ import { useStore } from '../state/ctx'
 import { PR_TAB } from '../state/store'
 import { NEW_SESSION } from '../state/format'
 import type { Workspace, WorkspaceStatus } from '../types'
-import { Composer, Transcript } from './Chat'
+import { Transcript } from './Chat'
+import { Composer } from './Composer'
 import { FileView } from './FileView'
 import { PrView } from './PrView'
 import { ReviewSidebar } from './ReviewSidebar'
@@ -233,7 +234,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
             {/* Escondido, não desmontado: o rascunho e a rolagem continuam lá. */}
             <div className="chat-body" hidden={!!file}>
               <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />
-              <UsageBar session={session} />
+              {state.settings.showUsage && <UsageBar session={session} />}
               <Composer key={`c-${workspace.id}`} workspaceId={workspace.id} session={session} />
             </div>
           </section>

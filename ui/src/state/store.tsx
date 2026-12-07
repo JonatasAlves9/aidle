@@ -10,6 +10,7 @@ import type { PullRequestStatusDto } from '../api/generated/PullRequestStatusDto
 import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { DiffComment, PermissionMode, Theme, WorkspaceStatus } from '../types'
+import { withAttachments } from './attachments'
 import { Ctx } from './ctx'
 import { message, titleFrom } from './format'
 import {
@@ -164,7 +165,13 @@ export type Actions = {
   /** Exclui na hora uma sessão vazia; com conversa, pede confirmação. */
   askDeleteSession: (sessionId: string) => void
   /** Sem `sessionId`, cria a sessão com o rascunho. Devolve `false` se não enviou. */
-  send: (workspaceId: string, sessionId: string | undefined, text: string, draft?: Draft) => Promise<boolean>
+  send: (
+    workspaceId: string,
+    sessionId: string | undefined,
+    text: string,
+    draft?: Draft,
+    files?: File[],
+  ) => Promise<boolean>
   stop: (sessionId: string) => void
   respond: (sessionId: string, requestId: string, body: PermissionBody) => Promise<void>
   setMode: (sessionId: string, mode: PermissionMode) => void
@@ -341,12 +348,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       newSession: (workspaceId) => void createSession(workspaceId, defaults()).catch(fail),
 
-      send: async (workspaceId, sessionId, text, draft) => {
+      send: async (workspaceId, sessionId, text, draft, files = []) => {
         try {
+          // Os anexos vão antes: se um falhar, não sobra sessão vazia.
+          const saved = await Promise.all(files.map((f) => api.attach(workspaceId, f)))
+          const body = withAttachments(text, saved.map((a) => a.path))
+          const title = titleFrom(text || files[0]?.name || '')
           const existing = sessionId ? stateRef.current.sessions[sessionId] : undefined
-          const id = existing?.id ?? (await createSession(workspaceId, draft ?? defaults(), titleFrom(text))).id
-          await api.sendMessage(id, text)
-          if (existing && !existing.title) patchSession(id, { title: titleFrom(text) })
+          const id = existing?.id ?? (await createSession(workspaceId, draft ?? defaults(), title)).id
+          await api.sendMessage(id, body)
+          if (existing && !existing.title) patchSession(id, { title })
           return true
         } catch (e) {
           fail(e)

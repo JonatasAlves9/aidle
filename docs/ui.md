@@ -17,8 +17,11 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Criar workspace (nome e branch opcionais, base escolhida numa lista) e acompanhar o setup; retomar o que falhou | "New workspace" |
 | Conversar, com resposta em streaming e tool calls (saída recolhida) | workspace |
 | Parar o agente | botão Stop |
-| Escolher modelo, esforço e modo de permissão | campo de mensagem |
-| Ver o contexto ocupado, tokens e custo da sessão, limites de 5h e 7d da conta e o tipo de login | barra acima do campo de mensagem (atualiza ao fim de cada turno) |
+| Escolher modelo (com busca) e esforço | seletor no canto do campo de mensagem |
+| Ligar o modo Plan (⇧Tab) ou Accept edits; sem nenhum, o agente pergunta antes de agir | "+" do campo de mensagem |
+| Anexar arquivos e imagens (até 10 MB cada): "+", ⌘U, colar ou arrastar | campo de mensagem |
+| Ver os servidores MCP do Claude Code, o status e quantas ferramentas cada um tem (como estavam no início do último turno) | ícone de blocos no campo de mensagem |
+| Ver o contexto ocupado, tokens e custo da sessão, limites de 5h e 7d da conta e o tipo de login | anel do campo de mensagem, que abre o painel acima dele (atualiza ao fim de cada turno) |
 | Permitir uma vez, negar, ou permitir a regra sugerida até o fim da sessão | cartão no chat, ou Overview → "Needs you" |
 | Aprovar um plano (a sessão sai do modo Plan) ou mandar continuar planejando | cartão no chat |
 | Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
@@ -37,7 +40,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 
 `ui/src/state/sync.ts` abre o WebSocket, espera o `hello`, busca `/snapshot` e o histórico das sessões abertas, e só então aplica o que chegou no meio tempo. Se a conexão cair, a UI avisa, tenta de novo e refaz o mesmo caminho. `state/server.ts` espelha os dados do daemon; `state/chat.ts` transforma os eventos gravados nas linhas do chat. Os tipos vêm de `ui/src/api/generated/`.
 
-Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no `localStorage`. O resto fica no daemon.
+Preferências (tecla de envio, modelo e modo padrão, tema, movimento, painel de uso aberto) ficam no `localStorage`. O resto fica no daemon.
 
 ## Decisões de design
 
