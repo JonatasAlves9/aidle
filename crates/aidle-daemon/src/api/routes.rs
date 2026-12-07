@@ -69,6 +69,11 @@ pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>
     }))
 }
 
+pub async fn history(State(st): State<AppState>) -> ApiResult<Json<Vec<WorkspaceHistoryDto>>> {
+    let v = st.core.workspace_history().await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
 // ── repositórios ────────────────────────────────────────────────────────────────────────
 
 pub async fn list_repositories(State(st): State<AppState>) -> ApiResult<Json<Vec<RepositoryDto>>> {
@@ -224,6 +229,18 @@ pub async fn retry_setup(
 ) -> ApiResult<(StatusCode, Json<WorkspaceDto>)> {
     let ws = st.core.retry_workspace_setup(&id).await?;
     Ok((StatusCode::ACCEPTED, Json(ws.into())))
+}
+
+pub async fn continue_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ContinueResponse>> {
+    let out = st.core.continue_workspace(&id).await?;
+    Ok(Json(ContinueResponse {
+        workspace: out.workspace.into(),
+        previous_branch: out.previous_branch,
+        warning: out.warning,
+    }))
 }
 
 pub async fn archive_workspace(

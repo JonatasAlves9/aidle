@@ -24,7 +24,8 @@ Projeto privado por enquanto (licença e CLA ainda não definidos, ver ADR 0004 
 ```sh
 # daemon (porta 7433, ou AIDLE_PORT=0 para uma porta livre)
 # dados em ~/.aidle e worktrees em ~/aidle/workspaces
-# (AIDLE_DATA_DIR, AIDLE_WORKSPACES_DIR, AIDLE_CLAUDE sobrescrevem; RUST_LOG ajusta o log)
+# (AIDLE_DATA_DIR, AIDLE_WORKSPACES_DIR, AIDLE_CLAUDE, AIDLE_GH sobrescrevem; RUST_LOG ajusta o log)
+# PRs abertos são conferidos a cada 5 min (AIDLE_PR_CHECK_SECS, 0 desliga)
 cargo run -p aidle-daemon
 
 # UI, em outro terminal (faz proxy de /api para o daemon e injeta o token)
@@ -41,7 +42,7 @@ cd ui && pnpm lint && pnpm build
 
 `cargo test` também regera os tipos TypeScript em `ui/src/api/generated/`; versione o que mudar (o CI confere).
 
-Os testes não precisam do `claude`: usam o `aidle-fake-claude`. Para o contrato com o agente real (gasta tokens):
+Os testes não precisam do `claude` nem do `gh`: usam o `aidle-fake-claude` e o `aidle-fake-gh` (que anota as chamadas `pr ...` em `.git/fake-gh-calls.log` do repositório de teste). Para o contrato com o agente real (gasta tokens):
 ```sh
 cargo test --workspace --test real_claude -- --ignored
 ```

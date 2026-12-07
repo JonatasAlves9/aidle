@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use aidle_store::{
-    EventType, PermissionMode, Repository, Session, SessionEvent, SessionState, Workspace,
-    WorkspaceState, WorkspaceStatus,
+    EventType, PermissionMode, PullRequestLink, Repository, Session, SessionEvent, SessionMetrics,
+    SessionState, Workspace, WorkspaceHistory, WorkspaceState, WorkspaceStatus,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -78,6 +78,81 @@ pub struct PullRequestLinkDto {
     pub state: String,
 }
 
+impl From<PullRequestLink> for PullRequestLinkDto {
+    fn from(p: PullRequestLink) -> Self {
+        Self {
+            number: p.number,
+            url: p.url,
+            state: p.state,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionMetricsDto {
+    pub session_id: String,
+    pub title: Option<String>,
+    pub model: Option<String>,
+    pub created_at: i64,
+    pub turns: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_creation_tokens: i64,
+    pub cost_usd: f64,
+}
+
+impl From<SessionMetrics> for SessionMetricsDto {
+    fn from(m: SessionMetrics) -> Self {
+        Self {
+            session_id: m.session_id,
+            title: m.title,
+            model: m.model,
+            created_at: m.created_at,
+            turns: m.turns,
+            input_tokens: m.input_tokens,
+            output_tokens: m.output_tokens,
+            cache_read_tokens: m.cache_read_tokens,
+            cache_creation_tokens: m.cache_creation_tokens,
+            cost_usd: m.cost_usd,
+        }
+    }
+}
+
+/// Um workspace finalizado ou arquivado, com as métricas que ficaram.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WorkspaceHistoryDto {
+    pub workspace_id: String,
+    pub repository_name: String,
+    pub name: String,
+    pub branch: String,
+    pub base_branch: String,
+    pub created_at: i64,
+    pub finished_at: i64,
+    pub pull_requests: Vec<PullRequestLinkDto>,
+    pub sessions: Vec<SessionMetricsDto>,
+}
+
+impl From<WorkspaceHistory> for WorkspaceHistoryDto {
+    fn from(h: WorkspaceHistory) -> Self {
+        Self {
+            workspace_id: h.workspace_id,
+            repository_name: h.repository_name,
+            name: h.name,
+            branch: h.branch,
+            base_branch: h.base_branch,
+            created_at: h.created_at,
+            finished_at: h.finished_at,
+            pull_requests: h.pull_requests.into_iter().map(Into::into).collect(),
+            sessions: h.sessions.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -118,11 +193,7 @@ impl From<Workspace> for WorkspaceDto {
                 failed_step: w.failed_step,
                 failure_reason: w.failure_reason,
             },
-            pull_request: w.pull_request.map(|p| PullRequestLinkDto {
-                number: p.number,
-                url: p.url,
-                state: p.state,
-            }),
+            pull_request: w.pull_request.map(Into::into),
             created_at: w.created_at,
             archived_at: w.archived_at,
         }
@@ -215,6 +286,16 @@ pub struct SnapshotDto {
 pub struct ArchiveResponse {
     pub workspace: WorkspaceDto,
     /// O script de archive falhou; o workspace foi arquivado mesmo assim.
+    pub warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ContinueResponse {
+    pub workspace: WorkspaceDto,
+    pub previous_branch: String,
+    /// Algo ficou na branch antiga.
     pub warning: Option<String>,
 }
 

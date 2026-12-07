@@ -9,7 +9,7 @@ const SELECT: &str = "SELECT w.id, repository_id, name, branch, base_branch, pat
      w.state, port_base, setup_step, failed_step, failure_reason, created_at, archived_at, \
      p.number, p.url, p.state \
      FROM workspaces w LEFT JOIN pull_request_links p ON p.id = \
-     (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id)";
+     (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id AND NOT unlinked)";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
     Ok(Workspace {
@@ -113,6 +113,23 @@ impl Store {
              ON CONFLICT (workspace_id, url) DO UPDATE SET state = ?5",
             params![new_id(), id, link.url, link.number, link.state],
         )?;
+        fetch(&conn, id)
+    }
+
+    /// Segue o trabalho numa branch nova: troca branch e base, solta o PR e volta para
+    /// `in_progress`, numa transação.
+    pub fn continue_workspace(&self, id: &str, branch: &str, base: &str) -> Result<Workspace> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE workspaces SET branch = ?2, base_branch = ?3, status = ?4 WHERE id = ?1",
+            params![id, branch, base, WorkspaceStatus::InProgress.as_str()],
+        )?;
+        tx.execute(
+            "UPDATE pull_request_links SET unlinked = 1 WHERE workspace_id = ?1",
+            params![id],
+        )?;
+        tx.commit()?;
         fetch(&conn, id)
     }
 

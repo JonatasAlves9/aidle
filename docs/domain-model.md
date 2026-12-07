@@ -144,6 +144,7 @@ CREATE TABLE pull_request_links (
 - `expired` marca um pedido que ficou sem resposta porque o processo do agente morreu (cancelamento, queda ou reinício do daemon): o agente retomado com `--resume` não o enxerga mais.
 - A decisão de uma permissão é um evento próprio, para a UI reconstruir "permitido/negado" depois de recarregar.
 - Deltas de texto em streaming **não são gravados** um a um: vão pelo WebSocket (`session.delta`), e a mensagem completa vem depois como `assistant_message`. Se o turno é interrompido antes disso (Stop ou queda do agente), o daemon grava o que já tinha chegado. No reinício do daemon o parcial se perde.
+- O histórico (`GET /history`) soma o uso dos eventos `usage` por sessão (view `session_metrics`). Excluir uma sessão apaga a conversa e guarda os números em `deleted_session_metrics`. Continuar num workspace marca o PR antigo como `unlinked`, sem apagar.
 - O custo de uma sessão é a soma de `turnCostUsd` dos eventos `usage`. O `total_cost_usd` do Claude Code é acumulado por processo; o adapter grava a diferença (ver `docs/spikes/m1-claude-stream.md`).
 - `session_events.id` é global e crescente: serve de `lastEventId`. Eventos de workspace (`workspace.updated`) não são persistidos; ao reconectar, o cliente busca o snapshot por REST.
 

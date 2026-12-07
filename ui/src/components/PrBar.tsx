@@ -1,8 +1,10 @@
-// Topo do painel direito: criar o pull request, ou o que há com o que já existe.
+// Topo do painel direito: criar o pull request, ou uma faixa na cor da situação do que já existe.
+// Depois do merge, o próximo passo é seguir numa branch nova (Continue) ou finalizar.
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, GitPullRequest } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, ChevronDown, CircleCheckBig, FastForward, GitPullRequest, GitPullRequestArrow } from 'lucide-react'
 import { useStore } from '../state/ctx'
 import { summary } from '../state/pr'
+import type { PullRequestDto } from '../api/generated/PullRequestDto'
 import type { Workspace } from '../types'
 
 function CreateButton({ workspace, blocked }: { workspace: Workspace; blocked: string | null }) {
@@ -63,37 +65,86 @@ function CreateButton({ workspace, blocked }: { workspace: Workspace; blocked: s
   )
 }
 
+function Banner({ workspace, pr, pending }: { workspace: Workspace; pr: PullRequestDto; pending: boolean }) {
+  const { actions } = useStore()
+  const [continuing, setContinuing] = useState(false)
+  const s = summary(pr)
+  const unsent = pr.state === 'open' && pending
+
+  return (
+    <div className="pr-banner" data-tone={s.tone}>
+      <div className="pr-ref">
+        <button title="Open the pull request" onClick={() => actions.showPr(workspace.id)}>
+          #{pr.number}
+        </button>
+        <a href={pr.url} target="_blank" rel="noreferrer" aria-label="Open on GitHub" title="Open on GitHub">
+          <ArrowUpRight size={16} className="icon" aria-hidden="true" />
+        </a>
+      </div>
+      <span className="pr-banner-text" title={s.text}>
+        {s.text}
+      </span>
+      {unsent && (
+        <button
+          className="pr-action pr-action--solid"
+          onClick={() => actions.openDialog({ type: 'push-pr', workspaceId: workspace.id })}
+        >
+          <ArrowUp size={16} className="icon" aria-hidden="true" />
+          Push changes
+        </button>
+      )}
+      {/* Com algo ainda não enviado, o merge fica para depois do push. */}
+      {!unsent && s.canMerge && s.tone === 'positive' && (
+        <button
+          className="pr-action pr-action--solid"
+          onClick={() =>
+            actions.openDialog({
+              type: 'merge-pr',
+              workspaceId: workspace.id,
+              number: pr.number,
+              headOid: pr.headOid,
+            })
+          }
+        >
+          <GitPullRequestArrow size={16} className="icon" aria-hidden="true" />
+          Merge
+        </button>
+      )}
+      {pr.state === 'merged' && (
+        <>
+          <button
+            className="pr-action pr-action--dashed"
+            title={`Keep working here, on a new branch from ${workspace.baseBranch}`}
+            disabled={continuing}
+            onClick={() => {
+              setContinuing(true)
+              void actions.continueWorkspace(workspace.id).finally(() => setContinuing(false))
+            }}
+          >
+            <FastForward size={16} className="icon" aria-hidden="true" />
+            {continuing ? 'Continuing…' : 'Continue'}
+          </button>
+          <button
+            className="pr-action pr-action--solid"
+            title="Remove the worktree and keep its metrics in Finished; the branch is kept"
+            onClick={() => actions.openDialog({ type: 'archive', workspaceId: workspace.id })}
+          >
+            <CircleCheckBig size={16} className="icon" aria-hidden="true" />
+            Finish
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function PrBar({ workspace }: { workspace: Workspace }) {
-  const { state, actions } = useStore()
+  const { state } = useStore()
   const status = state.pulls[workspace.id]
   if (!status) return null
   const { pr, unavailable, uncommitted, unpushed, ahead } = status
-  const pending = uncommitted || unpushed > 0
 
-  if (pr) {
-    const s = summary(pr)
-    return (
-      <div className="rp-top">
-        <div className="pr-bar">
-          <button className="btn btn--sm" title="Open the pull request" onClick={() => actions.showPr(workspace.id)}>
-            <GitPullRequest size={14} className="icon" aria-hidden="true" />#{pr.number}
-          </button>
-          <span className="pr-status" data-tone={s.tone}>
-            {s.text}
-          </span>
-        </div>
-        {pr.state === 'open' && pending && (
-          <button
-            className="btn btn--sm btn--primary"
-            onClick={() => actions.openDialog({ type: 'push-pr', workspaceId: workspace.id })}
-          >
-            <ArrowUp size={14} className="icon" aria-hidden="true" />
-            Push changes
-          </button>
-        )}
-      </div>
-    )
-  }
+  if (pr) return <Banner key={pr.number} workspace={workspace} pr={pr} pending={uncommitted || unpushed > 0} />
 
   // Sem nada para publicar não há botão.
   if (!uncommitted && !ahead) return null

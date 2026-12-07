@@ -18,7 +18,15 @@ pub struct Config {
     pub gh_program: Option<PathBuf>,
     /// Origens de navegador aceitas além de `localhost` (ex.: `tauri://localhost`).
     pub allowed_origins: Vec<String>,
+    /// De quanto em quanto tempo conferir, em segundo plano, os PRs abertos dos workspaces.
+    /// `None` desliga a conferência.
+    pub pr_check_interval: Option<Duration>,
+    /// Pausa entre um PR e o próximo na mesma conferência, para não chamar o `gh` em rajada.
+    pub pr_check_spacing: Duration,
 }
+
+/// Padrão de `pr_check_interval`: merges não são urgentes, e cada PR custa uma chamada ao `gh`.
+pub const DEFAULT_PR_CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 impl Config {
     pub fn new(data_dir: PathBuf, workspaces_root: PathBuf) -> Self {
@@ -30,10 +38,13 @@ impl Config {
             claude_program: None,
             gh_program: None,
             allowed_origins: vec![],
+            pr_check_interval: Some(DEFAULT_PR_CHECK_INTERVAL),
+            pr_check_spacing: Duration::from_secs(2),
         }
     }
 
-    /// `AIDLE_DATA_DIR`, `AIDLE_WORKSPACES_DIR`, `AIDLE_CLAUDE` e `AIDLE_GH` sobrescrevem os padrões.
+    /// `AIDLE_DATA_DIR`, `AIDLE_WORKSPACES_DIR`, `AIDLE_CLAUDE`, `AIDLE_GH` e
+    /// `AIDLE_PR_CHECK_SECS` (`0` desliga) sobrescrevem os padrões.
     pub fn from_env() -> anyhow::Result<Self> {
         let var = |k: &str| std::env::var_os(k).map(PathBuf::from);
         let home = || {
@@ -54,6 +65,9 @@ impl Config {
         let mut cfg = Self::new(data_dir, workspaces_root);
         cfg.claude_program = var("AIDLE_CLAUDE");
         cfg.gh_program = var("AIDLE_GH");
+        if let Ok(v) = std::env::var("AIDLE_PR_CHECK_SECS") {
+            cfg.pr_check_interval = parse_interval(&v)?;
+        }
         if let Ok(v) = std::env::var("AIDLE_ALLOWED_ORIGINS") {
             cfg.allowed_origins = v
                 .split(',')
@@ -66,5 +80,29 @@ impl Config {
 
     pub fn db_path(&self) -> PathBuf {
         self.data_dir.join("aidle.db")
+    }
+}
+
+/// Segundos; `0` desliga. Abaixo de um minuto vira um minuto, para não gastar a cota do GitHub.
+fn parse_interval(v: &str) -> anyhow::Result<Option<Duration>> {
+    let secs: u64 = v.trim().parse().map_err(|_| {
+        anyhow::anyhow!("AIDLE_PR_CHECK_SECS inválida: {v:?} (use segundos, 0 desliga)")
+    })?;
+    Ok((secs > 0).then(|| Duration::from_secs(secs.max(60))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_pr_check_interval() {
+        assert_eq!(parse_interval("0").unwrap(), None);
+        assert_eq!(
+            parse_interval(" 600 ").unwrap(),
+            Some(Duration::from_secs(600))
+        );
+        assert_eq!(parse_interval("5").unwrap(), Some(Duration::from_secs(60)));
+        assert!(parse_interval("5m").is_err());
     }
 }

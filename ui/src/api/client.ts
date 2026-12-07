@@ -1,7 +1,9 @@
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, httpUrl, socketUrl } from './connection'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
+import type { WorkspaceHistoryDto } from './generated/WorkspaceHistoryDto'
 import type { AttachmentDto } from './generated/AttachmentDto'
+import type { ContinueResponse } from './generated/ContinueResponse'
 import type { ArtifactDto } from './generated/ArtifactDto'
 import type { ChangeDto } from './generated/ChangeDto'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
@@ -73,6 +75,8 @@ export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
 
+  finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
+
   addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),
   updateRepository: (repo: string, patch: RepositoryPatchBody) =>
     request<RepositoryDto>('PATCH', `/repositories/${id(repo)}`, patch),
@@ -84,6 +88,7 @@ export const api = {
   setStatus: (ws: string, status: WorkspaceDto['status']) =>
     request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { status }),
   retrySetup: (ws: string) => request<WorkspaceDto>('POST', `/workspaces/${id(ws)}/retry-setup`),
+  continueWorkspace: (ws: string) => request<ContinueResponse>('POST', `/workspaces/${id(ws)}/continue`),
   archive: (ws: string, force: boolean) => request<ArchiveResponse>('POST', `/workspaces/${id(ws)}/archive`, { force }),
 
   /** Guarda o arquivo no worktree e devolve o caminho que o agente vai ler. */

@@ -186,11 +186,7 @@ impl From<RawPr> for PullRequest {
             url: p.url,
             title: p.title,
             body: p.body,
-            state: match p.state.as_str() {
-                "MERGED" => PrState::Merged,
-                "CLOSED" => PrState::Closed,
-                _ => PrState::Open,
-            },
+            state: pr_state(&p.state),
             draft: p.is_draft,
             review: lower(p.review_decision),
             conflicts: p.mergeable.as_deref() == Some("CONFLICTING"),
@@ -217,6 +213,19 @@ impl From<RawPr> for PullRequest {
             head_oid: p.head_ref_oid,
         }
     }
+}
+
+fn pr_state(state: &str) -> PrState {
+    match state {
+        "MERGED" => PrState::Merged,
+        "CLOSED" => PrState::Closed,
+        _ => PrState::Open,
+    }
+}
+
+#[derive(Deserialize)]
+struct RawState {
+    state: String,
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(json: &str) -> Result<T> {
@@ -255,6 +264,14 @@ impl GitHost for GhCli {
             .checked(dir, &["pr", "view", &n, "--json", FIELDS], None)
             .await?;
         parse::<RawPr>(&out).map(Into::into)
+    }
+
+    async fn state(&self, dir: &Path, number: u64) -> Result<PrState> {
+        let n = number.to_string();
+        let out = self
+            .checked(dir, &["pr", "view", &n, "--json", "state"], None)
+            .await?;
+        parse::<RawState>(&out).map(|r| pr_state(&r.state))
     }
 
     async fn create(&self, dir: &Path, pr: NewPullRequest<'_>) -> Result<String> {

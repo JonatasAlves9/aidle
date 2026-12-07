@@ -18,7 +18,9 @@ export function useWorktreeVersion(workspaceId: string): [string, () => void, nu
   const agent = sessionsOf(workspaceId, state.sessions)
     .map((s) => `${s.state}:${state.events[s.id]?.filter((e) => e.type === 'tool_result').length ?? 0}`)
     .join()
-  return [`${agent}/${manual}/${state.connection}`, refresh, manual]
+  // O Continue troca a branch do worktree.
+  const branch = state.workspaces.find((w) => w.id === workspaceId)?.branch
+  return [`${agent}/${manual}/${state.connection}/${branch}`, refresh, manual]
 }
 
 export type Loaded<T> = { data: T | undefined; error: string | undefined }

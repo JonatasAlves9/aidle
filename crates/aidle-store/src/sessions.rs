@@ -154,7 +154,7 @@ impl Store {
         fetch(&conn, id)
     }
 
-    /// Apaga a sessão e a conversa dela.
+    /// Apaga a sessão e a conversa dela. O uso continua no histórico.
     pub fn delete_session(&self, id: &str) -> Result<()> {
         let mut conn = self.lock();
         let tx = conn.transaction()?;
@@ -165,6 +165,11 @@ impl Store {
                 id: id.into(),
             });
         }
+        tx.execute(
+            "INSERT INTO deleted_session_metrics \
+             SELECT * FROM session_metrics WHERE session_id = ?1 AND turns > 0",
+            [id],
+        )?;
         tx.execute("DELETE FROM session_events WHERE session_id = ?1", [id])?;
         tx.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
         tx.commit()?;

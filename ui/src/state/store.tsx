@@ -26,7 +26,12 @@ import {
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { startSync } from './sync'
 
-export type Route = { name: 'overview' } | { name: 'workspace'; id: string } | { name: 'settings'; section: string }
+export type Route =
+  | { name: 'overview' }
+  | { name: 'workspace'; id: string }
+  | { name: 'settings'; section: string }
+  /** Sem `id`, a lista. `celebrate` só vale logo depois de finalizar: não vai para o endereço. */
+  | { name: 'finished'; id?: string; celebrate?: boolean }
 export type Dialog =
   | { type: 'workspace' }
   | { type: 'repository' }
@@ -60,6 +65,8 @@ export type State = ServerData & {
   /** Em telas estreitas, qual metade do workspace aparece. */
   pane: 'chat' | 'review'
   comments: DiffComment[]
+  /** Anexos que o campo de mensagem de um workspace deve receber. */
+  handoff: Record<string, File[]>
   sidebarOpen: boolean
   /** Último erro de uma ação, mostrado no rodapé. */
   error: string | null
@@ -116,7 +123,9 @@ function readRoute(): Route {
   const sec = /^#\/settings\/([\w:-]+)$/.exec(window.location.hash)
   if (sec) return { name: 'settings', section: sec[1] }
   const m = /^#\/workspace\/([\w-]+)$/.exec(window.location.hash)
-  return m ? { name: 'workspace', id: m[1] } : { name: 'overview' }
+  if (m) return { name: 'workspace', id: m[1] }
+  const done = /^#\/finished(?:\/([\w-]+))?$/.exec(window.location.hash)
+  return done ? { name: 'finished', id: done[1] } : { name: 'overview' }
 }
 
 const init = (): State => ({
@@ -134,6 +143,7 @@ const init = (): State => ({
   pulls: {},
   pane: 'chat',
   comments: [],
+  handoff: {},
   sidebarOpen: false,
   error: null,
 })
@@ -178,6 +188,10 @@ export type Actions = {
   setModel: (sessionId: string, model: string) => void
   setEffort: (sessionId: string, effort: string) => void
   setStatus: (workspaceId: string, status: WorkspaceStatus) => void
+  /** Depois do merge: branch nova no mesmo worktree, com um aviso anexado para o agente. */
+  continueWorkspace: (workspaceId: string) => Promise<void>
+  /** O campo de mensagem já pegou os anexos que o esperavam. */
+  takeHandoff: (workspaceId: string) => void
   retrySetup: (workspaceId: string) => void
   // As próximas rejeitam em caso de erro: o formulário que chamou mostra a mensagem.
   createWorkspace: (body: CreateWorkspaceBody) => Promise<void>
@@ -221,7 +235,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const r = state.route
-    const hash = r.name === 'workspace' ? `#/workspace/${r.id}` : r.name === 'settings' ? `#/settings/${r.section}` : '#/'
+    const hash =
+      r.name === 'workspace'
+        ? `#/workspace/${r.id}`
+        : r.name === 'settings'
+          ? `#/settings/${r.section}`
+          : r.name === 'finished'
+            ? `#/finished${r.id ? `/${r.id}` : ''}`
+            : '#/'
     if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
   }, [state.route])
 
@@ -372,6 +393,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setEffort: (sessionId, effort) => patchSession(sessionId, { effort: effort || null }),
       setStatus: (workspaceId, status) =>
         void api.setStatus(workspaceId, status).then((w) => data((d) => upsertWorkspace(d, w)), fail),
+      continueWorkspace: async (workspaceId) => {
+        try {
+          const number = stateRef.current.pulls[workspaceId]?.pr?.number
+          const { workspace, warning } = await api.continueWorkspace(workspaceId)
+          data((d) => upsertWorkspace(d, workspace))
+          const note = `The pull request #${number} is merged, and you've been switched to a new branch ${workspace.branch} off ${workspace.baseBranch}.\n`
+          const file = new File([note], 'Branch-continued.md', { type: 'text/markdown' })
+          const rest = { ...stateRef.current.pulls }
+          delete rest[workspaceId]
+          dispatch({
+            type: 'set',
+            patch: { pulls: rest, handoff: { ...stateRef.current.handoff, [workspaceId]: [file] }, error: warning },
+          })
+          setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: null }, 'chat')
+        } catch (e) {
+          fail(e)
+        }
+      },
+      takeHandoff: (workspaceId) => {
+        const handoff = { ...stateRef.current.handoff }
+        delete handoff[workspaceId]
+        dispatch({ type: 'set', patch: { handoff } })
+      },
       retrySetup: (workspaceId) =>
         void api.retrySetup(workspaceId).then((w) => data((d) => upsertWorkspace(d, w)), fail),
 
@@ -387,7 +431,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const { workspace, warning } = await api.archive(workspaceId, force)
         data((d) => upsertWorkspace(d, workspace))
         dispatch({ type: 'set', patch: { dialog: null, error: warning } })
-        dispatch({ type: 'route', route: { name: 'overview' } })
+        // Com o PR mergeado, a atividade foi finalizada: mostra o resumo dela.
+        dispatch({
+          type: 'route',
+          route:
+            workspace.pullRequest?.state === 'merged'
+              ? { name: 'finished', id: workspace.id, celebrate: true }
+              : { name: 'overview' },
+        })
       },
 
       // Repositórios não geram eventos no WebSocket: o estado vem da resposta.

@@ -127,6 +127,9 @@ pub trait GitHost: Send + Sync {
 
     async fn view(&self, dir: &Path, number: u64) -> Result<PullRequest>;
 
+    /// Só o estado do PR: a consulta mais barata, para conferências em segundo plano.
+    async fn state(&self, dir: &Path, number: u64) -> Result<PrState>;
+
     /// Abre o PR (a branch já precisa estar no remoto) e devolve a URL.
     async fn create(&self, dir: &Path, pr: NewPullRequest<'_>) -> Result<String>;
 

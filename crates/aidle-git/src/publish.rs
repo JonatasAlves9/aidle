@@ -1,4 +1,5 @@
-//! O que é preciso para publicar o trabalho de um worktree: commit e push. Nunca `--force`.
+//! O que é preciso para publicar o trabalho de um worktree (commit e push, nunca `--force`) e
+//! para seguir nele numa branch nova depois do merge.
 
 use std::path::Path;
 use std::time::Duration;
@@ -7,7 +8,7 @@ use crate::error::{GitError, Result};
 use crate::git::{Git, git};
 use crate::names::validate_branch_name;
 
-const PUSH_TIMEOUT: Duration = Duration::from_secs(180);
+const NETWORK_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// `.context/` é do Aidle e do agente, nunca vai num commit.
 const NOT_ARTIFACTS: &str = ":(exclude).context";
@@ -63,14 +64,47 @@ impl Git {
     pub async fn push(&self, worktree: &Path, branch: &str) -> Result<()> {
         validate_branch_name(branch)?;
         let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
-        let args = ["push", "--set-upstream", "origin", &refspec];
-        tokio::time::timeout(PUSH_TIMEOUT, git(worktree, &args))
-            .await
-            .map_err(|_| GitError::Command {
-                args: args.join(" "),
-                status: "timeout".into(),
-                stderr: "git push took too long".into(),
-            })??;
+        network(worktree, &["push", "--set-upstream", "origin", &refspec]).await
+    }
+
+    /// Atualiza `origin/<branch>` com o que está no remoto.
+    pub async fn fetch(&self, worktree: &Path, branch: &str) -> Result<()> {
+        validate_branch_name(branch)?;
+        let refspec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+        network(worktree, &["fetch", "origin", &refspec]).await
+    }
+
+    /// Cria `branch` a partir de `start` e passa o worktree para ela, sem upstream.
+    pub async fn switch_new(&self, worktree: &Path, branch: &str, start: &str) -> Result<()> {
+        validate_branch_name(branch)?;
+        if start.starts_with('-') {
+            return Err(GitError::InvalidName(format!("branch {start:?}")));
+        }
+        git(
+            worktree,
+            &["switch", "--no-track", "--create", branch, start],
+        )
+        .await?;
         Ok(())
     }
+
+    /// `HEAD` está contido em `commit`. `false` também se o commit não existe aqui.
+    pub async fn head_is_in(&self, worktree: &Path, commit: &str) -> bool {
+        !commit.starts_with('-')
+            && git(worktree, &["merge-base", "--is-ancestor", "HEAD", commit])
+                .await
+                .is_ok()
+    }
+}
+
+/// Um comando que fala com o remoto, com limite de tempo.
+async fn network(worktree: &Path, args: &[&str]) -> Result<()> {
+    tokio::time::timeout(NETWORK_TIMEOUT, git(worktree, args))
+        .await
+        .map_err(|_| GitError::Command {
+            args: args.join(" "),
+            status: "timeout".into(),
+            stderr: "the remote took too long".into(),
+        })??;
+    Ok(())
 }
