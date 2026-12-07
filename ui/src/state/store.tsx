@@ -10,6 +10,7 @@ import type { PullRequestStatusDto } from '../api/generated/PullRequestStatusDto
 import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { DiffComment, PermissionMode, Theme, WorkspaceStatus } from '../types'
+import { alertFor, raise, unlockAlerts } from './alerts'
 import { withAttachments } from './attachments'
 import { Ctx } from './ctx'
 import { message, titleFrom } from './format'
@@ -228,10 +229,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           })
           histories.forEach(([sessionId]) => dispatch({ type: 'history', sessionId }))
         },
-        onMessage: (m) => dispatch({ type: 'data', update: (d) => applyMessage(d, m) }),
+        onMessage: (m) => {
+          const { settings, route } = stateRef.current
+          const alert = alertFor(stateRef.current, m)
+          if (alert)
+            raise(alert, settings, document.hasFocus() && route.name === 'workspace' && route.id === alert.workspaceId)
+          dispatch({ type: 'data', update: (d) => applyMessage(d, m) })
+        },
       }),
     [],
   )
+
+  useEffect(() => {
+    const unlock = () => unlockAlerts(stateRef.current.settings)
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('keydown', unlock)
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
 
   useEffect(() => {
     const r = state.route

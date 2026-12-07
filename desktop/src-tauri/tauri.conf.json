@@ -18,7 +18,8 @@
         "minWidth": 900,
         "minHeight": 600,
         "theme": "Dark",
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {

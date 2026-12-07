@@ -36,16 +36,18 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Depois do merge, seguir no mesmo worktree numa branch nova (o campo de mensagem ganha um anexo avisando o agente) ou arquivar | faixa do PR → Continue e Finish |
 | Ver o que foi finalizado ou arquivado: data, sessões, tokens e custo; ao finalizar, tela de sucesso | sidebar → Finished |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
+| Ouvir um som e receber uma notificação quando um agente termina ou precisa de você (sons diferentes; interromper um turno não avisa) | Settings → General |
 | Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
 
 ## Como se mantém em dia
 
 `ui/src/state/sync.ts` abre o WebSocket, espera o `hello`, busca `/snapshot` e o histórico das sessões abertas, e só então aplica o que chegou no meio tempo. Se a conexão cair, a UI avisa, tenta de novo e refaz o mesmo caminho. `state/server.ts` espelha os dados do daemon; `state/chat.ts` transforma os eventos gravados nas linhas do chat. Os tipos vêm de `ui/src/api/generated/`.
 
-Preferências (tecla de envio, modelo e modo padrão, tema, movimento, painel de uso aberto) ficam no `localStorage`. O resto fica no daemon.
+Preferências (tecla de envio, modelo e modo padrão, tema, movimento, painel de uso aberto, notificações e sons) ficam no `localStorage`. O resto fica no daemon.
 
 ## Decisões de design
 
+- **Avisos saem da UI** (`state/alerts.ts`), a partir dos eventos ao vivo: com a janela fechada não há aviso. O som toca sempre; a notificação é omitida se o workspace em questão já está na tela. Os sons são sintetizados, sem arquivos.
 - **Estilo:** `data-terminal`, escuro por padrão, com variante clara. Toda seleção (aba, item de navegação, modo) é uma linha de 1 px na cor de destaque, do tamanho do rótulo. A cor de destaque nunca é mais que isso.
 - **Shell:** sidebar com rótulos de 264 px. A navegação do Aidle são os workspaces, que precisam de nome, repositório e estado visíveis.
 - **Tipografia:** Public Sans no texto e JetBrains Mono em números e identificadores. Fontes empacotadas com `@fontsource` (funcionam offline).
@@ -65,7 +67,7 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento, painel de
 O protótipo clicável (dados falsos) está no histórico, no commit `d99a466`. Voltam quando o daemon tiver o backend:
 
 - **M4:** tela da conta do GitHub (hoje o login é o do `gh`, feito no terminal).
-- **Sem milestone:** a faixa "Parallel runs" do Overview (precisa de um histórico de estados que o daemon não grava; no lugar há "Agents at work") e as configurações que não tinham efeito (notificações, variáveis de ambiente, MCP, limite de agentes etc.).
+- **Sem milestone:** a faixa "Parallel runs" do Overview (precisa de um histórico de estados que o daemon não grava; no lugar há "Agents at work") e as configurações que não tinham efeito (variáveis de ambiente, MCP, limite de agentes etc.).
 
 O CSS dessas telas continua em `ui/src/index.css`.
 

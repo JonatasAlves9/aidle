@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Volume2 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useStore } from '../../state/ctx'
+import { notify, play } from '../../state/alerts'
 import { sessionsOf, totalCost } from '../../state/derive'
 import { EFFORTS, message, MODELS, MODES, modelLabel, money } from '../../state/format'
+import type { Sound } from '../../state/settings'
 import { useBranches } from '../../state/useBranches'
 import type { Repository as Repo } from '../../types'
 import { Row, Segmented, Select, TextArea, Toggle } from './parts'
@@ -12,20 +15,73 @@ function useSettings() {
   return { s: state.settings, set: actions.setSettings, state, actions }
 }
 
+const SOUNDS: { value: Sound; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'chime', label: 'Chime' },
+  { value: 'ping', label: 'Ping' },
+  { value: 'knock', label: 'Knock' },
+]
+
+function TestButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return (
+    <button className="btn btn--sm btn--text" disabled={disabled} onClick={onClick}>
+      <Volume2 size={14} className="icon" aria-hidden="true" />
+      Test
+    </button>
+  )
+}
+
+function SoundRow({ title, desc, value, onChange }: { title: string; desc: string; value: Sound; onChange: (v: Sound) => void }) {
+  return (
+    <Row title={title} desc={desc}>
+      <div className="srow-inline">
+        <Select label={title} value={value} options={SOUNDS} onChange={onChange} />
+        <TestButton disabled={value === 'none'} onClick={() => play(value)} />
+      </div>
+    </Row>
+  )
+}
+
 export function General() {
   const { s, set } = useSettings()
   return (
-    <Row title="Send messages with" desc="Choose which key combination sends messages" hint="Use ⇧↵ for new lines">
-      <Select
-        label="Send key"
-        value={s.sendKey}
-        onChange={(v) => set({ sendKey: v })}
-        options={[
-          { value: 'enter', label: 'Enter' },
-          { value: 'mod-enter', label: '⌘ Enter / Ctrl Enter' },
-        ]}
+    <>
+      <Row title="Send messages with" desc="Choose which key combination sends messages" hint="Use ⇧↵ for new lines">
+        <Select
+          label="Send key"
+          value={s.sendKey}
+          onChange={(v) => set({ sendKey: v })}
+          options={[
+            { value: 'enter', label: 'Enter' },
+            { value: 'mod-enter', label: '⌘ Enter / Ctrl Enter' },
+          ]}
+        />
+      </Row>
+      <Row title="Agent notifications" desc="Get notified when an agent finishes working or needs you.">
+        <div className="srow-inline">
+          <Toggle label="Agent notifications" checked={s.notifications} onChange={(v) => set({ notifications: v })} />
+          <button
+            className="btn btn--sm btn--text"
+            disabled={!s.notifications}
+            onClick={() => notify('Aidle', 'Notifications are working.')}
+          >
+            Test
+          </button>
+        </div>
+      </Row>
+      <SoundRow
+        title="Completion sound"
+        desc="Plays when an agent finishes working."
+        value={s.doneSound}
+        onChange={(v) => set({ doneSound: v })}
       />
-    </Row>
+      <SoundRow
+        title="Needs-you sound"
+        desc="Plays when an agent asks for permission or an answer, or stops with an error."
+        value={s.attentionSound}
+        onChange={(v) => set({ attentionSound: v })}
+      />
+    </>
   )
 }
 
