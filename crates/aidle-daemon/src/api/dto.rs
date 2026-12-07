@@ -348,3 +348,44 @@ pub struct PermissionBody {
     /// Respostas a um `AskUserQuestion` (com `allow`): texto da pergunta → resposta.
     pub answers: Option<BTreeMap<String, String>>,
 }
+
+// ── terminais ───────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TerminalDto {
+    pub id: String,
+    pub workspace_id: String,
+    #[ts(type = "\"shell\" | \"setup\" | \"run\"")]
+    pub kind: &'static str,
+    pub running: bool,
+    pub exit_code: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, optional_fields)]
+pub struct CreateTerminalBody {
+    #[ts(type = "\"shell\" | \"setup\" | \"run\"")]
+    pub kind: String,
+    pub cols: Option<u16>,
+    pub rows: Option<u16>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SetupLogDto {
+    /// Saída do setup rodado na criação; `null` se não houve.
+    pub log: Option<String>,
+}
+
+/// O que o navegador manda pelo WebSocket de um terminal. A saída volta em quadros binários,
+/// e o fim do processo como texto `{"type":"exit","code":0}`.
+#[derive(Debug, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "lowercase")]
+#[ts(export)]
+pub enum TerminalInput {
+    Input { data: String },
+    Resize { cols: u16, rows: u16 },
+}

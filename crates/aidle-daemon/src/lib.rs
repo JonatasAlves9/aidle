@@ -7,6 +7,7 @@ mod core;
 mod error;
 mod files;
 mod sessions;
+mod terminals;
 mod workspaces;
 
 pub use aidle_agent::PermissionDecision;
@@ -17,4 +18,5 @@ pub use core::Core;
 pub use error::{CoreError, Result};
 pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
 pub use sessions::NewSessionRequest;
+pub use terminals::{NewTerminalRequest, Terminal, TerminalEvent, TerminalKind};
 pub use workspaces::{ArchiveOutcome, NewWorkspaceRequest, SETUP_STEPS};

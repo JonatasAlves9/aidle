@@ -70,14 +70,20 @@ fn is_loopback_authority(authority: &str) -> bool {
     matches!(host, "127.0.0.1" | "localhost" | "::1")
 }
 
-fn origin_allowed(origin: &str, extra: &[String]) -> bool {
-    if extra.iter().any(|o| o == origin) {
-        return true;
-    }
-    origin
-        .strip_prefix("http://")
-        .or_else(|| origin.strip_prefix("https://"))
-        .is_some_and(is_loopback_authority)
+/// A origem é a do próprio endereço chamado (`host` já foi conferido como loopback), ou está na
+/// lista configurada. Outra página em `localhost` (um servidor de desenvolvimento qualquer) não
+/// entra: a API roda comandos na máquina.
+fn origin_allowed(origin: &str, host: &str, extra: &[String]) -> bool {
+    extra.iter().any(|o| o == origin)
+        || origin
+            .strip_prefix("http://")
+            .or_else(|| origin.strip_prefix("https://"))
+            .is_some_and(|authority| authority == host)
+}
+
+/// Só os WebSockets aceitam o token na URL.
+fn is_websocket_path(path: &str) -> bool {
+    path == "/ws" || (path.starts_with("/terminals/") && path.ends_with("/ws"))
 }
 
 /// Token do cabeçalho `Authorization: Bearer` ou, só no WebSocket, de `?token=` (o navegador não
@@ -91,7 +97,7 @@ fn presented_token(req: &Request) -> Option<&str> {
     if bearer.is_some() {
         return bearer;
     }
-    if req.uri().path() != "/ws" {
+    if !is_websocket_path(req.uri().path()) {
         return None;
     }
     // O token é hexadecimal: não precisa de decodificação percentual.
@@ -110,13 +116,13 @@ pub async fn guard(State(st): State<AppState>, req: Request, next: Next) -> Resp
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned)
         .or_else(|| req.uri().authority().map(|a| a.to_string()));
-    if !host.as_deref().is_some_and(is_loopback_authority) {
+    let Some(host) = host.filter(|h| is_loopback_authority(h)) else {
         return deny(StatusCode::FORBIDDEN, "forbidden", "Host not allowed");
-    }
+    };
     if let Some(origin) = req.headers().get(header::ORIGIN) {
         let ok = origin
             .to_str()
-            .is_ok_and(|o| origin_allowed(o, &st.core.config.allowed_origins));
+            .is_ok_and(|o| origin_allowed(o, &host, &st.core.config.allowed_origins));
         if !ok {
             return deny(StatusCode::FORBIDDEN, "forbidden", "Origin not allowed");
         }
@@ -149,12 +155,17 @@ mod tests {
         ] {
             assert!(!is_loopback_authority(bad), "{bad}");
         }
-        assert!(origin_allowed("http://localhost:5173", &[]));
-        assert!(!origin_allowed("http://evil.com", &[]));
-        assert!(!origin_allowed("null", &[]));
-        assert!(!origin_allowed("tauri://localhost", &[]));
+        let host = "localhost:5173";
+        assert!(origin_allowed("http://localhost:5173", host, &[]));
+        // outra porta ou outro nome é outra página
+        assert!(!origin_allowed("http://localhost:3000", host, &[]));
+        assert!(!origin_allowed("http://127.0.0.1:5173", host, &[]));
+        assert!(!origin_allowed("http://evil.com", host, &[]));
+        assert!(!origin_allowed("null", host, &[]));
+        assert!(!origin_allowed("tauri://localhost", host, &[]));
         assert!(origin_allowed(
             "tauri://localhost",
+            host,
             &["tauri://localhost".into()]
         ));
     }

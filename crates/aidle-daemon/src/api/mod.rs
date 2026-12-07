@@ -4,11 +4,12 @@ mod auth;
 mod dto;
 mod error;
 mod routes;
+mod terminal_ws;
 mod ws;
 
 use std::sync::Arc;
 
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router, middleware};
 use serde::Serialize;
 
@@ -72,6 +73,14 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/workspaces/{id}/artifacts", get(r::workspace_artifacts))
         .route("/workspaces/{id}/retry-setup", post(r::retry_setup))
         .route("/workspaces/{id}/archive", post(r::archive_workspace))
+        .route("/workspaces/{id}/setup-log", get(r::setup_log))
+        .route(
+            "/workspaces/{id}/terminals",
+            get(r::list_terminals).post(r::create_terminal),
+        )
+        .route("/terminals/{id}", delete(r::delete_terminal))
+        .route("/terminals/{id}/stop", post(r::stop_terminal))
+        .route("/terminals/{id}/ws", get(terminal_ws::handler))
         .route(
             "/workspaces/{id}/sessions",
             get(r::list_sessions).post(r::create_session),

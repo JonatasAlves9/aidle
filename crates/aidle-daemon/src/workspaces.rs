@@ -331,6 +331,7 @@ impl Core {
                 })
                 .await
                 .map_err(|e| e.to_string())?;
+                self.save_setup_log(ws, &r.output_tail);
                 if r.success {
                     Ok(())
                 } else if r.timed_out {
@@ -346,7 +347,7 @@ impl Core {
         }
     }
 
-    fn script_env(&self, ws: &Workspace, repo_path: &Path) -> Vec<(String, String)> {
+    pub(crate) fn script_env(&self, ws: &Workspace, repo_path: &Path) -> Vec<(String, String)> {
         ScriptEnv {
             workspace_name: ws.name.clone(),
             workspace_path: PathBuf::from(&ws.path),
@@ -409,6 +410,7 @@ impl Core {
 
         // O agente usa o worktree como cwd (e no Windows isso trava a remoção): encerra antes.
         self.stop_workspace_sessions(id).await?;
+        self.remove_workspace_terminals(id);
         self.git.remove_worktree(&repo_path, &ws_path, true).await?;
         let wid = id.to_string();
         let archived = self.db(move |s| s.archive_workspace(&wid)).await?;

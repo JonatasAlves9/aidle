@@ -62,10 +62,27 @@ async fn main() -> Result<()> {
     // no Ctrl+C, encerramos os agentes e saímos.
     tokio::select! {
         r = axum::serve(listener, router(core.clone(), token)) => r.context("erro no servidor")?,
-        _ = tokio::signal::ctrl_c() => {
-            tracing::info!("encerrando agentes");
+        _ = stop_signal() => {
+            tracing::info!("encerrando agentes e terminais");
+            core.shutdown_terminals();
             core.shutdown_sessions().await;
         }
     }
     Ok(())
+}
+
+/// Ctrl+C ou, em Unix, o `SIGTERM` de um `kill`.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = term.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }

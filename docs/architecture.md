@@ -137,7 +137,7 @@ Configurações pessoais e segredos ficam no store do usuário, não no repo.
   1. Modo de permissão do agente (plan / pergunta / auto-aceita) por sessão.
   2. Diretório de trabalho restrito ao worktree (best effort).
   3. Sandbox opcional: `sandbox-exec` (macOS), bubblewrap/landlock (Linux), container (todas). Windows no início só com container/WSL.
-- API local: token obrigatório, bind em loopback, checagem de `Origin` (proteção contra DNS rebinding e CSRF).
+- API local: token obrigatório, bind em loopback, checagem de `Host` e `Origin` (proteção contra DNS rebinding e CSRF). Só a própria origem da UI entra, porque a API roda comandos (agente e terminal).
 - Acesso remoto: só com TLS, tokens por dispositivo e opção de ficar atrás de proxy/túnel do próprio usuário.
 - Segredos de integração no keychain do SO.
 

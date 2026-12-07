@@ -7,7 +7,7 @@ Implementação em `crates/aidle-daemon/src/api/`. Os formatos (corpos e respost
 - O daemon escuta só em `127.0.0.1` (porta 7433, ou `AIDLE_PORT`).
 - Na primeira execução grava um token em `<dados>/token` (`~/.aidle/token`, 0600 em Unix; no Windows herda a ACL da pasta do usuário).
 - Tudo, menos `GET /health`, exige `Authorization: Bearer <token>`. No WebSocket o navegador não manda cabeçalhos, então vale também `?token=`.
-- `Host` precisa ser de loopback (contra DNS rebinding). `Origin`, quando presente, precisa ser `http(s)://localhost|127.0.0.1|[::1]` ou estar em `AIDLE_ALLOWED_ORIGINS` (lista separada por vírgulas).
+- `Host` precisa ser de loopback (contra DNS rebinding). `Origin`, quando presente, precisa ser **a do próprio endereço chamado** (`http(s)://<Host>`; a UI chega assim pelo proxy do Vite) ou estar em `AIDLE_ALLOWED_ORIGINS` (lista separada por vírgulas). Outra página em `localhost` é recusada: a API roda comandos na máquina.
 - Em desenvolvimento, o proxy do Vite lê o token do arquivo e injeta o cabeçalho: a UI chama `/api/...` sem conhecer o token. Quem alcançar o servidor do Vite usa a API, então não o exponha na rede.
 
 Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `403 forbidden`, `404 not_found`, `409 conflict`, `500 git|internal` e `503 agent_unavailable`.
@@ -35,6 +35,11 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /workspaces/{id}/files` | | `string[]`: arquivos do worktree (os ignorados pelo git ficam de fora) |
 | `GET /workspaces/{id}/file?path=` | | `FileContentDto`: texto, imagem em base64, ou só o tamanho se binário |
 | `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: o que está em `.context/`, do mais recente ao mais antigo |
+| `GET /workspaces/{id}/setup-log` | | `{log}`: saída do setup rodado na criação, ou `null` |
+| `GET /workspaces/{id}/terminals` | | `TerminalDto[]` |
+| `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run, cols?, rows?}` | `201 TerminalDto`; `setup` e `run` substituem o anterior; `409` sem o script |
+| `DELETE /terminals/{id}` | | `204`; encerra o processo e esquece o terminal |
+| `POST /terminals/{id}/stop` | | `204`; Ctrl+C, e mata depois de 3 s |
 | `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
 | `POST /workspaces/{id}/sessions` | `{model?, effort?, permissionMode?, title?}` | `201 SessionDto` |
 | `DELETE /sessions/{id}` | | `204`; encerra o agente e apaga a conversa |
@@ -74,7 +79,15 @@ As mensagens de erro são em inglês, porque a UI as mostra como vêm.
 
 **Streaming:** montar o texto pelos `session.delta` e substituí-lo pelo `assistant_message` quando ele chegar.
 
+## Terminais
+
+`GET /terminals/{id}/ws` (aceita `?token=`, como o `/ws`). Cada terminal é um PTY no worktree: `shell` é o shell do usuário como login shell; `setup` e `run` rodam o script do repositório, com as variáveis `AIDLE_*` e `PORT`. Ao conectar, o daemon manda o fim da saída (até 200 KB) e segue ao vivo em **quadros binários**; o fim do processo vem como texto `{"type":"exit","code":0}`. O cliente manda `TerminalInput`: `{"type":"input","data":"…"}` ou `{"type":"resize","cols":…,"rows":…}`.
+
+Terminais ficam só na memória do daemon: reiniciá-lo encerra todos. São no máximo 12 por workspace, e arquivar o workspace fecha os dele.
+
 ## Limitações conhecidas
+
+- Terminais só foram testados em Unix; o ConPTY do Windows ainda não foi validado.
 
 - Pedidos de permissão não têm timeout: o agente espera até a resposta, um cancelamento ou o fim do processo.
 - Reiniciar o daemon encerra os agentes. A conversa continua com `--resume` na próxima mensagem.

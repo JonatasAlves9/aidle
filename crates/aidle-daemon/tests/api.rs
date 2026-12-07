@@ -191,8 +191,16 @@ async fn recusa_host_e_origin_de_fora() {
             .status(),
         StatusCode::FORBIDDEN
     );
+    // outra página em localhost também não: só a própria origem
     assert_eq!(
         req("origin", "http://localhost:5173")
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        req("origin", &format!("http://{}", api.addr))
             .await
             .unwrap()
             .status(),

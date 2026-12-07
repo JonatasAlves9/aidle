@@ -9,6 +9,7 @@ use crate::bus::Bus;
 use crate::config::Config;
 use crate::error::{CoreError, Result};
 use crate::sessions::Live;
+use crate::terminals::Terminals;
 
 pub struct Inner {
     pub config: Config,
@@ -18,6 +19,8 @@ pub struct Inner {
     pub agent: Arc<dyn AgentAdapter>,
     /// Sessões com processo de agente vivo.
     pub(crate) live: Live,
+    /// Terminais abertos (só em memória).
+    pub(crate) terminals: Terminals,
 }
 
 /// O núcleo do daemon: store, git, agente e bus. Barato de clonar (é um `Arc`).
@@ -44,6 +47,7 @@ impl Core {
                 bus: Bus::new(),
                 agent,
                 live: Live::default(),
+                terminals: Terminals::default(),
             }),
         }
     }

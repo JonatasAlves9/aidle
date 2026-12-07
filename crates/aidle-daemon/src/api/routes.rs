@@ -15,6 +15,7 @@ use crate::core::Core;
 use crate::error::CoreError;
 use crate::files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
 use crate::sessions::NewSessionRequest;
+use crate::terminals::{NewTerminalRequest, Terminal, TerminalKind};
 use crate::workspaces::NewWorkspaceRequest;
 
 type Body<T> = Result<Json<T>, JsonRejection>;
@@ -377,4 +378,72 @@ pub async fn workspace_artifacts(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<ArtifactDto>>> {
     Ok(Json(st.core.workspace_artifacts(&id).await?))
+}
+
+// ── terminais ───────────────────────────────────────────────────────────────────────────
+
+fn terminal_view(t: &Terminal) -> TerminalDto {
+    let exit = t.exit();
+    TerminalDto {
+        id: t.id.clone(),
+        workspace_id: t.workspace_id.clone(),
+        kind: t.kind.as_str(),
+        running: exit.is_none(),
+        exit_code: exit.flatten(),
+    }
+}
+
+pub async fn setup_log(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<SetupLogDto>> {
+    Ok(Json(SetupLogDto {
+        log: st.core.setup_log(&id).await?,
+    }))
+}
+
+pub async fn list_terminals(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> ApiResult<Json<Vec<TerminalDto>>> {
+    st.core.get_workspace(&workspace_id).await?; // 404 se não existe
+    let list = st.core.list_terminals(&workspace_id);
+    Ok(Json(list.iter().map(|t| terminal_view(t)).collect()))
+}
+
+pub async fn create_terminal(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+    b: Body<CreateTerminalBody>,
+) -> ApiResult<(StatusCode, Json<TerminalDto>)> {
+    let b = body(b)?;
+    let kind = match b.kind.as_str() {
+        "shell" => TerminalKind::Shell,
+        "setup" => TerminalKind::Setup,
+        "run" => TerminalKind::Run,
+        other => return Err(CoreError::Invalid(format!("unknown terminal kind: {other}")).into()),
+    };
+    let terminal = st
+        .core
+        .create_terminal(NewTerminalRequest {
+            workspace_id,
+            kind,
+            cols: b.cols.unwrap_or(80),
+            rows: b.rows.unwrap_or(24),
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(terminal_view(&terminal))))
+}
+
+pub async fn delete_terminal(State(st): State<AppState>, Path(id): Path<String>) -> StatusCode {
+    st.core.remove_terminal(&id);
+    StatusCode::NO_CONTENT
+}
+
+pub async fn stop_terminal(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.stop_terminal(&id)?;
+    Ok(StatusCode::NO_CONTENT)
 }
