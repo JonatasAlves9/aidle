@@ -1,5 +1,5 @@
-// Cliente REST do daemon. Em desenvolvimento o proxy do Vite (`/api`) injeta o token,
-// então a UI nunca o vê (ver docs/api.md).
+// Cliente REST do daemon (ver docs/api.md).
+import { authHeaders, httpUrl, socketUrl } from './connection'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
 import type { ArtifactDto } from './generated/ArtifactDto'
 import type { ChangeDto } from './generated/ChangeDto'
@@ -34,9 +34,9 @@ const UNREACHABLE = "Can't reach the Aidle daemon. Is it running?"
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(httpUrl(path), {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: { ...authHeaders(), ...(body !== undefined && { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
@@ -125,8 +125,7 @@ export const terminals = {
   remove: (terminal: string) => request<void>('DELETE', `/terminals/${id(terminal)}`),
   stop: (terminal: string) => request<void>('POST', `/terminals/${id(terminal)}/stop`),
   setupLog: (workspace: string) => request<SetupLogDto>('GET', `${ws(workspace)}/setup-log`),
-  socket: (terminal: string) =>
-    `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminals/${id(terminal)}/ws`,
+  socket: (terminal: string) => socketUrl(`/terminals/${id(terminal)}/ws`),
 }
 
 export const pulls = {

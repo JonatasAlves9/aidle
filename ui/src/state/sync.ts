@@ -1,6 +1,7 @@
 // Mantém o cliente em dia: WebSocket primeiro, snapshot depois (ver docs/api.md).
 // O que chega enquanto o snapshot é buscado fica na fila e é aplicado por cima dele.
 import { api } from '../api/client'
+import { connectDaemon, desktop, socketUrl } from '../api/connection'
 import type { ServerMessage } from '../api/generated/ServerMessage'
 import type { SnapshotDto } from '../api/generated/SnapshotDto'
 import type { SessionEvent } from '../types'
@@ -46,8 +47,7 @@ export function startSync(handlers: SyncHandlers): () => void {
 
   const connect = () => {
     queue = []
-    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
-    const ws = new WebSocket(`${protocol}://${window.location.host}/api/ws`)
+    const ws = new WebSocket(socketUrl('/ws'))
     socket = ws
     ws.onmessage = (e: MessageEvent<string>) => {
       const message = JSON.parse(e.data) as ServerMessage
@@ -59,8 +59,14 @@ export function startSync(handlers: SyncHandlers): () => void {
       if (stopped || ws !== socket) return
       generation++
       handlers.onOnline(false)
-      retry = window.setTimeout(connect, Math.min(500 * 2 ** attempt++, 5000))
+      retry = window.setTimeout(reconnect, Math.min(500 * 2 ** attempt++, 5000))
     }
+  }
+
+  // No app, o daemon pode ter parado: pede ao shell que o suba de novo antes de reconectar.
+  const reconnect = async () => {
+    if (desktop) await connectDaemon().catch(() => {})
+    if (!stopped) connect()
   }
 
   connect()

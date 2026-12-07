@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { open } from '@tauri-apps/plugin-dialog'
+import { FolderOpen } from 'lucide-react'
+import { desktop } from '../api/connection'
 import { useStore } from '../state/ctx'
 import { NEW_SESSION, plural } from '../state/format'
 import { useBranches } from '../state/useBranches'
@@ -11,18 +14,32 @@ function AddRepository() {
   const [path, setPath] = useState('')
   const { busy, error, run } = useSubmit()
   const value = path.trim()
+  const add = (folder: string) => run(() => actions.addRepository(folder))
+  // Só no app: o seletor de pastas do sistema. Escolher já adiciona.
+  const choose = async () => {
+    const folder = await open({ directory: true, title: 'Add repository' })
+    if (!folder) return
+    setPath(folder)
+    void add(folder)
+  }
   return (
-    <Modal title="Add repository" onSubmit={() => value && run(() => actions.addRepository(value))}>
+    <Modal title="Add repository" onSubmit={() => value && add(value)}>
       <p className="muted" style={{ marginTop: 4 }}>
         A git repository on this computer. Aidle creates worktrees from it and never changes your checkout.
       </p>
+      {desktop && (
+        <button type="button" className="btn folder-pick" autoFocus disabled={busy} onClick={() => void choose()}>
+          <FolderOpen size={16} className="icon" aria-hidden="true" />
+          Choose folder…
+        </button>
+      )}
       <label className="field">
-        <span>Path</span>
+        <span>{desktop ? 'Or type a path' : 'Path'}</span>
         <input
           value={path}
           onChange={(e) => setPath(e.target.value)}
           placeholder="/Users/you/code/project"
-          autoFocus
+          autoFocus={!desktop}
           spellCheck={false}
         />
         <small>Absolute path. In Finder, ⌥⌘C copies it.</small>

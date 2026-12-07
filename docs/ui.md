@@ -13,7 +13,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 
 | Fluxo | Onde |
 |---|---|
-| Registrar um repositório (caminho absoluto) | Overview vazio, "New workspace" sem repositórios, ou Settings → Add repository |
+| Registrar um repositório (caminho absoluto; no app desktop, pelo seletor de pastas) | Overview vazio, "New workspace" sem repositórios, ou Settings → Add repository |
 | Criar workspace (nome e branch opcionais, base escolhida numa lista) e acompanhar o setup; retomar o que falhou | "New workspace" |
 | Conversar, com resposta em streaming e tool calls (saída recolhida) | workspace |
 | Parar o agente | botão Stop |

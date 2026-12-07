@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Menu, X } from 'lucide-react'
+import { desktop } from './api/connection'
 import { Dialogs } from './components/Dialogs'
 import { Overview } from './components/Overview'
 import { BrandMark } from './components/parts'
@@ -17,9 +18,13 @@ function Notices() {
     <div className="notices">
       {offline && (
         <div className="notice" role="status">
-          <span>
-            Can't reach the daemon. Start it with <code>cargo run -p aidle-daemon</code>. Retrying…
-          </span>
+          {desktop ? (
+            <span>Lost the connection to the daemon. Starting it again…</span>
+          ) : (
+            <span>
+              Can't reach the daemon. Start it with <code>cargo run -p aidle-daemon</code>. Retrying…
+            </span>
+          )}
         </div>
       )}
       {state.error && (

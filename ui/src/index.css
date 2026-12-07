@@ -3261,3 +3261,25 @@ kbd {
     grid-row: 2;
   }
 }
+
+/* App desktop */
+.folder-pick {
+  width: 100%;
+  justify-content: center;
+}
+
+.boot-error {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 640px;
+  margin: 15vh auto 0;
+  padding: 0 24px;
+}
+
+.boot-error pre {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--negative);
+}

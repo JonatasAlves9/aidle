@@ -1,7 +1,9 @@
 // Estado da UI. Os dados vêm do daemon (REST + WebSocket); aqui ficam só o espelho deles e
 // o que é da tela (rota, diálogos, preferências).
 import { useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { api, pulls } from '../api/client'
+import { desktop } from '../api/connection'
 import type { CreateWorkspaceBody } from '../api/generated/CreateWorkspaceBody'
 import type { PermissionBody } from '../api/generated/PermissionBody'
 import type { PullRequestStatusDto } from '../api/generated/PullRequestStatusDto'
@@ -223,6 +225,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme
+    // No app, a barra de título do sistema acompanha o tema.
+    if (desktop) void getCurrentWindow().setTheme(state.theme)
     try {
       localStorage.setItem('aidle-theme', state.theme)
     } catch {
