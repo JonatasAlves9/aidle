@@ -10,6 +10,7 @@ mod history;
 mod migrate;
 mod model;
 mod repositories;
+mod routines;
 mod sessions;
 mod workspaces;
 

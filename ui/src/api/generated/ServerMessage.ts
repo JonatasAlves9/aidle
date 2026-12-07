@@ -6,4 +6,4 @@ import type { WorkspaceDto } from "./WorkspaceDto";
 /**
  * Mensagens que o daemon envia pelo WebSocket.
  */
-export type ServerMessage = { "type": "hello", lastEventId: number, } | { "type": "workspace.updated", workspace: WorkspaceDto, } | { "type": "session.updated", session: SessionDto, } | { "type": "session.event", event: SessionEventDto, } | { "type": "session.delta", sessionId: string, text: string, } | { "type": "resync" };
+export type ServerMessage = { "type": "hello", lastEventId: number, } | { "type": "workspace.updated", workspace: WorkspaceDto, } | { "type": "session.updated", session: SessionDto, } | { "type": "session.event", event: SessionEventDto, } | { "type": "session.delta", sessionId: string, text: string, } | { "type": "resync" } | { "type": "routines.changed" };

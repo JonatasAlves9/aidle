@@ -75,6 +75,14 @@ string_enum! {
 }
 
 string_enum! {
+    /// Se a rotina espera o usuário antes de agir.
+    RoutineMode {
+        Confirm => "confirm",
+        Auto => "auto",
+    }
+}
+
+string_enum! {
     /// Modo de permissão da sessão. O mapeamento para a CLI do agente é feito no adapter.
     PermissionMode {
         Ask => "ask",
@@ -263,4 +271,64 @@ pub struct WorkspaceHistory {
     pub finished_at: i64,
     pub pull_requests: Vec<PullRequestLink>,
     pub sessions: Vec<SessionMetrics>,
+}
+
+/// Um prompt que roda num horário.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Routine {
+    pub id: String,
+    pub name: String,
+    pub prompt: String,
+    pub repository_id: Option<String>,
+    /// Minutos desde a meia-noite, na hora local.
+    pub time_of_day: u32,
+    /// Bits dos dias da semana: 1 = segunda ... 64 = domingo.
+    pub days: u8,
+    pub mode: RoutineMode,
+    pub model: Option<String>,
+    pub enabled: bool,
+    pub allowed_rules: Vec<String>,
+    pub next_run_at: Option<i64>,
+    pub created_at: i64,
+}
+
+/// O que o usuário escolhe ao criar ou editar uma rotina.
+#[derive(Debug, Clone)]
+pub struct RoutineSpec {
+    pub name: String,
+    pub prompt: String,
+    pub repository_id: Option<String>,
+    pub time_of_day: u32,
+    pub days: u8,
+    pub mode: RoutineMode,
+    pub model: Option<String>,
+    pub enabled: bool,
+    pub next_run_at: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewRoutineRun {
+    pub routine_id: String,
+    pub workspace_id: Option<String>,
+    pub late: bool,
+    pub error: Option<String>,
+}
+
+/// Uma execução, com a situação atual do workspace e da sessão dela.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoutineRun {
+    pub id: String,
+    pub routine_id: String,
+    pub workspace_id: Option<String>,
+    pub workspace_name: Option<String>,
+    pub workspace_state: Option<WorkspaceState>,
+    pub session_id: Option<String>,
+    pub session_state: Option<SessionState>,
+    pub started_at: i64,
+    pub late: bool,
+    pub quiet: bool,
+    pub error: Option<String>,
+    /// O que o agente disse numa execução arquivada por não ter o que fazer.
+    pub reply: Option<String>,
 }

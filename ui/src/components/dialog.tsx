@@ -2,7 +2,17 @@
 import { useEffect, type FormEvent, type ReactNode } from 'react'
 import { useStore } from '../state/ctx'
 
-export function Modal({ title, onSubmit, children }: { title: string; onSubmit: () => void; children: ReactNode }) {
+export function Modal({
+  title,
+  className,
+  onSubmit,
+  children,
+}: {
+  title: string
+  className?: string
+  onSubmit: () => void
+  children: ReactNode
+}) {
   const { actions } = useStore()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && actions.openDialog(null)
@@ -15,7 +25,7 @@ export function Modal({ title, onSubmit, children }: { title: string; onSubmit: 
   }
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && actions.openDialog(null)}>
-      <form className="dialog" role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
+      <form className={className ? `dialog ${className}` : 'dialog'} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
         <h2>{title}</h2>
         {children}
       </form>

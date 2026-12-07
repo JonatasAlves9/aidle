@@ -12,6 +12,9 @@ import type { FileContentDto } from './generated/FileContentDto'
 import type { FileDiffDto } from './generated/FileDiffDto'
 import type { PermissionBody } from './generated/PermissionBody'
 import type { RepositoryDto } from './generated/RepositoryDto'
+import type { RoutineBody } from './generated/RoutineBody'
+import type { RoutineDto } from './generated/RoutineDto'
+import type { RoutineRunDto } from './generated/RoutineRunDto'
 import type { RepositoryPatchBody } from './generated/RepositoryPatchBody'
 import type { SessionDto } from './generated/SessionDto'
 import type { SessionEventDto } from './generated/SessionEventDto'
@@ -153,4 +156,13 @@ export const pulls = {
   status: (workspace: string) => request<PullRequestStatusDto>('GET', `${ws(workspace)}/pr`),
   merge: (workspace: string, body: MergeBody) =>
     request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr/merge`, body),
+}
+
+export const routines = {
+  list: () => request<RoutineDto[]>('GET', '/routines'),
+  create: (body: RoutineBody) => request<RoutineDto>('POST', '/routines', body),
+  update: (routine: string, body: RoutineBody) => request<RoutineDto>('PATCH', `/routines/${id(routine)}`, body),
+  remove: (routine: string) => request<void>('DELETE', `/routines/${id(routine)}`),
+  run: (routine: string) => request<RoutineRunDto>('POST', `/routines/${id(routine)}/run`),
+  runs: (routine: string) => request<RoutineRunDto[]>('GET', `/routines/${id(routine)}/runs`),
 }

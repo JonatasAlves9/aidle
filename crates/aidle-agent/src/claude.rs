@@ -73,6 +73,14 @@ impl ClaudeAdapter {
         if let Some(r) = &opts.resume {
             args.extend(["--resume".into(), safe_arg(r)?]);
         }
+        if let Some(p) = &opts.system_prompt {
+            args.extend(["--append-system-prompt".into(), p.clone()]);
+        }
+        if !opts.allowed_tools.is_empty() {
+            // por `--settings`, e não `--allowedTools`: uma regra pode ter espaço e vírgula
+            let settings = serde_json::json!({"permissions": {"allow": opts.allowed_tools}});
+            args.extend(["--settings".into(), settings.to_string()]);
+        }
         Ok(args)
     }
 }

@@ -9,4 +9,8 @@ costUsd: number,
 /**
  * Eventos `permission_request` ainda sem resposta.
  */
-pendingPermissions: Array<SessionEventDto>, createdAt: number, updatedAt: number, };
+pendingPermissions: Array<SessionEventDto>, createdAt: number, updatedAt: number, 
+/**
+ * Nome da rotina que abriu a conversa.
+ */
+routine: string | null, };

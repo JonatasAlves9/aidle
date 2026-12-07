@@ -123,6 +123,7 @@ async fn serve(core: Core, mut socket: WebSocket, from: Option<i64>) -> anyhow::
                             session_id: session_id.clone(),
                             text: text.clone(),
                         },
+                        ServerEvent::RoutinesChanged => ServerMessage::RoutinesChanged,
                     },
                     Err(RecvError::Lagged(_)) => ServerMessage::Resync,
                     Err(RecvError::Closed) => break,

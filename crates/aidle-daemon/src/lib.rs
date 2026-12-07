@@ -9,6 +9,7 @@ mod error;
 mod files;
 mod pr_watcher;
 mod pull_requests;
+mod routines;
 mod sessions;
 mod terminals;
 mod workspaces;
@@ -27,6 +28,7 @@ pub use pull_requests::{
     CheckDto, CommitDto, ContinueOutcome, NewPullRequestRequest, PullRequestDto,
     PullRequestStatusDto,
 };
+pub use routines::RoutineInput;
 pub use sessions::NewSessionRequest;
 pub use terminals::{NewTerminalRequest, Terminal, TerminalEvent, TerminalKind};
 pub use workspaces::{ArchiveOutcome, NewWorkspaceRequest, SETUP_STEPS};

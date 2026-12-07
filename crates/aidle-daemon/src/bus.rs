@@ -14,6 +14,8 @@ pub enum ServerEvent {
     SessionEvent(SessionEvent),
     /// Texto parcial em streaming. **Não é gravado**; a mensagem completa vem depois.
     SessionDelta { session_id: String, text: String },
+    /// Rotinas ou execuções mudaram: o cliente busca a lista de novo.
+    RoutinesChanged,
 }
 
 /// Fan-out em memória. Quem fica para trás perde eventos (`RecvError::Lagged`) e deve refazer

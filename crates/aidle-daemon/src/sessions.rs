@@ -18,6 +18,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::bus::ServerEvent;
 use crate::core::Core;
 use crate::error::{CoreError, Result};
+use crate::routines::system_prompt;
 
 /// Quanto esperar um processo morrer ao cancelar, arquivar ou desligar.
 const KILL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -232,6 +233,8 @@ impl Core {
         }
         let ws = self.get_workspace(&session.workspace_id).await?;
         ensure_ready(&ws)?;
+        let sid = id.to_string();
+        let routine = self.db(move |s| s.routine_for_session(&sid)).await?;
 
         let stale = self
             .live
@@ -266,6 +269,8 @@ impl Core {
                 permission_mode: agent_mode(session.permission_mode),
                 resume: session.agent_session_id.clone(),
                 partial_messages: true,
+                system_prompt: routine.as_ref().map(|r| system_prompt(r.mode)),
+                allowed_tools: routine.map(|r| r.allowed_rules).unwrap_or_default(),
             })?;
             let (tx, rx) = mpsc::unbounded_channel();
             tx.send(cmd).expect("canal recém-criado");
@@ -309,6 +314,10 @@ impl Core {
         request_id: &str,
         decision: PermissionDecision,
     ) -> Result<()> {
+        if decision == PermissionDecision::AllowAlways {
+            // antes de responder: depois disso o pedido deixa de estar pendente
+            self.remember_routine_rules(id, request_id).await?;
+        }
         let tx = self
             .live
             .lock()

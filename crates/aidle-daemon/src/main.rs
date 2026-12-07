@@ -48,12 +48,14 @@ async fn main() -> Result<()> {
     let core = Core::new(config, store, Arc::new(agent));
     let workspaces = core.reconcile_workspaces().await?;
     let sessions = core.reconcile_sessions().await?;
+    core.reconcile_routine_runs().await?;
     if workspaces + sessions > 0 {
         tracing::info!("reconciliados: {workspaces} workspace(s), {sessions} sessão(ões)");
     }
 
     // merges feitos no GitHub levam o workspace a `done` sem a UI aberta
     core.spawn_pull_request_checks();
+    core.spawn_routine_scheduler();
 
     println!(
         "aidle-daemon escutando em http://{}",

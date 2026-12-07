@@ -37,7 +37,13 @@ export function alertFor(before: ServerData, message: ServerMessage): Alert | nu
   }
   if (event.type === 'error') return alert('attention', 'The agent stopped with an error')
   // Um turno interrompido pelo usuário não gera `usage`; um que falhou já vem com `error`.
-  if (event.type === 'usage' && payload.ok) return alert('done', 'The agent finished')
+  if (event.type === 'usage' && payload.ok) {
+    // Uma rotina sem nada a fazer é arquivada sozinha: não há por que chamar o usuário.
+    const reply = before.events[event.sessionId]?.findLast((e) => e.type === 'assistant_message')
+    const text = (reply?.payload as { text?: string } | undefined)?.text
+    if (session.routine && text?.trimEnd().endsWith('[nothing-to-do]')) return null
+    return alert('done', 'The agent finished')
+  }
   return null
 }
 

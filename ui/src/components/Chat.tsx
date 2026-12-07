@@ -106,7 +106,9 @@ function RequestBody({ item, root }: { item: PermissionItem; root: string }) {
 }
 
 function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId: string; root: string }) {
-  const { actions } = useStore()
+  const { state, actions } = useStore()
+  // Numa conversa de rotina a regra fica guardada para as próximas execuções.
+  const routine = !!state.sessions[sessionId]?.routine
   const [busy, setBusy] = useState(false)
   const { tool, status } = item
   const pending = status === 'pending'
@@ -139,7 +141,7 @@ function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId
         : plan
           ? 'Claude can start on it.'
           : item.always && item.rule
-            ? `Allowed, along with ${item.rule} for the rest of this session.`
+            ? `Allowed, along with ${item.rule} ${routine ? 'in this routine from now on' : 'for the rest of this session'}.`
             : 'Allowed for this call only.'
 
   return (
@@ -189,7 +191,7 @@ function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId
           </button>
           {item.rule && !plan && (
             <button className="btn btn--text perm-rule" disabled={busy} onClick={() => answer({ decision: 'always' })}>
-              Always allow {item.rule} in this session
+              Always allow {item.rule} in this {routine ? 'routine' : 'session'}
             </button>
           )}
         </div>

@@ -8,6 +8,7 @@ import { useBranches } from '../state/useBranches'
 import { useSubmit } from '../state/useSubmit'
 import { Actions, Modal } from './dialog'
 import { MergePr } from './PrDialogs'
+import { RoutineDialog } from './RoutineDialog'
 
 function AddRepository() {
   const { actions } = useStore()
@@ -59,7 +60,8 @@ const NAME = /^[A-Za-z0-9_-]([A-Za-z0-9._-]{0,62}[A-Za-z0-9_-])?$/
 function NewWorkspace() {
   const { state, actions } = useStore()
   const { repositories } = state
-  const [repoId, setRepoId] = useState(repositories[0]?.id ?? '')
+  // o repositório vazio das rotinas não é a escolha esperada aqui
+  const [repoId, setRepoId] = useState((repositories.find((r) => r.name !== 'Routines') ?? repositories[0])?.id ?? '')
   const [name, setName] = useState('')
   const [base, setBase] = useState('')
   const [branch, setBranch] = useState('')
@@ -208,6 +210,7 @@ export function Dialogs() {
   const { dialog } = state
   if (!dialog) return null
   if (dialog.type === 'repository') return <AddRepository />
+  if (dialog.type === 'routine') return <RoutineDialog routine={dialog.routine} />
   if (dialog.type === 'archive') return <Archive workspaceId={dialog.workspaceId} />
   if (dialog.type === 'merge-pr')
     return <MergePr workspaceId={dialog.workspaceId} number={dialog.number} headOid={dialog.headOid} />

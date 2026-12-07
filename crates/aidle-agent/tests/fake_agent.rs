@@ -16,6 +16,8 @@ fn opts(cwd: &std::path::Path) -> StartOpts {
         permission_mode: AgentPermissionMode::Ask,
         resume: None,
         partial_messages: false,
+        system_prompt: None,
+        allowed_tools: vec![],
     }
 }
 
