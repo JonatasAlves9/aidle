@@ -12,3 +12,6 @@ export type SessionEvent = SessionEventDto
 export type Theme = 'dark' | 'light'
 export type WorkspaceStatus = Workspace['status']
 export type PermissionMode = Session['permissionMode']
+
+/** Comentário numa linha do diff, guardado só até ser enviado ao agente. */
+export type DiffComment = { id: string; workspaceId: string; path: string; line: number; body: string }

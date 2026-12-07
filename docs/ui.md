@@ -22,6 +22,10 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
 | Várias sessões por workspace, cada uma com modelo, modo e custo | botão "+" ao lado das abas |
 | Excluir uma sessão (com confirmação se tiver conversa) | "×" na aba |
+| Ver o diff contra a branch base, filtrar arquivos | painel direito → Changes |
+| Comentar linhas do diff e mandar os comentários ao agente, ou pedir uma revisão | painel direito → Changes e "Review" |
+| Navegar pelos arquivos do worktree | painel direito → All files |
+| Abrir o que o agente guardou em `.context/` (markdown, imagem, HTML) | painel direito → Artifacts |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Scripts de setup e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
 
@@ -40,6 +44,9 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no 
 - **O comando de um pedido de permissão nunca é truncado.** Quem aprova precisa ler tudo.
 - **Tool calls são linhas simples**, sem moldura. Só o pedido de permissão ganha card.
 - **O texto do agente é markdown** (`react-markdown`, sem HTML embutido). Imagens viram links: carregadas sozinhas, poderiam vazar dados pela URL.
+- **HTML do agente não é confiável:** abre num `iframe` sem scripts e com uma CSP que não deixa carregar nada de fora.
+- **O painel direito se atualiza sozinho** quando uma ferramenta termina, o turno muda ou a janela ganha foco; há também o botão de atualizar. Comentários ainda não enviados ficam só na memória da aba.
+- **Telas estreitas** (até 1100 px) mostram um alternador entre Chat e "Changes & files".
 - **Nada falso na tela:** o que o daemon ainda não faz não aparece.
 - **Idioma:** a interface e as mensagens de erro do daemon estão em inglês.
 
@@ -47,7 +54,7 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no 
 
 O protótipo clicável (dados falsos) está no histórico, no commit `d99a466`. Voltam quando o daemon tiver o backend:
 
-- **M3:** painel direito com Artifacts / All files / Changes, comentários no diff, dock com Setup / Run / Terminal, e o alternador Chat / Changes / Terminal nas telas estreitas.
+- **M3:** dock com Setup / Run / Terminal.
 - **M4:** pull request (criar, aba com checks e merge) e conta do GitHub.
 - **Sem milestone:** a faixa "Parallel runs" do Overview (precisa de um histórico de estados que o daemon não grava; no lugar há "Agents at work") e as configurações que não tinham efeito (notificações, variáveis de ambiente, MCP, limite de agentes etc.).
 

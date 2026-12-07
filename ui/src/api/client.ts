@@ -1,8 +1,12 @@
 // Cliente REST do daemon. Em desenvolvimento o proxy do Vite (`/api`) injeta o token,
 // então a UI nunca o vê (ver docs/api.md).
 import type { ArchiveResponse } from './generated/ArchiveResponse'
+import type { ArtifactDto } from './generated/ArtifactDto'
+import type { ChangeDto } from './generated/ChangeDto'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
 import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
+import type { FileContentDto } from './generated/FileContentDto'
+import type { FileDiffDto } from './generated/FileDiffDto'
 import type { PermissionBody } from './generated/PermissionBody'
 import type { RepositoryDto } from './generated/RepositoryDto'
 import type { RepositoryPatchBody } from './generated/RepositoryPatchBody'
@@ -95,4 +99,16 @@ export const api = {
       after = page[page.length - 1].id
     }
   },
+}
+
+const ws = (workspace: string) => `/workspaces/${id(workspace)}`
+const at = (path: string) => `?path=${encodeURIComponent(path)}`
+
+/** Leitura do worktree de um workspace. */
+export const worktree = {
+  changes: (workspace: string) => request<ChangeDto[]>('GET', `${ws(workspace)}/changes`),
+  diff: (workspace: string, path: string) => request<FileDiffDto>('GET', `${ws(workspace)}/diff${at(path)}`),
+  files: (workspace: string) => request<string[]>('GET', `${ws(workspace)}/files`),
+  file: (workspace: string, path: string) => request<FileContentDto>('GET', `${ws(workspace)}/file${at(path)}`),
+  artifacts: (workspace: string) => request<ArtifactDto[]>('GET', `${ws(workspace)}/artifacts`),
 }

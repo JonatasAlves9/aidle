@@ -6,7 +6,7 @@ import type { CreateWorkspaceBody } from '../api/generated/CreateWorkspaceBody'
 import type { PermissionBody } from '../api/generated/PermissionBody'
 import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
-import type { PermissionMode, Theme, WorkspaceStatus } from '../types'
+import type { DiffComment, PermissionMode, Theme, WorkspaceStatus } from '../types'
 import { Ctx } from './ctx'
 import { message, titleFrom } from './format'
 import {
@@ -43,6 +43,9 @@ export type State = ServerData & {
   history: Record<string, boolean>
   activeSession: Record<string, string>
   dialog: Dialog | null
+  /** Em telas estreitas, qual metade do workspace aparece. */
+  pane: 'chat' | 'review'
+  comments: DiffComment[]
   sidebarOpen: boolean
   /** Último erro de uma ação, mostrado no rodapé. */
   error: string | null
@@ -65,6 +68,7 @@ function reducer(state: State, a: Action): State {
         route: a.route,
         backTo: a.route.name === 'settings' && state.route.name !== 'settings' ? state.route : state.backTo,
         sidebarOpen: false,
+        pane: 'chat',
       }
     case 'data':
       return { ...state, ...a.update(state) }
@@ -105,6 +109,8 @@ const init = (): State => ({
   history: {},
   activeSession: {},
   dialog: null,
+  pane: 'chat',
+  comments: [],
   sidebarOpen: false,
   error: null,
 })
@@ -118,6 +124,9 @@ export type Actions = {
   openSidebar: (open: boolean) => void
   dismissError: () => void
   selectSession: (workspaceId: string, sessionId: string) => void
+  setPane: (pane: State['pane']) => void
+  addComment: (comment: Omit<DiffComment, 'id'>) => void
+  removeComment: (id: string) => void
   loadHistory: (sessionId: string) => void
   newSession: (workspaceId: string) => void
   /** Exclui na hora uma sessão vazia; com conversa, pede confirmação. */
@@ -231,6 +240,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             dispatch({ type: 'set', patch: { dialog: { type: 'delete-session', sessionId, messages } } })
           })
           .catch(fail),
+
+      setPane: (pane) => dispatch({ type: 'set', patch: { pane } }),
+      addComment: (comment) =>
+        dispatch({
+          type: 'set',
+          patch: { comments: [...stateRef.current.comments, { ...comment, id: crypto.randomUUID() }] },
+        }),
+      removeComment: (id) =>
+        dispatch({ type: 'set', patch: { comments: stateRef.current.comments.filter((c) => c.id !== id) } }),
 
       setTheme: (theme) => dispatch({ type: 'set', patch: { theme } }),
       go: (route) => dispatch({ type: 'route', route }),

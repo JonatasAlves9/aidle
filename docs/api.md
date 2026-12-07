@@ -30,6 +30,11 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `PATCH /workspaces/{id}` | `{status}` | `WorkspaceDto` |
 | `POST /workspaces/{id}/retry-setup` | | `202 WorkspaceDto`; só se `failed` |
 | `POST /workspaces/{id}/archive` | `{force?}` (opcional) | `{workspace, warning}`; `409` com alterações não commitadas e sem `force` |
+| `GET /workspaces/{id}/changes` | | `ChangeDto[]`: tudo que difere da base, commitado ou não, mais os arquivos novos |
+| `GET /workspaces/{id}/diff?path=` | | `FileDiffDto`: diff unificado de um arquivo |
+| `GET /workspaces/{id}/files` | | `string[]`: arquivos do worktree (os ignorados pelo git ficam de fora) |
+| `GET /workspaces/{id}/file?path=` | | `FileContentDto`: texto, imagem em base64, ou só o tamanho se binário |
+| `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: o que está em `.context/`, do mais recente ao mais antigo |
 | `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
 | `POST /workspaces/{id}/sessions` | `{model?, permissionMode?, title?}` | `201 SessionDto` |
 | `DELETE /sessions/{id}` | | `204`; encerra o agente e apaga a conversa |
@@ -41,6 +46,8 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /sessions/{id}/events?afterId=&limit=` | | `SessionEventDto[]` (padrão 500, máximo 2000) |
 
 Arquivar remove o worktree e **mantém a branch**.
+
+**Leitura do worktree:** as cinco rotas são somente leitura e respondem `409` se o workspace não tem worktree. `path` é relativo à raiz; caminhos que saem dela (inclusive por link simbólico) são recusados com `400`. A comparação é com o ponto onde a branch saiu da base (`merge-base`), e `.context/` não conta como mudança. Diffs e textos são cortados em 400 KB (`truncated`), imagens acima de 5 MB não são enviadas, e a lista de artifacts para em 200.
 
 **Perguntas do agente** (`AskUserQuestion`) chegam como `permission_request`; responda com `allow` e `answers`, um objeto `texto da pergunta → resposta` (várias opções separadas por `", "`). **Planos** (`ExitPlanMode`) também: `allow` aprova, e o agente sai do modo `plan`, o que a sessão passa a refletir (`session.updated`).
 

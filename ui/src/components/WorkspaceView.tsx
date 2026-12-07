@@ -5,6 +5,7 @@ import { useStore } from '../state/ctx'
 import { modelLabel, money, NEW_SESSION } from '../state/format'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Composer, Transcript } from './Chat'
+import { ReviewSidebar } from './ReviewSidebar'
 
 function SetupView({ workspace }: { workspace: Workspace }) {
   const { actions } = useStore()
@@ -80,7 +81,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
   const tone = ds === 'waiting' ? 'warning' : ds === 'failed' || ds === 'error' ? 'negative' : undefined
 
   return (
-    <div className="ws">
+    <div className="ws" data-ready={ready} data-pane={state.pane}>
       <div className="ws-main">
         <header className="ws-head">
           <div className="ws-head-top">
@@ -125,6 +126,15 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
               </button>
             </div>
           </div>
+          {ready && (
+            <div className="tabs pane-switch" role="tablist" aria-label="Panels" style={{ marginTop: 8 }}>
+              {(['chat', 'review'] as const).map((p) => (
+                <button key={p} role="tab" className="tab" aria-selected={state.pane === p} onClick={() => actions.setPane(p)}>
+                  {p === 'chat' ? 'Chat' : 'Changes & files'}
+                </button>
+              ))}
+            </div>
+          )}
         </header>
 
         {!ready ? (
@@ -184,6 +194,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
           </section>
         )}
       </div>
+      {ready && <ReviewSidebar key={workspace.id} workspace={workspace} session={session} />}
     </div>
   )
 }
