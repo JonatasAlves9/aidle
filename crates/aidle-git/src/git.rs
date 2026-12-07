@@ -146,20 +146,22 @@ impl Git {
     }
 
     /// Remove o worktree. A **branch é mantida** (o trabalho não se perde ao arquivar).
-    /// Idempotente: se o diretório já sumiu, só limpa o registro do git.
+    /// Idempotente: se o diretório já sumiu, só limpa o registro deste worktree. Nunca usa
+    /// `git worktree prune`, que apagaria registros que não são nossos (um disco desconectado).
     pub async fn remove_worktree(&self, repo: &Path, path: &Path, force: bool) -> Result<()> {
         let lock = self.lock_for(repo);
         let _guard = lock.lock().await;
-        if path.exists() {
-            let p = path.to_string_lossy();
-            let mut args = vec!["worktree", "remove"];
-            if force {
-                args.push("--force");
-            }
-            args.push(&p);
-            git(repo, &args).await?;
+        let p = path.to_string_lossy();
+        let mut args = vec!["worktree", "remove"];
+        if force {
+            args.push("--force");
         }
-        git(repo, &["worktree", "prune"]).await?;
+        args.push(&p);
+        let removed = git(repo, &args).await;
+        // Sem o diretório, um erro quer dizer que não havia mais registro.
+        if path.exists() {
+            removed?;
+        }
         Ok(())
     }
 

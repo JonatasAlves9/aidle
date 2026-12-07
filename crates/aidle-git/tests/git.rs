@@ -488,3 +488,30 @@ async fn mudancas_juntam_commits_alteracoes_e_arquivos_novos() {
         ["a.txt", "dir/criado.txt", "novo.txt"]
     );
 }
+
+#[tokio::test]
+async fn remover_um_worktree_nao_mexe_nos_registros_dos_outros() {
+    let (d, repo) = init_repo();
+    let git = Git::new();
+    let ours = d.path().join("ours");
+    let other = d.path().join("other");
+    for (path, branch) in [(&ours, "aidle/ours"), (&other, "outra")] {
+        git.create_worktree(CreateWorktree {
+            repo: &repo,
+            path,
+            branch,
+            base: "main",
+        })
+        .await
+        .unwrap();
+    }
+    // Os dois diretórios somem (apagados à mão, disco desconectado...).
+    std::fs::remove_dir_all(&ours).unwrap();
+    std::fs::remove_dir_all(&other).unwrap();
+
+    git.remove_worktree(&repo, &ours, true).await.unwrap();
+
+    let registered = |name: &str| repo.join(".git").join("worktrees").join(name).exists();
+    assert!(!registered("ours"), "o nosso sai do registro");
+    assert!(registered("other"), "o dos outros fica");
+}
