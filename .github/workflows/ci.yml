@@ -31,7 +31,7 @@ jobs:
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
       - name: tipos TypeScript da API em dia
         if: runner.os == 'Linux'
         run: |

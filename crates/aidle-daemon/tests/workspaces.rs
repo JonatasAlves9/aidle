@@ -81,6 +81,11 @@ async fn cria_workspace_com_copy_files_e_setup() {
     assert!(dir.join("README.md").exists());
     assert_eq!(std::fs::read_to_string(dir.join(".env")).unwrap(), "A=1");
     assert!(!dir.join(".env.local").exists());
+    let log = e.core.setup_log(&ws.id).await.unwrap();
+    assert!(
+        dir.join("setup.txt").exists(),
+        "o setup não criou o arquivo em {dir:?}; saída: {log:?}"
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("setup.txt"))
             .unwrap()
