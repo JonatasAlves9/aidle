@@ -591,6 +591,7 @@ impl Actor {
                 context,
                 limits,
                 api_key_source,
+                mcp_servers,
             } => {
                 self.turn_open = false;
                 self.save_partial().await;
@@ -601,7 +602,7 @@ impl Actor {
                     "cacheCreationTokens": usage.cache_creation_tokens,
                     "contextTokens": context.tokens, "contextWindow": context.window,
                     "limits": limits.map(|l| json!({"fiveHour": l.five_hour, "sevenDay": l.seven_day})),
-                    "apiKeySource": api_key_source});
+                    "apiKeySource": api_key_source, "mcpServers": mcp_servers});
                 self.log(self.core.emit(&id, EventType::Usage, p).await);
                 if let Some(msg) = error {
                     self.log(

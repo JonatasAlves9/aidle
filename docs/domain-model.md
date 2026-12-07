@@ -137,7 +137,7 @@ CREATE TABLE pull_request_links (
 | `tool_result` | `toolUseId`, `isError`, `content` |
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
 | `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (só ao responder uma pergunta) |
-| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: de 0 a 1), `apiKeySource` (`none` numa assinatura). Os quatro últimos podem vir `null` |
+| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: de 0 a 1), `apiKeySource` (`none` numa assinatura), `mcpServers` (`name`, `status`, `tools`). Os cinco últimos podem vir `null` |
 | `status` | `state` (`cancelled`, `interrupted`) |
 | `error` | `message` |
 

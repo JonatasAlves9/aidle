@@ -34,7 +34,8 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /workspaces/{id}/diff?path=` | | `FileDiffDto`: diff unificado de um arquivo |
 | `GET /workspaces/{id}/files` | | `string[]`: arquivos do worktree (os ignorados pelo git ficam de fora) |
 | `GET /workspaces/{id}/file?path=` | | `FileContentDto`: texto, imagem em base64, ou só o tamanho se binário |
-| `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: o que está em `.context/`, do mais recente ao mais antigo |
+| `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: o que está em `.context/` (menos os anexos), do mais recente ao mais antigo |
+| `POST /workspaces/{id}/attachments?name=` | os bytes do arquivo (até 10 MB) | `201 AttachmentDto`: o caminho em `.context/attachments/`, para citar na mensagem |
 | `GET /workspaces/{id}/pr` | | `PullRequestStatusDto`: o PR, o que falta commitar e enviar, ou `unavailable` com o motivo |
 | `POST /workspaces/{id}/pr` | `{title, body?, draft?}` | `201`; commita o pendente com o título, faz push e abre o PR |
 | `POST /workspaces/{id}/pr/push` | `{message}` | commita o pendente e faz push para o PR |
@@ -55,6 +56,8 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /sessions/{id}/events?afterId=&limit=` | | `SessionEventDto[]` (padrão 500, máximo 2000) |
 
 Arquivar remove o worktree e **mantém a branch**.
+
+**Anexos:** o nome é reduzido ao último componente, cada anexo ganha uma pasta própria, e `.context/attachments/` tem um `.gitignore` que ignora tudo. Se o repositório tiver um link simbólico nesse caminho, o envio é recusado (`409`). Acima do limite, `413`.
 
 **Leitura do worktree:** as cinco rotas são somente leitura e respondem `409` se o workspace não tem worktree. `path` é relativo à raiz; caminhos que saem dela (inclusive por link simbólico) são recusados com `400`. A comparação é com o ponto onde a branch saiu da base (`merge-base`), e `.context/` não conta como mudança. Diffs e textos são cortados em 400 KB (`truncated`), imagens acima de 5 MB não são enviadas, e a lista de artifacts para em 200.
 

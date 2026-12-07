@@ -27,6 +27,16 @@ pub struct RateLimits {
     pub seven_day: Option<f64>,
 }
 
+/// Um servidor MCP que o agente carregou.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct McpServer {
+    pub name: String,
+    /// Como o agente informa: `connected`, `pending`, `needs-auth`, `failed`, `disabled`.
+    pub status: String,
+    /// Ferramentas que o servidor oferece ao agente.
+    pub tools: u32,
+}
+
 /// Evento normalizado, independente do agente. O daemon converte cada um em `session_events`
 /// (ou, no caso de `TextDelta`, só repassa pelo WebSocket).
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +96,8 @@ pub enum AgentEvent {
         limits: Option<RateLimits>,
         /// `none` quando a conta é uma assinatura (sem chave de API).
         api_key_source: Option<String>,
+        /// Os servidores MCP do início do turno; `None` se o agente não informou.
+        mcp_servers: Option<Vec<McpServer>>,
     },
     /// O processo terminou (último evento de um processo). `stderr_tail` ajuda a diagnosticar
     /// falhas de início, como uma sessão para retomar que não existe.

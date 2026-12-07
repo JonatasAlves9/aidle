@@ -9,6 +9,7 @@ mod ws;
 
 use std::sync::Arc;
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router, middleware};
 use serde::Serialize;
@@ -71,6 +72,10 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/workspaces/{id}/files", get(r::workspace_files))
         .route("/workspaces/{id}/file", get(r::workspace_file))
         .route("/workspaces/{id}/artifacts", get(r::workspace_artifacts))
+        .route(
+            "/workspaces/{id}/attachments",
+            post(r::add_attachment).layer(DefaultBodyLimit::max(crate::attachments::MAX_BYTES)),
+        )
         .route("/workspaces/{id}/retry-setup", post(r::retry_setup))
         .route("/workspaces/{id}/archive", post(r::archive_workspace))
         .route(

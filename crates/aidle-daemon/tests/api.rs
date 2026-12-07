@@ -548,6 +548,60 @@ async fn mudancas_arquivos_e_artifacts_do_workspace() {
 }
 
 #[tokio::test]
+async fn anexos_ficam_no_worktree_e_fora_do_git() {
+    let api = serve().await;
+    let repo = api.register_repo().await;
+    let mut ws_events = api.ws("").await;
+    let (_, ws) = api
+        .post(
+            "/workspaces",
+            json!({"repositoryId": repo, "name": "kyoto"}),
+        )
+        .await;
+    let id = ws["id"].as_str().unwrap().to_string();
+    until(&mut ws_events, workspace_in("ready")).await;
+    let dir = std::path::PathBuf::from(ws["path"].as_str().unwrap());
+    let upload = |name: &str, data: Vec<u8>| {
+        api.http
+            .post(api.url(&format!("/workspaces/{id}/attachments?name={name}")))
+            .bearer_auth(TOKEN)
+            .body(data)
+            .send()
+    };
+
+    // acima do limite padrão do axum (2 MB), dentro do nosso
+    let res = upload("..%2F..%2Ftela.png", vec![7; 3 * 1024 * 1024])
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let saved: Value = serde_json::from_str(&res.text().await.unwrap()).unwrap();
+    let path = saved["path"].as_str().unwrap();
+    assert!(
+        path.starts_with(".context/attachments/") && path.ends_with("/tela.png"),
+        "{path}"
+    );
+    assert_eq!(
+        std::fs::read(dir.join(path)).unwrap().len(),
+        3 * 1024 * 1024
+    );
+
+    let res = upload("grande.bin", vec![0; 11 * 1024 * 1024])
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    // não sujam o worktree nem aparecem como artifacts
+    let status = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&status.stdout), "");
+    let (_, artifacts) = api.get(&format!("/workspaces/{id}/artifacts")).await;
+    assert_eq!(artifacts, json!([]));
+}
+
+#[tokio::test]
 async fn o_app_desktop_usa_cors_e_ainda_precisa_do_token() {
     let api = serve().await;
     let preflight = api

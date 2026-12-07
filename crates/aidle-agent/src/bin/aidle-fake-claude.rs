@@ -71,7 +71,8 @@ fn main() {
         if !started {
             started = true;
             emit(
-                json!({"type":"system","subtype":"init","session_id":session_id,"model":"fake-model","tools":[]}),
+                json!({"type":"system","subtype":"init","session_id":session_id,"model":"fake-model",
+                    "tools":["mcp__fake__echo"],"mcp_servers":[{"name":"fake","status":"connected"}]}),
             );
         }
 

@@ -4,7 +4,8 @@ use aidle_agent::PermissionDecision;
 use aidle_host::MergeMethod;
 use aidle_store::{RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter};
 use axum::Json;
-use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::body::Bytes;
+use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -12,6 +13,7 @@ use serde::Deserialize;
 use super::AppState;
 use super::dto::*;
 use super::error::{ApiError, ApiResult};
+use crate::attachments::AttachmentDto;
 use crate::core::Core;
 use crate::error::CoreError;
 use crate::files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
@@ -128,6 +130,31 @@ pub async fn delete_repository(
 ) -> ApiResult<StatusCode> {
     st.core.delete_repository(&id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ── anexos ──────────────────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct AttachmentQuery {
+    name: String,
+}
+
+pub async fn add_attachment(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    query: Result<Query<AttachmentQuery>, QueryRejection>,
+    data: Result<Bytes, BytesRejection>,
+) -> ApiResult<(StatusCode, Json<AttachmentDto>)> {
+    let name = query?.0.name;
+    let data = data.map_err(|_| {
+        ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "invalid",
+            "the file is larger than 10 MB",
+        )
+    })?;
+    let saved = st.core.add_attachment(&id, &name, data.to_vec()).await?;
+    Ok((StatusCode::CREATED, Json(saved)))
 }
 
 // ── workspaces ──────────────────────────────────────────────────────────────────────────

@@ -157,6 +157,10 @@ fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<ArtifactDto>) {
             continue;
         };
         let path = entry.path();
+        // O que o usuário anexou não é artifact do agente.
+        if kind.is_dir() && path == root.join(crate::attachments::DIR) {
+            continue;
+        }
         if kind.is_dir() && depth < 6 {
             walk(root, &path, depth + 1, out);
         } else if kind.is_file()

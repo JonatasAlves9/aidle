@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::event::{AgentEvent, ContextUsage, RateLimits, TurnUsage};
+use crate::event::{AgentEvent, ContextUsage, McpServer, RateLimits, TurnUsage};
 use crate::process::AgentPermissionMode;
 
 /// Converte as linhas do stdout do Claude Code em [`AgentEvent`]s.
@@ -16,6 +16,7 @@ pub struct Normalizer {
     model: String,
     limits: Option<RateLimits>,
     api_key_source: Option<String>,
+    mcp_servers: Option<Vec<McpServer>>,
 }
 
 fn s(v: &Value) -> String {
@@ -44,6 +45,42 @@ fn tool_content(v: &Value) -> String {
             .join("\n"),
         _ => String::new(),
     }
+}
+
+/// Os servidores do `init`, cada um com a contagem das suas ferramentas. Nas ferramentas o nome
+/// do servidor vem como `mcp__<nome>__<ferramenta>`, com `.`, `:` e espaços trocados por `_`.
+fn mcp_servers(init: &Value) -> Option<Vec<McpServer>> {
+    let tools: Vec<&str> = init["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let count = |name: &str| {
+        let safe: String = name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let prefix = format!("mcp__{safe}__");
+        tools.iter().filter(|t| t.starts_with(&prefix)).count() as u32
+    };
+    let servers = init["mcp_servers"].as_array()?;
+    Some(
+        servers
+            .iter()
+            .map(|m| McpServer {
+                name: s(&m["name"]),
+                status: s(&m["status"]),
+                tools: count(&s(&m["name"])),
+            })
+            .collect(),
+    )
 }
 
 fn usage(v: &Value) -> TurnUsage {
@@ -89,6 +126,7 @@ impl Normalizer {
             "system" => match sub {
                 "init" => {
                     self.api_key_source = opt(&v["apiKeySource"]);
+                    self.mcp_servers = mcp_servers(&v);
                     vec![AgentEvent::Started {
                         agent_session_id: s(&v["session_id"]),
                         model: s(&v["model"]),
@@ -199,6 +237,7 @@ impl Normalizer {
                     },
                     limits: self.limits,
                     api_key_source: self.api_key_source.clone(),
+                    mcp_servers: self.mcp_servers.clone(),
                 }]
             }
             _ => vec![],
@@ -391,6 +430,36 @@ mod tests {
                 cache_read_tokens: 37254,
                 cache_creation_tokens: 23392
             }
+        );
+    }
+
+    #[test]
+    fn servidores_mcp_do_init_vao_no_fim_do_turno() {
+        let mut n = Normalizer::default();
+        n.feed(
+            &json!({"type":"system","subtype":"init","session_id":"abc","model":"m",
+                "tools":["Bash","mcp__claude_ai_Linear__get_issue","mcp__claude_ai_Linear__save_issue"],
+                "mcp_servers":[{"name":"claude.ai Linear","status":"connected"},
+                    {"name":"plugin:postman:postman","status":"needs-auth"}]})
+            .to_string(),
+        );
+        let AgentEvent::TurnFinished { mcp_servers, .. } = one(
+            &mut n,
+            json!({"type":"result","subtype":"success","total_cost_usd":0.1}),
+        ) else {
+            panic!()
+        };
+        let got: Vec<_> = mcp_servers
+            .unwrap()
+            .into_iter()
+            .map(|m| (m.name, m.status, m.tools))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("claude.ai Linear".into(), "connected".into(), 2),
+                ("plugin:postman:postman".into(), "needs-auth".into(), 0),
+            ]
         );
     }
 

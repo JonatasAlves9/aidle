@@ -1,6 +1,7 @@
 //! Núcleo do daemon do Aidle: orquestra store, git e agentes, e expõe a API local.
 
 mod api;
+mod attachments;
 mod bus;
 mod config;
 mod core;
@@ -14,6 +15,7 @@ mod workspaces;
 pub use aidle_agent::PermissionDecision;
 pub use aidle_host::MergeMethod;
 pub use api::{Health, load_or_create_token, router};
+pub use attachments::AttachmentDto;
 pub use bus::{Bus, ServerEvent};
 pub use config::Config;
 pub use core::Core;
