@@ -38,8 +38,8 @@ async fn cria_workspace_com_copy_files_e_setup() {
     std::fs::write(e.repo_path.join(".env"), "A=1").unwrap();
     let repo = e.core.register_repository(&e.repo_path).await.unwrap();
     let setup = if cfg!(windows) {
-        "Set-Content -NoNewline setup.txt \"$env:WORKSPACE_NAME-$env:PORT\"; \
-         Write-Output \"ok=$? cwd=$((Get-Location).Path)\"; Get-ChildItem -Force -Name"
+        // com os parâmetros por nome: por posição, o valor virou o nome do arquivo no CI
+        "Set-Content -Path setup.txt -Value \"$env:WORKSPACE_NAME-$env:PORT\" -NoNewline"
     } else {
         "printf '%s-%s' \"$WORKSPACE_NAME\" \"$PORT\" > setup.txt"
     };
