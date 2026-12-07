@@ -65,6 +65,11 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
             "/workspaces/{id}",
             get(r::get_workspace).patch(r::update_workspace),
         )
+        .route("/workspaces/{id}/changes", get(r::workspace_changes))
+        .route("/workspaces/{id}/diff", get(r::workspace_diff))
+        .route("/workspaces/{id}/files", get(r::workspace_files))
+        .route("/workspaces/{id}/file", get(r::workspace_file))
+        .route("/workspaces/{id}/artifacts", get(r::workspace_artifacts))
         .route("/workspaces/{id}/retry-setup", post(r::retry_setup))
         .route("/workspaces/{id}/archive", post(r::archive_workspace))
         .route(

@@ -486,3 +486,55 @@ async fn reconexao_reenvia_os_eventos_perdidos() {
     assert_eq!(live.len(), 3);
     assert!(live.iter().all(|id| *id > ids[2]));
 }
+
+#[tokio::test]
+async fn mudancas_arquivos_e_artifacts_do_workspace() {
+    let api = serve().await;
+    let repo = api.register_repo().await;
+    let mut ws_events = api.ws("").await;
+    let (_, ws) = api
+        .post(
+            "/workspaces",
+            json!({"repositoryId": repo, "name": "tokyo"}),
+        )
+        .await;
+    let id = ws["id"].as_str().unwrap().to_string();
+    until(&mut ws_events, workspace_in("ready")).await;
+    let dir = std::path::PathBuf::from(ws["path"].as_str().unwrap());
+    std::fs::write(dir.join("README.md"), "oi\ntchau\n").unwrap();
+    std::fs::create_dir_all(dir.join(".context")).unwrap();
+    std::fs::write(dir.join(".context/plano.md"), "# Plano").unwrap();
+
+    let (_, changes) = api.get(&format!("/workspaces/{id}/changes")).await;
+    assert_eq!(changes.as_array().unwrap().len(), 1, "{changes}");
+    assert_eq!(changes[0]["path"], "README.md");
+    assert_eq!(changes[0]["additions"], 1);
+    let (_, diff) = api
+        .get(&format!("/workspaces/{id}/diff?path=README.md"))
+        .await;
+    assert!(diff["patch"].as_str().unwrap().contains("+tchau"), "{diff}");
+    let (_, files) = api.get(&format!("/workspaces/{id}/files")).await;
+    assert_eq!(files, json!(["README.md"]));
+    let (_, artifacts) = api.get(&format!("/workspaces/{id}/artifacts")).await;
+    assert_eq!(artifacts[0]["path"], ".context/plano.md");
+    let (_, file) = api
+        .get(&format!("/workspaces/{id}/file?path=.context/plano.md"))
+        .await;
+    assert_eq!(
+        (&file["encoding"], &file["content"]),
+        (&json!("utf8"), &json!("# Plano"))
+    );
+
+    // nada fora do worktree
+    for bad in ["../../x", "/etc/hosts"] {
+        let (status, _) = api.get(&format!("/workspaces/{id}/file?path={bad}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    #[cfg(unix)]
+    {
+        let secret = api.env.repo_path.join("README.md");
+        std::os::unix::fs::symlink(secret, dir.join("atalho")).unwrap();
+        let (status, _) = api.get(&format!("/workspaces/{id}/file?path=atalho")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+}

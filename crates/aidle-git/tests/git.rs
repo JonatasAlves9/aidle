@@ -412,3 +412,79 @@ async fn saida_longa_fica_limitada_ao_fim() {
     assert!(r.output_tail.contains("linha 20000"));
     assert!(!r.output_tail.contains("linha 1\n"));
 }
+
+#[tokio::test]
+async fn mudancas_juntam_commits_alteracoes_e_arquivos_novos() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("r");
+    std::fs::create_dir(&repo).unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}");
+    };
+    let write = |p: &str, c: &str| {
+        let p = repo.join(p);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, c).unwrap();
+    };
+    run(&["init", "-b", "main"]);
+    write("a.txt", "um\ndois\n");
+    write("velho.txt", "mesmo conteudo\nem duas linhas\n");
+    write("some.txt", "vai sumir\n");
+    run(&["add", "."]);
+    run(&["commit", "-m", "base"]);
+    run(&["checkout", "-b", "feature"]);
+    run(&["mv", "velho.txt", "novo.txt"]);
+    run(&["commit", "-m", "renomeia"]);
+    write("a.txt", "um\nDOIS\ntres\n");
+    std::fs::remove_file(repo.join("some.txt")).unwrap();
+    write("dir/criado.txt", "x\ny");
+    write(".context/relatorio.md", "artifact");
+
+    let git = aidle_git::Git::new();
+    let changes = git.changes(&repo, "main").await.unwrap();
+    let summary: Vec<_> = changes
+        .iter()
+        .map(|c| {
+            (
+                c.path.as_str(),
+                c.status,
+                c.additions,
+                c.deletions,
+                c.uncommitted,
+            )
+        })
+        .collect();
+    use aidle_git::ChangeStatus::*;
+    assert_eq!(
+        summary,
+        [
+            ("a.txt", Modified, 2, 1, true),
+            ("dir/criado.txt", Added, 2, 0, true),
+            ("novo.txt", Renamed, 0, 0, false),
+            ("some.txt", Deleted, 0, 1, true),
+        ]
+    );
+    assert_eq!(changes[2].old_path.as_deref(), Some("velho.txt"));
+
+    let diff = git.file_diff(&repo, "main", "a.txt").await.unwrap();
+    assert!(diff.patch.contains("-dois\n+DOIS\n+tres"), "{}", diff.patch);
+    let diff = git
+        .file_diff(&repo, "main", "dir/criado.txt")
+        .await
+        .unwrap();
+    assert_eq!(diff.patch, "@@ -0,0 +1,2 @@\n+x\n+y");
+    assert!(git.file_diff(&repo, "main", "../fora").await.is_err());
+    assert!(git.changes(&repo, "nao-existe").await.is_err());
+
+    assert_eq!(
+        git.files(&repo).await.unwrap(),
+        ["a.txt", "dir/criado.txt", "novo.txt"]
+    );
+}

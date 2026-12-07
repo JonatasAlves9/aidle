@@ -13,6 +13,7 @@ use super::dto::*;
 use super::error::{ApiError, ApiResult};
 use crate::core::Core;
 use crate::error::CoreError;
+use crate::files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
 use crate::sessions::NewSessionRequest;
 use crate::workspaces::NewWorkspaceRequest;
 
@@ -330,4 +331,48 @@ pub async fn list_events(
     let limit = q.limit.unwrap_or(EVENTS_DEFAULT).min(EVENTS_MAX);
     let v = st.core.list_session_events(&id, q.after_id, limit).await?;
     Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+// ── worktree ────────────────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct PathQuery {
+    path: String,
+}
+
+pub async fn workspace_changes(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<ChangeDto>>> {
+    Ok(Json(st.core.workspace_changes(&id).await?))
+}
+
+pub async fn workspace_diff(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<PathQuery>, QueryRejection>,
+) -> ApiResult<Json<FileDiffDto>> {
+    Ok(Json(st.core.workspace_diff(&id, &q?.0.path).await?))
+}
+
+pub async fn workspace_files(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(st.core.workspace_files(&id).await?))
+}
+
+pub async fn workspace_file(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<PathQuery>, QueryRejection>,
+) -> ApiResult<Json<FileContentDto>> {
+    Ok(Json(st.core.workspace_file(&id, &q?.0.path).await?))
+}
+
+pub async fn workspace_artifacts(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<ArtifactDto>>> {
+    Ok(Json(st.core.workspace_artifacts(&id).await?))
 }

@@ -174,7 +174,13 @@ impl Git {
 }
 
 /// Roda `git` em `cwd` e devolve o stdout sem espaços nas pontas.
-async fn git(cwd: &Path, args: &[&str]) -> Result<String> {
+pub(crate) async fn git(cwd: &Path, args: &[&str]) -> Result<String> {
+    let out = git_bytes(cwd, args).await?;
+    Ok(String::from_utf8_lossy(&out).trim().to_string())
+}
+
+/// Como [`git`], mas devolve o stdout intacto (diffs e listas separadas por NUL).
+pub(crate) async fn git_bytes(cwd: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let out = Command::new("git")
         // Caminhos longos no Windows; ignorado nos outros SOs.
         .args(["-c", "core.longpaths=true"])
@@ -186,7 +192,7 @@ async fn git(cwd: &Path, args: &[&str]) -> Result<String> {
         .output()
         .await?;
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        Ok(out.stdout)
     } else {
         Err(GitError::Command {
             args: args.join(" "),

@@ -5,6 +5,7 @@ mod bus;
 mod config;
 mod core;
 mod error;
+mod files;
 mod sessions;
 mod workspaces;
 
@@ -14,5 +15,6 @@ pub use bus::{Bus, ServerEvent};
 pub use config::Config;
 pub use core::Core;
 pub use error::{CoreError, Result};
+pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
 pub use sessions::NewSessionRequest;
 pub use workspaces::{ArchiveOutcome, NewWorkspaceRequest, SETUP_STEPS};
