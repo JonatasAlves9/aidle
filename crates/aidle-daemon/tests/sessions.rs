@@ -393,7 +393,7 @@ async fn dois_workspaces_com_agentes_em_paralelo() {
 }
 
 #[tokio::test]
-async fn trocar_modelo_so_entre_turnos_e_vale_no_processo_novo() {
+async fn trocar_no_meio_do_turno_vai_ao_processo_vivo_e_entre_turnos_ao_novo() {
     let e = env();
     let ws = ready_workspace(&e, "porto").await;
     let s = new_session(&e, &ws).await;
@@ -401,15 +401,20 @@ async fn trocar_modelo_so_entre_turnos_e_vale_no_processo_novo() {
 
     e.core.send_message(&s.id, "tool x").await.unwrap();
     until_state(&mut rx, &s.id, SessionState::WaitingForUser).await;
-    let patch = |model: &str| SessionPatch {
-        effort: None,
-        model: Some(Some(model.into())),
-        ..Default::default()
-    };
-    assert!(matches!(
-        e.core.update_session(&s.id, patch("claude-x")).await,
-        Err(CoreError::Conflict(_))
-    ));
+    let during = e
+        .core
+        .update_session(
+            &s.id,
+            SessionPatch {
+                model: Some(Some("claude-y".into())),
+                effort: Some(Some("low".into())),
+                permission_mode: Some(PermissionMode::Plan),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(during.state, SessionState::WaitingForUser);
     // o título pode mudar a qualquer hora
     let t = e
         .core
@@ -434,6 +439,15 @@ async fn trocar_modelo_so_entre_turnos_e_vale_no_processo_novo() {
         .await
         .unwrap();
     until_state(&mut rx, &s.id, SessionState::Idle).await;
+
+    // o mesmo processo recebeu as três trocas
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&s.id, "controls").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let got = find_event(&seen, &s.id, AssistantMessage).unwrap().payload["text"].to_string();
+    for want in ["claude-y", "effortLevel", "set_permission_mode"] {
+        assert!(got.contains(want), "{got}");
+    }
 
     let u = e
         .core
@@ -462,6 +476,28 @@ async fn trocar_modelo_so_entre_turnos_e_vale_no_processo_novo() {
         line.contains("--model claude-x") && line.contains("--permission-mode acceptEdits"),
         "{line}"
     );
+
+    // voltar ao padrão no meio de um turno reabre o processo antes da próxima mensagem
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&s.id, "tool z").await.unwrap();
+    until_state(&mut rx, &s.id, SessionState::WaitingForUser).await;
+    let reset = SessionPatch {
+        model: Some(None),
+        ..Default::default()
+    };
+    e.core.update_session(&s.id, reset).await.unwrap();
+    let req = e.core.pending_permissions(&s.id).await.unwrap().remove(0);
+    let request_id = req.payload["requestId"].as_str().unwrap();
+    e.core
+        .respond_permission(&s.id, request_id, PermissionDecision::Allow)
+        .await
+        .unwrap();
+    until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&s.id, "args").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let line = find_event(&seen, &s.id, AssistantMessage).unwrap().payload["text"].to_string();
+    assert!(!line.contains("--model"), "{line}");
 }
 
 #[tokio::test]
