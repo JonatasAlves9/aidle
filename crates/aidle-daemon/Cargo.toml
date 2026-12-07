@@ -19,6 +19,7 @@ path = "src/main.rs"
 
 [dependencies]
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 aidle-agent = { path = "../aidle-agent" }
 aidle-git = { path = "../aidle-git" }
 aidle-host = { path = "../aidle-host" }

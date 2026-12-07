@@ -25,6 +25,12 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `DELETE /repositories/{id}` | | `204`; `409` se houver workspaces, mesmo arquivados |
 | `GET /repositories/{id}/branches` | | `string[]`: branches locais e remotas |
 | `GET /history` | | `WorkspaceHistoryDto[]`: workspaces arquivados, o mais recente primeiro, com PRs e uso por sessão |
+| `GET /routines` | | `RoutineDto[]`, cada uma com a última execução |
+| `POST /routines` | `RoutineBody` | `201 RoutineDto` |
+| `PATCH /routines/{id}` | `RoutineBody` (o formulário inteiro; sem `allowedRules`, mantém as regras) | `RoutineDto` |
+| `DELETE /routines/{id}` | | `204`; os workspaces criados ficam |
+| `POST /routines/{id}/run` | | `202 RoutineRunDto`; `409` se a execução anterior ainda trabalha ou espera você |
+| `GET /routines/{id}/runs` | | `RoutineRunDto[]`: as 30 mais recentes |
 | `GET /workspaces?repositoryId=&includeArchived=` | | `WorkspaceDto[]` |
 | `POST /workspaces` | `{repositoryId, name?, baseBranch?, branch?}` | `202 WorkspaceDto` (`creating`) |
 | `GET /workspaces/{id}` | | `WorkspaceDto` |
@@ -80,6 +86,7 @@ As mensagens de erro são em inglês, porque a UI as mostra como vêm.
 | `session.updated` | `session` inteira (estado, modelo, custo, pendências) | não |
 | `session.event` | `event` (tipos e payloads em [domain-model.md](domain-model.md#eventos-de-sessão)) | sim |
 | `session.delta` | `sessionId`, `text`: pedaço de resposta em streaming | não |
+| `routines.changed` | rotinas ou execuções mudaram: buscar `/routines` de novo | não |
 | `resync` | o cliente perdeu mensagens: refazer o snapshot | |
 
 **Primeira carga:** abrir o WebSocket, esperar o `hello`, então buscar `/snapshot` e o histórico das sessões abertas. Eventos que chegarem por dois caminhos se reconhecem pelo `id`.
@@ -99,6 +106,16 @@ O status do workspace acompanha **mudanças** de estado do PR: um PR aberto (mes
 A conferência em segundo plano é econômica com o `gh`: só entram workspaces prontos, não arquivados, com PR ligado e ainda `open` (sem nenhum, nada é chamado); cada rodada faz um `gh auth status` e um `gh pr view <n> --json state` por PR, um de cada vez, com 2 s entre eles. Ela não descobre PRs novos (isso continua com `GET .../pr`). A falha num PR não impede os outros; se nada der certo (sem `gh`, sem login, sem rede), a espera dobra até 8x o intervalo, e o log só avisa quando o problema muda e quando volta a funcionar.
 
 **Continue:** só com o PR do workspace `merged`, sem agente trabalhando e sem alterações não commitadas (`409`). Busca a base no `origin`, cria `<branch>-v1` (depois `-v2`, …) a partir de `origin/<base>`, que passa a ser a base do workspace, desvincula o PR e volta o status para `in_progress`. A branch antiga fica; se ela tiver commits que não entraram no PR, `warning` avisa.
+
+## Rotinas
+
+Um prompt com horário (`HH:MM` local e dias da semana, 0 = segunda). Cada execução cria um workspace (`<rotina>-MMDD-HHMM`) e uma sessão comuns e manda o prompt; confirmar é responder no chat. Sem repositório, o workspace sai de um repositório vazio em `<dados>/Routines`, registrado como `Routines` no primeiro uso. Um repositório usado por uma rotina não pode ser removido (`409`).
+
+- **Agendador:** compara o relógio a cada 20 s. O que venceu com o computador desligado ou dormindo roda **uma vez** quando o daemon volta a olhar, marcado com `late`. O daemon precisa estar no ar.
+- **Modos:** `confirm` usa a permissão `ask` e instrui o agente a só ler, propor e esperar; `auto` usa `accept-edits`. A espera do `confirm` é uma instrução: o que as suas configurações do Claude Code já permitem não pede permissão.
+- **Permitir sempre:** numa conversa de rotina, a regra também é guardada na rotina e passada às próximas execuções (`--settings`).
+- **Sem nada a fazer:** se a resposta do primeiro turno termina em `[nothing-to-do]` e nenhum arquivo mudou, o workspace é arquivado, a branch é apagada e a resposta fica no histórico da rotina.
+- **Sobreposição:** enquanto a execução anterior trabalha ou espera uma permissão, a próxima não começa e o motivo fica no histórico.
 
 ## Terminais
 

@@ -29,6 +29,7 @@ A fonte de verdade é `crates/aidle-store/migrations/`; o bloco abaixo é o rasc
 - `pull_request_links` entrou na migração `0004`; o PR atual é o ligado por último. `sections`, `terminals` e `diff_comments` ainda não existem (terminais vivem só na memória do daemon, e os comentários de diff só na UI até serem enviados). Por isso `workspaces.section_id` também não existe.
 - `workspaces`: `UNIQUE (repository_id, name)` (a UI usa o nome como rota); `CHECK` em `status` e `state`; novas colunas `setup_step` (passos da criação já concluídos, para retomar de onde falhou) e `failed_step` (nome do passo que falhou).
 - `sessions`: `CHECK` em `permission_mode` e `state`.
+- `routines` e `routine_runs` entraram na migração `0006` (ver [api.md](api.md#rotinas)).
 - `session_events`: gatilhos que rejeitam `UPDATE` e `DELETE` (o log é append-only). O `type` não tem `CHECK`, para novos tipos não exigirem migração.
 - Migrações versionadas em `PRAGMA user_version`, só para frente. Um banco com versão maior que a conhecida é recusado.
 

@@ -10,7 +10,7 @@ mod ws;
 use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router, middleware};
 use serde::Serialize;
 
@@ -49,6 +49,13 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/snapshot", get(r::snapshot))
         .route("/ws", get(ws::handler))
         .route("/history", get(r::history))
+        .route("/routines", get(r::list_routines).post(r::create_routine))
+        .route(
+            "/routines/{id}",
+            patch(r::update_routine).delete(r::delete_routine),
+        )
+        .route("/routines/{id}/run", post(r::run_routine))
+        .route("/routines/{id}/runs", get(r::list_routine_runs))
         .route(
             "/repositories",
             get(r::list_repositories).post(r::register_repository),

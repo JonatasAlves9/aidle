@@ -36,7 +36,8 @@ const EVENTS_MAX: u32 = 2000;
 pub(super) async fn session_view(core: &Core, s: Session) -> ApiResult<SessionDto> {
     let cost = core.session_cost_usd(&s.id).await?;
     let pending = core.pending_permissions(&s.id).await?;
-    Ok(SessionDto::new(s, cost, pending))
+    let routine = core.routine_name_of(&s.id).await?;
+    Ok(SessionDto::new(s, cost, pending, routine))
 }
 
 async fn session_views(core: &Core, sessions: Vec<Session>) -> ApiResult<Vec<SessionDto>> {
@@ -71,6 +72,59 @@ pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>
 
 pub async fn history(State(st): State<AppState>) -> ApiResult<Json<Vec<WorkspaceHistoryDto>>> {
     let v = st.core.workspace_history().await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+// ── rotinas ─────────────────────────────────────────────────────────────────────────────
+
+pub async fn list_routines(State(st): State<AppState>) -> ApiResult<Json<Vec<RoutineDto>>> {
+    let v = st.core.list_routines().await?;
+    Ok(Json(
+        v.into_iter()
+            .map(|(r, last)| RoutineDto::new(r, last))
+            .collect(),
+    ))
+}
+
+pub async fn create_routine(
+    State(st): State<AppState>,
+    b: Body<RoutineBody>,
+) -> ApiResult<(StatusCode, Json<RoutineDto>)> {
+    let routine = st.core.create_routine(body(b)?.into()).await?;
+    Ok((StatusCode::CREATED, Json(RoutineDto::new(routine, None))))
+}
+
+pub async fn update_routine(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<RoutineBody>,
+) -> ApiResult<Json<RoutineDto>> {
+    let routine = st.core.update_routine(&id, body(b)?.into()).await?;
+    let last = st.core.list_routine_runs(&id).await?.into_iter().next();
+    Ok(Json(RoutineDto::new(routine, last)))
+}
+
+pub async fn delete_routine(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.delete_routine(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn run_routine(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<(StatusCode, Json<RoutineRunDto>)> {
+    let run = st.core.run_routine(&id).await?;
+    Ok((StatusCode::ACCEPTED, Json(run.into())))
+}
+
+pub async fn list_routine_runs(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<RoutineRunDto>>> {
+    let v = st.core.list_routine_runs(&id).await?;
     Ok(Json(v.into_iter().map(Into::into).collect()))
 }
 

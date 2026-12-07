@@ -165,6 +165,38 @@ impl Git {
         Ok(())
     }
 
+    /// Cria (uma vez) um repositório com um commit vazio, para trabalho que não é de projeto
+    /// nenhum. Usa uma identidade própria: a do usuário pode nem estar configurada.
+    pub async fn init_empty_repo(&self, path: &Path) -> Result<()> {
+        let lock = self.lock_for(path);
+        let _guard = lock.lock().await;
+        tokio::fs::create_dir_all(path).await?;
+        if !path.join(".git").exists() {
+            git(path, &["init"]).await?;
+        }
+        if git(path, &["rev-parse", "--verify", "HEAD"]).await.is_err() {
+            git(path, &["symbolic-ref", "HEAD", "refs/heads/main"]).await?;
+            git(
+                path,
+                &[
+                    "-c",
+                    "user.name=Aidle",
+                    "-c",
+                    "user.email=aidle@localhost",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "--allow-empty",
+                    "--no-verify",
+                    "-m",
+                    "Aidle routines",
+                ],
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
     /// `git branch -d` (ou `-D` com `force`).
     pub async fn delete_branch(&self, repo: &Path, branch: &str, force: bool) -> Result<()> {
         validate_branch_name(branch)?;

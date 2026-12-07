@@ -5,6 +5,7 @@ import { daemonOutdated, desktop } from './api/connection'
 import { Dialogs } from './components/Dialogs'
 import { FinishedView } from './components/FinishedView'
 import { Overview } from './components/Overview'
+import { RoutinesView } from './components/RoutinesView'
 import { BrandMark } from './components/parts'
 import { SettingsView } from './components/SettingsView'
 import { Sidebar } from './components/Sidebar'
@@ -149,6 +150,8 @@ function Shell() {
           <div className="canvas">
             <p className="muted">Connecting to the daemon…</p>
           </div>
+        ) : route.name === 'routines' ? (
+          <RoutinesView />
         ) : route.name === 'finished' ? (
           <FinishedView id={route.id} celebrate={route.celebrate} />
         ) : workspace ? (

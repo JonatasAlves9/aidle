@@ -46,6 +46,10 @@ pub struct StartOpts {
     pub resume: Option<String>,
     /// Emitir `TextDelta` (streaming token a token).
     pub partial_messages: bool,
+    /// Instruções somadas às do agente. Uma linha só: no Windows o `.cmd` não aceita mais.
+    pub system_prompt: Option<String>,
+    /// Ferramentas que não precisam de permissão (`Bash(gh pr list:*)`).
+    pub allowed_tools: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

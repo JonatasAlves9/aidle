@@ -211,6 +211,16 @@ impl Core {
     /// Falha com `Conflict` enquanto houver workspaces (inclusive arquivados) no repositório.
     pub async fn delete_repository(&self, id: &str) -> Result<()> {
         let id = id.to_string();
+        let rid = id.clone();
+        if self
+            .db(move |s| s.count_routines_of_repository(&rid))
+            .await?
+            > 0
+        {
+            return Err(CoreError::Conflict(
+                "a routine uses this repository; change or delete it first".into(),
+            ));
+        }
         self.db(move |s| s.delete_repository(&id)).await
     }
 

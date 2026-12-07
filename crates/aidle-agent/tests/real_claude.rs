@@ -28,6 +28,8 @@ fn opts(cwd: &std::path::Path, resume: Option<String>) -> StartOpts {
         permission_mode: AgentPermissionMode::Ask,
         resume,
         partial_messages: true,
+        system_prompt: None,
+        allowed_tools: vec![],
     }
 }
 

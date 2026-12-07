@@ -11,9 +11,11 @@ export type ServerData = {
   events: Record<string, SessionEvent[]>
   /** Resposta em streaming (não gravada) de cada sessão. */
   live: Record<string, string>
+  /** Sobe quando as rotinas mudam: a tela delas busca a lista de novo. */
+  routinesRev: number
 }
 
-export const emptyData: ServerData = { repositories: [], workspaces: [], sessions: {}, events: {}, live: {} }
+export const emptyData: ServerData = { repositories: [], workspaces: [], sessions: {}, events: {}, live: {}, routinesRev: 0 }
 
 /** Junta duas listas de eventos; o mesmo evento pode chegar por REST e pelo WebSocket. */
 function merge(current: SessionEvent[], incoming: SessionEvent[]): SessionEvent[] {
@@ -34,6 +36,8 @@ export function fromSnapshot(data: ServerData, snapshot: SnapshotDto): ServerDat
     workspaces: snapshot.workspaces,
     sessions: Object.fromEntries(snapshot.sessions.map((s) => [s.id, s])),
     live: {},
+    // reconectou: o que mudou nesse meio tempo não chega mais como aviso
+    routinesRev: data.routinesRev + 1,
   }
 }
 
@@ -84,6 +88,8 @@ export function upsertSession(data: ServerData, session: Session): ServerData {
 
 export function applyMessage(data: ServerData, message: ServerMessage): ServerData {
   switch (message.type) {
+    case 'routines.changed':
+      return { ...data, routinesRev: data.routinesRev + 1 }
     case 'workspace.updated':
       return upsertWorkspace(data, message.workspace)
     case 'session.updated':

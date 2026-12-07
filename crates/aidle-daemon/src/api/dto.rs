@@ -4,13 +4,15 @@
 use std::collections::BTreeMap;
 
 use aidle_store::{
-    EventType, PermissionMode, PullRequestLink, Repository, Session, SessionEvent, SessionMetrics,
-    SessionState, Workspace, WorkspaceHistory, WorkspaceState, WorkspaceStatus,
+    EventType, PermissionMode, PullRequestLink, Repository, Routine, RoutineMode, RoutineRun,
+    Session, SessionEvent, SessionMetrics, SessionState, Workspace, WorkspaceHistory,
+    WorkspaceState, WorkspaceStatus,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::routines::RoutineInput;
 use crate::workspaces::SETUP_STEPS;
 
 /// Distingue campo ausente (`None`) de `null` explícito (`Some(None)`) num PATCH.
@@ -248,11 +250,19 @@ pub struct SessionDto {
     pub pending_permissions: Vec<SessionEventDto>,
     pub created_at: i64,
     pub updated_at: i64,
+    /// Nome da rotina que abriu a conversa.
+    pub routine: Option<String>,
 }
 
 impl SessionDto {
-    pub fn new(s: Session, cost_usd: f64, pending: Vec<SessionEvent>) -> Self {
+    pub fn new(
+        s: Session,
+        cost_usd: f64,
+        pending: Vec<SessionEvent>,
+        routine: Option<String>,
+    ) -> Self {
         Self {
+            routine,
             id: s.id,
             workspace_id: s.workspace_id,
             agent: s.agent,
@@ -332,6 +342,8 @@ pub enum ServerMessage {
     /// O cliente ficou para trás: refaça o snapshot por REST.
     #[serde(rename = "resync")]
     Resync,
+    #[serde(rename = "routines.changed")]
+    RoutinesChanged,
 }
 
 // ── pedidos ─────────────────────────────────────────────────────────────────────────────
@@ -514,4 +526,135 @@ pub struct MergeBody {
     pub method: String,
     /// O último commit que a pessoa viu: se o PR andou, o merge não acontece.
     pub head_oid: String,
+}
+
+// ── rotinas ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RoutineRunDto {
+    pub id: String,
+    pub started_at: i64,
+    /// Rodou depois do horário, porque a máquina estava desligada ou dormindo.
+    pub late: bool,
+    /// `nothing`: não havia o que fazer, e o workspace foi arquivado.
+    #[ts(type = "\"running\" | \"waiting\" | \"done\" | \"nothing\" | \"failed\"")]
+    pub status: &'static str,
+    pub error: Option<String>,
+    /// A resposta de uma execução arquivada (`nothing`).
+    pub reply: Option<String>,
+    pub workspace_id: Option<String>,
+    pub workspace_name: Option<String>,
+    /// O workspace foi arquivado: não há mais conversa para abrir.
+    pub archived: bool,
+}
+
+impl From<RoutineRun> for RoutineRunDto {
+    fn from(r: RoutineRun) -> Self {
+        let archived = r.workspace_state == Some(WorkspaceState::Archived);
+        let status = if r.error.is_some()
+            || r.workspace_state == Some(WorkspaceState::Failed)
+            || r.session_state == Some(SessionState::Failed)
+        {
+            "failed"
+        } else if r.quiet {
+            "nothing"
+        } else if archived {
+            "done"
+        } else {
+            match r.session_state {
+                Some(SessionState::Running) => "running",
+                Some(SessionState::WaitingForUser) => "waiting",
+                None if r.session_id.is_none() => "running",
+                _ => "done",
+            }
+        };
+        Self {
+            id: r.id,
+            started_at: r.started_at,
+            late: r.late,
+            status,
+            error: r.error,
+            reply: r.reply,
+            workspace_id: r.workspace_id,
+            workspace_name: r.workspace_name,
+            archived,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RoutineDto {
+    pub id: String,
+    pub name: String,
+    pub prompt: String,
+    pub repository_id: Option<String>,
+    /// `HH:MM`, na hora local.
+    pub time: String,
+    /// 0 = segunda ... 6 = domingo.
+    pub days: Vec<u8>,
+    #[ts(type = "\"confirm\" | \"auto\"")]
+    pub mode: RoutineMode,
+    pub model: Option<String>,
+    pub enabled: bool,
+    /// O que o usuário já mandou permitir sempre.
+    pub allowed_rules: Vec<String>,
+    pub next_run_at: Option<i64>,
+    pub last_run: Option<RoutineRunDto>,
+}
+
+impl RoutineDto {
+    pub fn new(r: Routine, last: Option<RoutineRun>) -> Self {
+        Self {
+            id: r.id,
+            name: r.name,
+            prompt: r.prompt,
+            repository_id: r.repository_id,
+            time: format!("{:02}:{:02}", r.time_of_day / 60, r.time_of_day % 60),
+            days: (0..7).filter(|d| r.days & (1 << d) != 0).collect(),
+            mode: r.mode,
+            model: r.model,
+            enabled: r.enabled,
+            allowed_rules: r.allowed_rules,
+            next_run_at: r.next_run_at,
+            last_run: last.map(Into::into),
+        }
+    }
+}
+
+/// Criar e editar mandam o formulário inteiro.
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, optional_fields)]
+pub struct RoutineBody {
+    pub name: String,
+    pub prompt: String,
+    pub repository_id: Option<String>,
+    pub time: String,
+    pub days: Vec<u8>,
+    #[ts(type = "\"confirm\" | \"auto\"")]
+    pub mode: RoutineMode,
+    pub model: Option<String>,
+    pub enabled: bool,
+    /// Ausente mantém as regras atuais.
+    pub allowed_rules: Option<Vec<String>>,
+}
+
+impl From<RoutineBody> for RoutineInput {
+    fn from(b: RoutineBody) -> Self {
+        Self {
+            name: b.name,
+            prompt: b.prompt,
+            repository_id: b.repository_id,
+            time: b.time,
+            days: b.days,
+            mode: b.mode,
+            model: b.model,
+            enabled: b.enabled,
+            allowed_rules: b.allowed_rules,
+        }
+    }
 }

@@ -9,6 +9,7 @@ import type { CreateWorkspaceBody } from '../api/generated/CreateWorkspaceBody'
 import type { PermissionBody } from '../api/generated/PermissionBody'
 import type { PullRequestStatusDto } from '../api/generated/PullRequestStatusDto'
 import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
+import type { RoutineDto } from '../api/generated/RoutineDto'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { DiffComment, PermissionMode, Theme, WorkspaceStatus } from '../types'
 import { alertFor, raise, unlockAlerts } from './alerts'
@@ -32,6 +33,7 @@ import { startSync } from './sync'
 
 export type Route =
   | { name: 'overview' }
+  | { name: 'routines' }
   | { name: 'workspace'; id: string }
   | { name: 'settings'; section: string }
   /** Sem `id`, a lista. `celebrate` só vale logo depois de finalizar: não vai para o endereço. */
@@ -39,6 +41,8 @@ export type Route =
 export type Dialog =
   | { type: 'workspace' }
   | { type: 'repository' }
+  /** Sem `routine`, uma nova. */
+  | { type: 'routine'; routine?: RoutineDto }
   | { type: 'archive'; workspaceId: string }
   | { type: 'delete-session'; sessionId: string; messages: number }
   | { type: 'merge-pr'; workspaceId: string; number: number; headOid: string }
@@ -150,6 +154,7 @@ function readPanels(): Panels {
 function readRoute(): Route {
   const sec = /^#\/settings\/([\w:-]+)$/.exec(window.location.hash)
   if (sec) return { name: 'settings', section: sec[1] }
+  if (window.location.hash === '#/routines') return { name: 'routines' }
   const m = /^#\/workspace\/([\w-]+)$/.exec(window.location.hash)
   if (m) return { name: 'workspace', id: m[1] }
   const done = /^#\/finished(?:\/([\w-]+))?$/.exec(window.location.hash)
@@ -296,7 +301,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? `#/settings/${r.section}`
           : r.name === 'finished'
             ? `#/finished${r.id ? `/${r.id}` : ''}`
-            : '#/'
+            : r.name === 'routines'
+              ? '#/routines'
+              : '#/'
     if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
   }, [state.route])
 

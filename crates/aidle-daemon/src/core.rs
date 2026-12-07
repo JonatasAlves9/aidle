@@ -23,6 +23,8 @@ pub struct Inner {
     pub(crate) live: Live,
     /// Terminais abertos (só em memória).
     pub(crate) terminals: Terminals,
+    /// Uma execução de rotina começa de cada vez.
+    pub(crate) routine_start: tokio::sync::Mutex<()>,
 }
 
 /// O núcleo do daemon: store, git, agente e bus. Barato de clonar (é um `Arc`).
@@ -52,6 +54,7 @@ impl Core {
                 agent,
                 live: Live::default(),
                 terminals: Terminals::default(),
+                routine_start: Default::default(),
             }),
         }
     }

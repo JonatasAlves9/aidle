@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, CircleCheckBig, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
+import { CalendarClock, ChevronDown, CircleCheckBig, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import type { Workspace } from '../types'
@@ -86,6 +86,15 @@ export function Sidebar() {
               {needs} need you
             </span>
           )}
+        </button>
+
+        <button
+          className="nav-item"
+          aria-current={route.name === 'routines' ? 'page' : undefined}
+          onClick={() => actions.go({ name: 'routines' })}
+        >
+          <CalendarClock size={16} className="icon" aria-hidden="true" />
+          Routines
         </button>
 
         <button
