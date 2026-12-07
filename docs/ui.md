@@ -27,8 +27,10 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Ver o diff contra a branch base, filtrar arquivos | painel direito → Changes |
 | Comentar linhas do diff e mandar os comentários ao agente, ou pedir uma revisão | painel direito → Changes e "Review" |
 | Navegar pelos arquivos do worktree; abrir um arquivo numa aba ao lado das sessões (markdown e HTML com alternância para o código) | painel direito → All files e Artifacts |
+| Terminal de verdade no worktree (vários), com o seu shell | dock embaixo do painel direito |
+| Rodar o script `run` (com `$PORT` do workspace) e parar; rodar o setup de novo e ver a saída | dock → Run e Setup |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
-| Scripts de setup e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
+| Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
 
 ## Como se mantém em dia
 
@@ -55,7 +57,6 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no 
 
 O protótipo clicável (dados falsos) está no histórico, no commit `d99a466`. Voltam quando o daemon tiver o backend:
 
-- **M3:** dock com Setup / Run / Terminal.
 - **M4:** pull request (criar, aba com checks e merge) e conta do GitHub.
 - **Sem milestone:** a faixa "Parallel runs" do Overview (precisa de um histórico de estados que o daemon não grava; no lugar há "Agents at work") e as configurações que não tinham efeito (notificações, variáveis de ambiente, MCP, limite de agentes etc.).
 

@@ -151,6 +151,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
   const initial = {
     base: repo.defaultBranch,
     setup: repo.setupScript ?? '',
+    run: repo.runScript ?? '',
     archive: repo.archiveScript ?? '',
     copy: repo.copyFiles.join('\n'),
   }
@@ -182,6 +183,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
         actions.updateRepository(repo.id, {
           defaultBranch: form.base,
           setupScript: form.setup.trim() ? form.setup : null,
+          runScript: form.run.trim() ? form.run : null,
           archiveScript: form.archive.trim() ? form.archive : null,
           copyFiles: form.copy.split('\n').map((l) => l.trim()).filter(Boolean),
         }),
@@ -198,6 +200,9 @@ function RepositoryForm({ repo }: { repo: Repo }) {
       </Row>
       <Row title="Setup script" desc="Runs once in every new workspace, before the agent starts." stacked>
         <TextArea label="Setup script" value={form.setup} onChange={(v) => patch({ setup: v })} />
+      </Row>
+      <Row title="Run script" desc="Starts your app from the Run tab. $PORT is the first port reserved for the workspace." stacked>
+        <TextArea label="Run script" value={form.run} onChange={(v) => patch({ run: v })} rows={2} />
       </Row>
       <Row title="Archive script" desc="Runs before a workspace is removed." stacked>
         <TextArea label="Archive script" value={form.archive} onChange={(v) => patch({ archive: v })} rows={2} />

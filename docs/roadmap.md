@@ -25,7 +25,7 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - **Estado:** pronto e verificado no macOS com o `claude` real, pela UI. CI ainda não validou Linux e Windows para o código do M2.
 
 ## M3: Fluxo de trabalho completo
-- Terminal por workspace (PTY, xterm.js) e script `run` com porta alocada.
+- Terminal por workspace (PTY, xterm.js) e script `run` com porta alocada. *(feito; no Windows, falta validar)*
 - Diff contra a branch alvo e comentários inline enviados ao agente. *(feito, junto com a árvore de arquivos e os artifacts de `.context/`)*
 - Status e seções na sidebar, notificações quando o agente termina ou pede input.
 - Agentes sobreviverem ao reinício do daemon (processo desacoplado ou supervisor). No M2 o reinício encerra os agentes, e a conversa continua com `--resume`.

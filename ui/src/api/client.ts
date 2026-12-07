@@ -15,6 +15,8 @@ import type { SessionEventDto } from './generated/SessionEventDto'
 import type { SessionPatchBody } from './generated/SessionPatchBody'
 import type { SnapshotDto } from './generated/SnapshotDto'
 import type { WorkspaceDto } from './generated/WorkspaceDto'
+import type { SetupLogDto } from './generated/SetupLogDto'
+import type { TerminalDto } from './generated/TerminalDto'
 
 export class ApiError extends Error {
   status: number
@@ -111,4 +113,15 @@ export const worktree = {
   files: (workspace: string) => request<string[]>('GET', `${ws(workspace)}/files`),
   file: (workspace: string, path: string) => request<FileContentDto>('GET', `${ws(workspace)}/file${at(path)}`),
   artifacts: (workspace: string) => request<ArtifactDto[]>('GET', `${ws(workspace)}/artifacts`),
+}
+
+export const terminals = {
+  list: (workspace: string) => request<TerminalDto[]>('GET', `${ws(workspace)}/terminals`),
+  create: (workspace: string, kind: TerminalDto['kind']) =>
+    request<TerminalDto>('POST', `${ws(workspace)}/terminals`, { kind }),
+  remove: (terminal: string) => request<void>('DELETE', `/terminals/${id(terminal)}`),
+  stop: (terminal: string) => request<void>('POST', `/terminals/${id(terminal)}/stop`),
+  setupLog: (workspace: string) => request<SetupLogDto>('GET', `${ws(workspace)}/setup-log`),
+  socket: (terminal: string) =>
+    `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminals/${id(terminal)}/ws`,
 }

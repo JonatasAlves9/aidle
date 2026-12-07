@@ -1,4 +1,5 @@
-// Painel direito do workspace, no estilo do Conductor: Artifacts / All files / Changes e Review.
+// Painel direito do workspace, no estilo do Conductor: em cima Artifacts / All files / Changes e
+// Review, embaixo o dock com Setup / Run / Terminal.
 import { useState } from 'react'
 import { Eye, RefreshCw, Search } from 'lucide-react'
 import { worktree } from '../api/client'
@@ -7,6 +8,7 @@ import { sessionsOf } from '../state/derive'
 import { useLoad, useWorktreeVersion } from '../state/useWorktree'
 import type { Session, Workspace } from '../types'
 import { ChangesPanel } from './ChangesPanel'
+import { Dock } from './Dock'
 import { ArtifactsPanel } from './ArtifactsPanel'
 import { FilesPanel } from './FilesPanel'
 
@@ -112,6 +114,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
           )}
         </div>
       </section>
+      <Dock workspace={workspace} />
     </aside>
   )
 }
