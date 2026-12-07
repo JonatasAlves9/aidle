@@ -140,6 +140,7 @@ impl Normalizer {
                     Some("default" | "manual") => Some(AgentPermissionMode::Ask),
                     Some("plan") => Some(AgentPermissionMode::Plan),
                     Some("acceptEdits") => Some(AgentPermissionMode::AcceptEdits),
+                    Some("auto") => Some(AgentPermissionMode::Auto),
                     _ => None,
                 }
                 .map(|mode| AgentEvent::PermissionModeChanged { mode })

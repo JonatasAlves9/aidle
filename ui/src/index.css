@@ -34,6 +34,15 @@
   --diff-add: #17262a;
   --diff-del: #2a1a20;
   --shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
+  /* tipos de arquivo e sintaxe */
+  --hue-blue: #6cb0f5;
+  --hue-cyan: #5cc8d8;
+  --hue-green: #8ccf7e;
+  --hue-yellow: #e5c76b;
+  --hue-orange: #ef9f6a;
+  --hue-red: #ee7480;
+  --hue-purple: #c49bf5;
+  --hue-pink: #ee8fc4;
 
   --radius-card: 6px;
   --radius-control: 999px;
@@ -87,6 +96,14 @@
   --diff-del: #fdeeee;
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   color-scheme: light;
+  --hue-blue: #1d5fc4;
+  --hue-cyan: #0b7285;
+  --hue-green: #2f7a2b;
+  --hue-yellow: #8a6100;
+  --hue-orange: #b04a0c;
+  --hue-red: #b8232f;
+  --hue-purple: #7438c2;
+  --hue-pink: #b02a78;
 }
 
 * {
@@ -1015,6 +1032,7 @@ button.lane:hover .lane-name {
   background: var(--raised);
   border-radius: var(--radius-card);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 14px;
   line-height: 21px;
 }
@@ -1197,6 +1215,7 @@ button.lane:hover .lane-name {
   border: 1px solid var(--control);
   border-radius: var(--radius-card);
   padding: 14px 16px 16px;
+  overflow-wrap: anywhere;
 }
 
 .perm[data-status='pending'] {
@@ -2062,6 +2081,11 @@ button.lane:hover .lane-name {
 }
 
 .file-head {
+  /* fica no topo enquanto o diff do arquivo rola */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ground);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2659,7 +2683,11 @@ fieldset.field {
   margin: 0;
 }
 
+/* `.btn` não encolhe nem quebra linha; a regra pode ser um comando enorme */
 .perm-rule {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
   text-align: left;
   white-space: normal;
@@ -4161,4 +4189,223 @@ button.history-row:hover {
   .ws-title {
     flex: 1;
   }
+}
+
+/* ── Cores por tipo de arquivo ─────────────────────────────────────────────────────── */
+.file-icon[data-hue='blue'] {
+  color: var(--hue-blue);
+}
+
+.file-icon[data-hue='cyan'] {
+  color: var(--hue-cyan);
+}
+
+.file-icon[data-hue='green'] {
+  color: var(--hue-green);
+}
+
+.file-icon[data-hue='yellow'] {
+  color: var(--hue-yellow);
+}
+
+.file-icon[data-hue='orange'] {
+  color: var(--hue-orange);
+}
+
+.file-icon[data-hue='red'] {
+  color: var(--hue-red);
+}
+
+.file-icon[data-hue='purple'] {
+  color: var(--hue-purple);
+}
+
+.file-icon[data-hue='pink'] {
+  color: var(--hue-pink);
+}
+
+.file-icon[data-hue='gray'] {
+  color: var(--faint);
+}
+
+.file-icon[data-hue='folder'] {
+  color: var(--hue-blue);
+}
+
+.tree-row[data-change='added'] .tree-name {
+  color: var(--positive);
+}
+
+.tree-row[data-change='modified'] .tree-name,
+.tree-row[data-change='renamed'] .tree-name {
+  color: var(--warning);
+}
+
+/* ── Sintaxe (classes do highlight.js) ─────────────────────────────────────────────── */
+.hljs-comment,
+.hljs-quote {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag {
+  color: var(--hue-purple);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--hue-green);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--hue-orange);
+}
+
+.hljs-title,
+.hljs-section {
+  color: var(--hue-blue);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--hue-yellow);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--hue-cyan);
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-name,
+.hljs-tag,
+.hljs-deletion {
+  color: var(--hue-red);
+}
+
+.hljs-meta,
+.hljs-link {
+  color: var(--hue-pink);
+}
+
+.hljs-section,
+.hljs-strong {
+  font-weight: 500;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.md :not(pre) > code {
+  color: var(--hue-cyan);
+}
+
+/* ── Aba provisória, Changes e "abrir no editor" ───────────────────────────────────── */
+.tab[data-preview] .tab-title {
+  font-style: italic;
+}
+
+.file-toggle,
+.file-name,
+.file-meta {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 10px;
+}
+
+.file-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.file-name:hover .file-path {
+  text-decoration: underline;
+}
+
+.file-meta {
+  flex: 1 0 auto;
+  justify-content: flex-end;
+}
+
+.file-viewed {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.file-viewed input {
+  accent-color: var(--accent);
+}
+
+.file[data-viewed] :is(.file-toggle, .file-name, .file-meta) {
+  opacity: 0.55;
+}
+
+.fstat .add {
+  color: var(--positive);
+}
+
+.fstat .del {
+  color: var(--negative);
+}
+
+.open-in {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  margin-right: 4px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+}
+
+.open-in-main,
+.open-in-caret {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.open-in-main {
+  padding: 0 8px 0 12px;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.open-in-caret {
+  padding: 0 8px 0 6px;
+  border-left: 1px solid var(--control);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+
+.open-in-main:hover,
+.open-in-caret:hover {
+  background: var(--raised);
+}
+
+/* o painel do Popover abre para cima; aqui o botão está no topo */
+.open-in .popover-panel {
+  top: calc(100% + 6px);
+  bottom: auto;
+  min-width: 200px;
 }

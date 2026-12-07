@@ -239,7 +239,7 @@ pub struct SessionDto {
     pub agent: String,
     pub model: Option<String>,
     pub effort: Option<String>,
-    #[ts(type = "\"ask\" | \"plan\" | \"accept-edits\"")]
+    #[ts(type = "\"ask\" | \"plan\" | \"accept-edits\" | \"auto\"")]
     pub permission_mode: PermissionMode,
     pub title: Option<String>,
     #[ts(type = "\"idle\" | \"running\" | \"waiting_for_user\" | \"failed\" | \"archived\"")]
@@ -407,7 +407,7 @@ pub struct CreateSessionBody {
     pub model: Option<String>,
     /// `low`, `medium`, `high`, `xhigh` ou `max`.
     pub effort: Option<String>,
-    #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\"")]
+    #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\" | \"auto\"")]
     pub permission_mode: Option<PermissionMode>,
     pub title: Option<String>,
 }
@@ -422,7 +422,7 @@ pub struct SessionPatchBody {
     #[serde(deserialize_with = "nullable")]
     #[ts(optional, type = "string | null")]
     pub effort: Option<Option<String>>,
-    #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\"")]
+    #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\" | \"auto\"")]
     pub permission_mode: Option<PermissionMode>,
     #[serde(deserialize_with = "nullable")]
     #[ts(optional, type = "string | null")]

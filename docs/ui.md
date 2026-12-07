@@ -18,7 +18,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Conversar, com resposta em streaming e tool calls (saída recolhida) | workspace |
 | Parar o agente | botão Stop |
 | Escolher modelo (com busca) e esforço | seletor no canto do campo de mensagem |
-| Ligar o modo Plan (⇧Tab) ou Accept edits; sem nenhum, o agente pergunta antes de agir | "+" do campo de mensagem |
+| Ligar o modo Plan (⇧Tab), Accept edits ou Auto (o Claude Code aprova sozinho o que considera seguro); sem nenhum, o agente pergunta antes de agir | "+" do campo de mensagem |
 | Anexar arquivos e imagens (até 10 MB cada): "+", ⌘U, colar ou arrastar | campo de mensagem |
 | Ver os servidores MCP do Claude Code, o status e quantas ferramentas cada um tem (como estavam no início do último turno) | ícone de blocos no campo de mensagem |
 | Ver o contexto ocupado, tokens e custo da sessão, limites de 5h e 7d da conta e o tipo de login | anel do campo de mensagem, que abre o painel acima dele (atualiza ao fim de cada turno) |
@@ -28,14 +28,15 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
 | Várias sessões por workspace, cada uma com modelo, modo e custo | botão "+" ao lado das abas |
 | Excluir uma sessão (com confirmação se tiver conversa) | "×" na aba |
-| Ver o diff contra a branch base, filtrar arquivos | painel direito → Changes |
+| Ver o diff contra a branch base (arquivos começam recolhidos), filtrar e marcar como "Viewed" (a marca cai se o arquivo mudar) | painel direito → Changes |
 | Comentar linhas do diff e mandar os comentários ao agente, ou pedir uma revisão | painel direito → Changes e "Review" |
-| Navegar pelos arquivos do worktree; abrir um arquivo numa aba ao lado das sessões (markdown e HTML com alternância para o código) | painel direito → All files e Artifacts |
+| Navegar pelos arquivos do worktree; um clique abre numa aba provisória (itálico) e o duplo clique a fixa, configurável em General (markdown e HTML com alternância para o código; código com cores) | painel direito → All files e Artifacts |
 | Terminal de verdade no worktree (vários), com o seu shell | dock embaixo do painel direito |
 | Rodar o script `run` (com `$PORT` do workspace) e parar; rodar o setup de novo e ver a saída | dock → Run e Setup |
 | Criar o pull request (ou rascunho) e enviar mudanças novas pedindo ao Claude; ver checks, revisores e commits, e fazer o merge | topo do painel direito e aba "PR #n" |
 | Depois do merge, seguir no mesmo worktree numa branch nova (o campo de mensagem ganha um anexo avisando o agente) ou arquivar | faixa do PR → Continue e Finish |
 | Ver o que foi finalizado ou arquivado: data, sessões, tokens e custo; ao finalizar, tela de sucesso | sidebar → Finished |
+| Abrir o worktree num editor instalado; o escolhido no menu vira o padrão | botão no cabeçalho do workspace |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Ouvir um som e receber uma notificação quando um agente termina ou precisa de você (sons diferentes; interromper um turno não avisa) | Settings → General |
 | Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
@@ -46,12 +47,12 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 
 `ui/src/state/sync.ts` abre o WebSocket, espera o `hello`, busca `/snapshot` e o histórico das sessões abertas, e só então aplica o que chegou no meio tempo. Se a conexão cair, a UI avisa, tenta de novo e refaz o mesmo caminho. `state/server.ts` espelha os dados do daemon; `state/chat.ts` transforma os eventos gravados nas linhas do chat. Os tipos vêm de `ui/src/api/generated/`.
 
-Preferências (tecla de envio, modelo e modo padrão, tema, movimento, painel de uso aberto, notificações e sons) ficam no `localStorage`. O resto fica no daemon.
+Preferências (abas provisórias, editor padrão, tecla de envio, modelo e modo padrão, tema, movimento, painel de uso aberto, notificações e sons) ficam no `localStorage`. O resto fica no daemon.
 
 ## Decisões de design
 
 - **Avisos saem da UI** (`state/alerts.ts`), a partir dos eventos ao vivo: com a janela fechada não há aviso. O som toca sempre; a notificação é omitida se o workspace em questão já está na tela. Os sons são sintetizados, sem arquivos.
-- **Estilo:** `data-terminal`, escuro por padrão, com variante clara. Toda seleção (aba, item de navegação, modo) é uma linha de 1 px na cor de destaque, do tamanho do rótulo. A cor de destaque nunca é mais que isso.
+- **Estilo:** `data-terminal`, escuro por padrão, com variante clara. Toda seleção (aba, item de navegação, modo) é uma linha de 1 px na cor de destaque, do tamanho do rótulo. A cor de destaque nunca é mais que isso. Cores além dessas só para identificar tipo de arquivo, sintaxe e estado no git.
 - **Shell:** sidebar com rótulos de 264 px. A navegação do Aidle são os workspaces, que precisam de nome, repositório e estado visíveis.
 - **Tipografia:** Public Sans no texto e JetBrains Mono em números e identificadores. Fontes empacotadas com `@fontsource` (funcionam offline).
 - **Pergunta de cada tela:** Overview responde "o que precisa de mim agora?". O workspace responde "o que o agente fez e o que preciso decidir?".

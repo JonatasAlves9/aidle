@@ -4,4 +4,4 @@ export type CreateSessionBody = { model?: string,
 /**
  * `low`, `medium`, `high`, `xhigh` ou `max`.
  */
-effort?: string, permissionMode?: "ask" | "plan" | "accept-edits", title?: string, };
+effort?: string, permissionMode?: "ask" | "plan" | "accept-edits" | "auto", title?: string, };

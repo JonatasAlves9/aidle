@@ -15,11 +15,13 @@ import {
   Search,
   Square,
   X,
+  Zap,
 } from 'lucide-react'
 import { sessionsOf } from '../state/derive'
+import { updateDraft, useMessageDraft, type Attached } from '../state/drafts'
 import { useStore } from '../state/ctx'
 import { EFFORTS, MODELS, MODES, plural } from '../state/format'
-import type { Draft } from '../state/store'
+import type { Draft, Handoff } from '../state/store'
 import { mcpOf, usageOf, type McpServer } from '../state/usage'
 import type { PermissionMode, Session } from '../types'
 import { Popover } from './Popover'
@@ -28,7 +30,8 @@ import { Popover } from './Popover'
 const MAX_ATTACHMENT = 10 * 1024 * 1024
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 
-type Attached = { id: string; file: File; preview: string | null }
+/** Avisos já levados ao rascunho: o efeito pode rodar duas vezes. */
+const received = new WeakSet<Handoff>()
 
 const attach = (file: File): Attached => ({
   id: crypto.randomUUID(),
@@ -238,8 +241,8 @@ function ContextRing({ used }: { used: number | null }) {
 
 export function Composer({ workspaceId, session }: { workspaceId: string; session: Session | undefined }) {
   const { state, actions } = useStore()
-  const [text, setText] = useState('')
-  const [files, setFiles] = useState<Attached[]>([])
+  const { text, files } = useMessageDraft(workspaceId)
+  const setText = (value: string) => updateDraft(workspaceId, () => ({ text: value }))
   const [rejected, setRejected] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
@@ -263,22 +266,15 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     state.events,
   )
 
-  const attached = useRef(files)
-  useEffect(() => {
-    attached.current = files
-  })
-  useEffect(() => () => release(attached.current), [])
-
   // Um aviso que o app deixou para a próxima mensagem (ex.: depois do Continue).
   const handoff = state.handoff[workspaceId]
-  const [received, setReceived] = useState<typeof handoff>()
-  if (handoff && handoff !== received) {
-    setReceived(handoff)
-    setFiles([...files, ...handoff.files.map(attach)])
-    if (handoff.text && !text) setText(handoff.text)
-  }
   useEffect(() => {
-    if (!handoff) return
+    if (!handoff || received.has(handoff)) return
+    received.add(handoff)
+    updateDraft(workspaceId, (d) => ({
+      text: d.text || (handoff.text ?? ''),
+      files: [...d.files, ...handoff.files.map(attach)],
+    }))
     if (handoff.text) input.current?.focus()
     actions.takeHandoff(workspaceId)
   }, [handoff, workspaceId, actions])
@@ -287,11 +283,11 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     const big = list.filter((f) => f.size > MAX_ATTACHMENT)
     setRejected(big.length ? `${big.map((f) => f.name).join(', ')}: larger than 10 MB, not attached.` : null)
     const ok = list.filter((f) => f.size <= MAX_ATTACHMENT).map(attach)
-    setFiles((now) => [...now, ...ok])
+    updateDraft(workspaceId, (d) => ({ files: [...d.files, ...ok] }))
   }
   const remove = (gone: Attached) => {
     release([gone])
-    setFiles((now) => now.filter((a) => a.id !== gone.id))
+    updateDraft(workspaceId, (d) => ({ files: d.files.filter((a) => a.id !== gone.id) }))
   }
 
   const setMode = (value: PermissionMode) => {
@@ -306,15 +302,13 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     const value = text.trim()
     const sentFiles = files
     setSending(true)
-    setText('')
-    setFiles([])
+    updateDraft(workspaceId, () => ({ text: '', files: [] }))
     setRejected(null)
     const uploads = sentFiles.map((a) => a.file)
     void actions.send(workspaceId, session?.id, value, draft, uploads).then((sent) => {
       setSending(false)
       if (sent) return release(sentFiles)
-      setText(value)
-      setFiles(sentFiles)
+      updateDraft(workspaceId, (d) => ({ text: d.text || value, files: [...sentFiles, ...d.files] }))
     })
   }
 
@@ -430,6 +424,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
                   [
                     { value: 'plan', label: 'Plan mode', icon: Map, hint: '⇧Tab' },
                     { value: 'accept-edits', label: 'Accept edits', icon: ListChecks, hint: '' },
+                    { value: 'auto', label: 'Auto (runs without asking)', icon: Zap, hint: '' },
                   ] as const
                 ).map((o) => (
                   <button

@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 thiserror.workspace = true
-tokio = { version = "1", features = ["rt", "process", "io-util", "time", "sync", "fs"] }
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "time", "sync", "fs"] }
 
 [dev-dependencies]
 tempfile.workspace = true

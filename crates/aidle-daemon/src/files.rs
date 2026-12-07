@@ -32,6 +32,8 @@ pub struct ChangeDto {
     pub binary: bool,
     /// Ainda não está (todo) num commit.
     pub uncommitted: bool,
+    /// Muda quando o arquivo no disco muda: a UI desmarca o "visto".
+    pub stamp: String,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -184,6 +186,19 @@ fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<ArtifactDto>) {
     }
 }
 
+/// Data e tamanho do arquivo; vazio se ele não existe mais.
+fn stamp(file: &Path) -> String {
+    let Ok(meta) = file.symlink_metadata() else {
+        return String::new();
+    };
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    format!("{modified}-{}", meta.len())
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T> {
     tokio::task::spawn_blocking(f)
         .await
@@ -209,6 +224,7 @@ impl Core {
         Ok(changes
             .into_iter()
             .map(|c| ChangeDto {
+                stamp: stamp(&path.join(&c.path)),
                 path: c.path,
                 old_path: c.old_path,
                 status: match c.status {

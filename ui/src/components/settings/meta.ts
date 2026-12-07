@@ -9,10 +9,10 @@ export const groups = (repositories: Repository[]): SectionGroup[] => [
   {
     label: 'Personal',
     items: [
-      { id: 'general', label: 'General', icon: SlidersHorizontal, keywords: 'send enter newline message notifications sound chime ping knock alert' },
+      { id: 'general', label: 'General', icon: SlidersHorizontal, keywords: 'preview tabs file editor vscode cursor open send enter newline message notifications sound chime ping knock alert' },
       { id: 'appearance', label: 'Appearance', icon: Palette, keywords: 'theme dark light motion animation' },
       { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard, keywords: 'keys hotkeys bindings' },
-      { id: 'models', label: 'Default models', icon: Cpu, keywords: 'model sonnet opus haiku permission mode plan ask accept edits' },
+      { id: 'models', label: 'Default models', icon: Cpu, keywords: 'model sonnet opus haiku permission mode plan ask accept edits auto autonomous' },
       { id: 'usage', label: 'Usage', icon: BarChart3, keywords: 'cost spend money model workspace' },
     ],
   },

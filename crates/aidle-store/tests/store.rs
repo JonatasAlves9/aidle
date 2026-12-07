@@ -127,6 +127,27 @@ fn repositorio_crud_e_unicidade() {
 }
 
 #[test]
+fn repositorio_so_com_arquivados_some_e_volta_pelo_caminho() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "billing");
+    let w = workspace(&store, &r, "lisbon");
+    store.archive_workspace(&w.id).unwrap();
+
+    store.delete_repository(&r.id).unwrap();
+    assert!(store.list_repositories().unwrap().is_empty());
+    assert!(store.find_repository_by_path(&r.path).unwrap().is_none());
+    assert!(matches!(
+        store.get_repository(&r.id),
+        Err(StoreError::NotFound { .. })
+    ));
+    assert_eq!(store.workspace_history().unwrap().len(), 1);
+
+    let back = store.restore_repository(&r.path).unwrap().unwrap();
+    assert_eq!(back.id, r.id);
+    assert_eq!(store.list_repositories().unwrap().len(), 1);
+}
+
+#[test]
 fn nao_remove_repositorio_com_workspaces() {
     let store = Store::open_in_memory().unwrap();
     let r = repo(&store, "billing");
@@ -255,12 +276,12 @@ fn varias_sessoes_por_workspace_e_patch() {
             SessionPatch {
                 effort: Some(Some("high".into())),
                 model: Some(Some("opus".into())),
-                permission_mode: Some(PermissionMode::AcceptEdits),
+                permission_mode: Some(PermissionMode::Auto),
                 title: Some(Some("Refactor".into())),
             },
         )
         .unwrap();
-    assert_eq!(up.permission_mode, PermissionMode::AcceptEdits);
+    assert_eq!(up.permission_mode, PermissionMode::Auto);
     assert_eq!(
         store.get_session(&s2.id).unwrap().permission_mode,
         PermissionMode::Ask

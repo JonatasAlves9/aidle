@@ -58,6 +58,7 @@ impl ClaudeAdapter {
                 AgentPermissionMode::Ask => "manual",
                 AgentPermissionMode::Plan => "plan",
                 AgentPermissionMode::AcceptEdits => "acceptEdits",
+                AgentPermissionMode::Auto => "auto",
             }
             .into(),
         );

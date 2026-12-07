@@ -45,6 +45,7 @@ export const MODES = [
   { value: 'ask', label: 'Ask' },
   { value: 'plan', label: 'Plan' },
   { value: 'accept-edits', label: 'Accept edits' },
+  { value: 'auto', label: 'Auto' },
 ] as const
 
 /** Título de sessão a partir da primeira mensagem. */

@@ -88,6 +88,7 @@ string_enum! {
         Ask => "ask",
         Plan => "plan",
         AcceptEdits => "accept-edits",
+        Auto => "auto",
     }
 }
 

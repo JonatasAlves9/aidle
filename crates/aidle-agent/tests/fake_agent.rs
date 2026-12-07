@@ -239,6 +239,7 @@ fn argumentos_por_modo_e_validacao() {
         (AgentPermissionMode::Ask, "manual"),
         (AgentPermissionMode::Plan, "plan"),
         (AgentPermissionMode::AcceptEdits, "acceptEdits"),
+        (AgentPermissionMode::Auto, "auto"),
     ] {
         o.permission_mode = mode;
         let args = ClaudeAdapter::build_args(&o).unwrap();

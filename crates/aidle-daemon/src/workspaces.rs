@@ -89,6 +89,10 @@ impl Core {
                 new.path
             )));
         }
+        let path = new.path.clone();
+        if let Some(repo) = self.db(move |s| s.restore_repository(&path)).await? {
+            return Ok(repo);
+        }
         self.db(move |s| s.create_repository(new)).await
     }
 
@@ -208,7 +212,7 @@ impl Core {
         self.db(move |s| s.update_repository(&id, patch)).await
     }
 
-    /// Falha com `Conflict` enquanto houver workspaces (inclusive arquivados) no repositório.
+    /// Falha com `Conflict` enquanto houver workspaces não arquivados ou rotinas no repositório.
     pub async fn delete_repository(&self, id: &str) -> Result<()> {
         let id = id.to_string();
         let rid = id.clone();
@@ -220,6 +224,18 @@ impl Core {
             return Err(CoreError::Conflict(
                 "a routine uses this repository; change or delete it first".into(),
             ));
+        }
+        let filter = WorkspaceFilter {
+            repository_id: Some(id.clone()),
+            include_archived: false,
+        };
+        let active = self.list_workspaces(filter).await?;
+        if !active.is_empty() {
+            let names: Vec<&str> = active.iter().map(|w| w.name.as_str()).collect();
+            return Err(CoreError::Conflict(format!(
+                "archive these workspaces first: {}",
+                names.join(", ")
+            )));
         }
         self.db(move |s| s.delete_repository(&id)).await
     }
