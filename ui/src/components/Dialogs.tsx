@@ -1,59 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError } from '../api/client'
+import { useState } from 'react'
 import { useStore } from '../state/ctx'
-import { message, NEW_SESSION, plural } from '../state/format'
+import { NEW_SESSION, plural } from '../state/format'
 import { useBranches } from '../state/useBranches'
-
-function Modal({ title, onSubmit, children }: { title: string; onSubmit: () => void; children: ReactNode }) {
-  const { actions } = useStore()
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && actions.openDialog(null)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [actions])
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    onSubmit()
-  }
-  return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && actions.openDialog(null)}>
-      <form className="dialog" role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
-        <h2>{title}</h2>
-        {children}
-      </form>
-    </div>
-  )
-}
-
-/** Roda uma ação do formulário: trava o botão e guarda o erro para mostrar ali mesmo. */
-function useSubmit() {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ text: string; status: number } | null>(null)
-  const run = (action: () => Promise<void>) => {
-    setBusy(true)
-    setError(null)
-    action().then(
-      () => setBusy(false),
-      (e) => {
-        setBusy(false)
-        setError({ text: message(e), status: e instanceof ApiError ? e.status : 0 })
-      },
-    )
-  }
-  return { busy, error, run }
-}
-
-function Actions({ children }: { children: ReactNode }) {
-  const { actions } = useStore()
-  return (
-    <div className="dialog-actions">
-      <button type="button" className="btn" onClick={() => actions.openDialog(null)}>
-        Cancel
-      </button>
-      {children}
-    </div>
-  )
-}
+import { useSubmit } from '../state/useSubmit'
+import { Actions, Modal } from './dialog'
+import { CreatePr, MergePr, PushPr } from './PrDialogs'
 
 function AddRepository() {
   const { actions } = useStore()
@@ -239,6 +190,10 @@ export function Dialogs() {
   if (!dialog) return null
   if (dialog.type === 'repository') return <AddRepository />
   if (dialog.type === 'archive') return <Archive workspaceId={dialog.workspaceId} />
+  if (dialog.type === 'create-pr') return <CreatePr workspaceId={dialog.workspaceId} draft={dialog.draft} />
+  if (dialog.type === 'push-pr') return <PushPr workspaceId={dialog.workspaceId} />
+  if (dialog.type === 'merge-pr')
+    return <MergePr workspaceId={dialog.workspaceId} number={dialog.number} headOid={dialog.headOid} />
   if (dialog.type === 'delete-session')
     return <DeleteSession sessionId={dialog.sessionId} messages={dialog.messages} />
   // Sem repositório não há o que criar: começa por registrar um.

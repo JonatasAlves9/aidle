@@ -7,7 +7,7 @@ import { sessionsOf } from './derive'
  * Muda quando o agente pode ter mexido no worktree: uma ferramenta terminou ou um turno mudou
  * de estado. Voltar para a janela também conta (o usuário pode ter editado por fora).
  */
-export function useWorktreeVersion(workspaceId: string): [string, () => void] {
+export function useWorktreeVersion(workspaceId: string): [string, () => void, number] {
   const { state } = useStore()
   const [manual, setManual] = useState(0)
   const refresh = useCallback(() => setManual((n) => n + 1), [])
@@ -18,7 +18,7 @@ export function useWorktreeVersion(workspaceId: string): [string, () => void] {
   const agent = sessionsOf(workspaceId, state.sessions)
     .map((s) => `${s.state}:${state.events[s.id]?.filter((e) => e.type === 'tool_result').length ?? 0}`)
     .join()
-  return [`${agent}/${manual}/${state.connection}`, refresh]
+  return [`${agent}/${manual}/${state.connection}`, refresh, manual]
 }
 
 export type Loaded<T> = { data: T | undefined; error: string | undefined }

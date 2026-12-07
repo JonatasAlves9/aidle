@@ -17,6 +17,9 @@ import type { SnapshotDto } from './generated/SnapshotDto'
 import type { WorkspaceDto } from './generated/WorkspaceDto'
 import type { SetupLogDto } from './generated/SetupLogDto'
 import type { TerminalDto } from './generated/TerminalDto'
+import type { CreatePullRequestBody } from './generated/CreatePullRequestBody'
+import type { MergeBody } from './generated/MergeBody'
+import type { PullRequestStatusDto } from './generated/PullRequestStatusDto'
 
 export class ApiError extends Error {
   status: number
@@ -124,4 +127,14 @@ export const terminals = {
   setupLog: (workspace: string) => request<SetupLogDto>('GET', `${ws(workspace)}/setup-log`),
   socket: (terminal: string) =>
     `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminals/${id(terminal)}/ws`,
+}
+
+export const pulls = {
+  status: (workspace: string) => request<PullRequestStatusDto>('GET', `${ws(workspace)}/pr`),
+  create: (workspace: string, body: CreatePullRequestBody) =>
+    request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr`, body),
+  push: (workspace: string, message: string) =>
+    request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr/push`, { message }),
+  merge: (workspace: string, body: MergeBody) =>
+    request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr/merge`, body),
 }

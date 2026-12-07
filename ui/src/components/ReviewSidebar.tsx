@@ -1,6 +1,6 @@
 // Painel direito do workspace, no estilo do Conductor: em cima Artifacts / All files / Changes e
 // Review, embaixo o dock com Setup / Run / Terminal.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Eye, RefreshCw, Search } from 'lucide-react'
 import { worktree } from '../api/client'
 import { useStore } from '../state/ctx'
@@ -11,6 +11,7 @@ import { ChangesPanel } from './ChangesPanel'
 import { Dock } from './Dock'
 import { ArtifactsPanel } from './ArtifactsPanel'
 import { FilesPanel } from './FilesPanel'
+import { PrBar } from './PrBar'
 
 type Tab = 'artifacts' | 'files' | 'changes'
 
@@ -22,10 +23,26 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
   const [tab, setTab] = useState<Tab>('changes')
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
-  const [version, refresh] = useWorktreeVersion(workspace.id)
+  const [version, refresh, asked] = useWorktreeVersion(workspace.id)
   const changes = useLoad(workspace.id, version, () => worktree.changes(workspace.id))
   const artifacts = useLoad(workspace.id, version, () => worktree.artifacts(workspace.id))
   const files = changes.data ?? []
+
+  // O GitHub é consultado menos que o disco: ao fim de um turno, ao voltar para a janela e, com
+  // um PR aberto, de tempos em tempos (checks e merge acontecem lá fora).
+  const turns = sessionsOf(workspace.id, state.sessions)
+    .map((s) => s.state)
+    .join()
+  const pr = state.pulls[workspace.id]?.pr
+  useEffect(() => actions.refreshPull(workspace.id), [actions, workspace.id, turns, asked, state.connection])
+  const waiting = pr?.state === 'open'
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setInterval(() => {
+      if (!document.hidden) actions.refreshPull(workspace.id)
+    }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [actions, workspace.id, waiting])
 
   const busy = sessionsOf(workspace.id, state.sessions).some(
     (s) => s.id === session?.id && (s.state === 'running' || s.state === 'waiting_for_user'),
@@ -49,6 +66,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
 
   return (
     <aside className="right-pane" aria-label="Workspace files and changes">
+      <PrBar workspace={workspace} />
       <section className="upper">
         <div className="upper-tabs">
           <div className="tabs" role="tablist" aria-label="Workspace views">
@@ -98,6 +116,8 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
               changes={files}
               onOpen={openFile}
               onOpenChanges={() => setTab('changes')}
+              pr={pr ?? null}
+              onOpenPr={() => actions.showPr(workspace.id)}
             />
           )}
           {tab === 'files' && (

@@ -1,6 +1,7 @@
 // O que o agente produziu, em cartões: as mudanças de código e os arquivos de `.context/`.
 import type { ArtifactDto } from '../api/generated/ArtifactDto'
 import type { ChangeDto } from '../api/generated/ChangeDto'
+import type { PullRequestDto } from '../api/generated/PullRequestDto'
 import { plural } from '../state/format'
 
 type Kind = 'md' | 'html' | 'image' | 'file'
@@ -66,19 +67,36 @@ function CodeChangesThumb() {
   )
 }
 
+function PrThumb() {
+  return (
+    <svg viewBox="0 0 160 100" width="160" height="100" aria-hidden="true">
+      <rect x="20" y="8" width="120" height="84" rx="4" fill="var(--raised)" stroke="var(--border)" />
+      <circle cx="36" cy="26" r="4" fill="none" stroke="var(--faint)" strokeWidth="2" />
+      <rect x="46" y="23" width="30" height="6" rx="2" fill="var(--faint)" />
+      <rect x="32" y="42" width="96" height="4" rx="2" fill="var(--control)" />
+      <rect x="32" y="52" width="80" height="4" rx="2" fill="var(--control)" />
+      <rect x="32" y="62" width="88" height="4" rx="2" fill="var(--control)" />
+    </svg>
+  )
+}
+
 export function ArtifactsPanel({
   artifacts,
   changes,
   onOpen,
   onOpenChanges,
+  pr,
+  onOpenPr,
 }: {
   artifacts: ArtifactDto[]
   changes: ChangeDto[]
   onOpen: (path: string) => void
   onOpenChanges: () => void
+  pr: PullRequestDto | null
+  onOpenPr: () => void
 }) {
   const add = changes.reduce((n, f) => n + f.additions, 0)
-  if (!changes.length && !artifacts.length)
+  if (!changes.length && !artifacts.length && !pr)
     return (
       <div className="empty-block">
         No artifacts yet. Files Claude saves to <span className="mono">.context/</span> in this workspace (reports,
@@ -100,6 +118,22 @@ export function ArtifactsPanel({
               <span className="mono faint">{plural(changes.length, 'file')}</span>
             </span>
             <span className="artifact-name">Code changes</span>
+          </button>
+        </li>
+      )}
+      {pr && (
+        <li>
+          <button className="artifact" onClick={onOpenPr}>
+            <span className="artifact-thumb">
+              <PrThumb />
+            </span>
+            <span className="artifact-meta">
+              <span className="mono">#{pr.number}</span>
+              <span className="mono faint">{pr.state}</span>
+            </span>
+            <span className="artifact-name" title={pr.title}>
+              {pr.title}
+            </span>
           </button>
         </li>
       )}

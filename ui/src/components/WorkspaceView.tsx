@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
-import { Archive, Check, CircleAlert, FileText, GitBranch, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react'
+import { Archive, Check, CircleAlert, FileText, GitBranch, GitPullRequest, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react'
 import { displayState, repoName, sessionsOf, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
+import { PR_TAB } from '../state/store'
 import { NEW_SESSION } from '../state/format'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Composer, Transcript } from './Chat'
 import { FileView } from './FileView'
+import { PrView } from './PrView'
 import { ReviewSidebar } from './ReviewSidebar'
 import { UsageBar } from './UsageBar'
 
@@ -182,6 +184,17 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                     {NEW_SESSION}
                   </button>
                 )}
+                {workspace.pullRequest && (
+                  <button
+                    role="tab"
+                    className="tab"
+                    aria-selected={file === PR_TAB}
+                    onClick={() => actions.showPr(workspace.id)}
+                  >
+                    <GitPullRequest size={14} className="icon" aria-hidden="true" />
+                    PR #{workspace.pullRequest.number}
+                  </button>
+                )}
                 {tabs?.open.map((path) => (
                   <span key={path} className="tab-wrap">
                     <button
@@ -215,7 +228,8 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                 <Plus size={16} className="icon" aria-hidden="true" />
               </button>
             </div>
-            {file && <FileView key={file} workspaceId={workspace.id} path={file} />}
+            {file === PR_TAB && <PrView workspace={workspace} />}
+            {file && file !== PR_TAB && <FileView key={file} workspaceId={workspace.id} path={file} />}
             {/* Escondido, não desmontado: o rascunho e a rolagem continuam lá. */}
             <div className="chat-body" hidden={!!file}>
               <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />

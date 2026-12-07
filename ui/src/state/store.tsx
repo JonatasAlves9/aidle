@@ -1,9 +1,10 @@
 // Estado da UI. Os dados vêm do daemon (REST + WebSocket); aqui ficam só o espelho deles e
 // o que é da tela (rota, diálogos, preferências).
 import { useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
-import { api } from '../api/client'
+import { api, pulls } from '../api/client'
 import type { CreateWorkspaceBody } from '../api/generated/CreateWorkspaceBody'
 import type { PermissionBody } from '../api/generated/PermissionBody'
+import type { PullRequestStatusDto } from '../api/generated/PullRequestStatusDto'
 import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { DiffComment, PermissionMode, Theme, WorkspaceStatus } from '../types'
@@ -28,6 +29,12 @@ export type Dialog =
   | { type: 'repository' }
   | { type: 'archive'; workspaceId: string }
   | { type: 'delete-session'; sessionId: string; messages: number }
+  | { type: 'create-pr'; workspaceId: string; draft: boolean }
+  | { type: 'push-pr'; workspaceId: string }
+  | { type: 'merge-pr'; workspaceId: string; number: number; headOid: string }
+/** Valor de `files[...].active` quando a aba aberta é a do pull request. */
+export const PR_TAB = ':pr'
+
 export type Draft = { model: string; effort: string; permissionMode: PermissionMode }
 
 export type State = ServerData & {
@@ -45,6 +52,8 @@ export type State = ServerData & {
   /** Arquivos abertos em abas, por workspace. `active` nulo mostra o chat. */
   files: Record<string, { open: string[]; active: string | null }>
   dialog: Dialog | null
+  /** O que o daemon disse por último sobre o PR de cada workspace. */
+  pulls: Record<string, PullRequestStatusDto>
   /** Em telas estreitas, qual metade do workspace aparece. */
   pane: 'chat' | 'review'
   comments: DiffComment[]
@@ -58,6 +67,7 @@ type Action =
   | { type: 'route'; route: Route }
   | { type: 'data'; update: (data: ServerData) => ServerData }
   | { type: 'history'; sessionId: string }
+  | { type: 'pull'; workspaceId: string; status: PullRequestStatusDto }
   | { type: 'select'; workspaceId: string; sessionId: string }
 
 function reducer(state: State, a: Action): State {
@@ -74,6 +84,8 @@ function reducer(state: State, a: Action): State {
       }
     case 'data':
       return { ...state, ...a.update(state) }
+    case 'pull':
+      return { ...state, pulls: { ...state.pulls, [a.workspaceId]: a.status } }
     case 'history':
       return { ...state, history: { ...state.history, [a.sessionId]: true } }
     case 'select':
@@ -116,6 +128,7 @@ const init = (): State => ({
   activeSession: {},
   files: {},
   dialog: null,
+  pulls: {},
   pane: 'chat',
   comments: [],
   sidebarOpen: false,
@@ -135,6 +148,11 @@ export type Actions = {
   /** Abre o arquivo numa aba (ou volta para a que já existe). */
   openFile: (workspaceId: string, path: string) => void
   closeFile: (workspaceId: string, path: string) => void
+  /** Abre a aba do pull request. */
+  showPr: (workspaceId: string) => void
+  setPull: (workspaceId: string, status: PullRequestStatusDto) => void
+  /** Consulta o daemon (e o GitHub). Silenciosa: uma falha não vira aviso. */
+  refreshPull: (workspaceId: string) => void
   /** Volta da aba de arquivo para a conversa. */
   showChat: (workspaceId: string) => void
   addComment: (comment: Omit<DiffComment, 'id'>) => void
@@ -274,6 +292,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const next = open[Math.min(tabs.open.indexOf(path), open.length - 1)] ?? null
         setFiles(workspaceId, { open, active: tabs.active === path ? next : tabs.active })
       },
+      showPr: (workspaceId) =>
+        setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: PR_TAB }, 'chat'),
+      setPull: (workspaceId, status) =>
+        dispatch({ type: 'pull', workspaceId, status }),
+      refreshPull: (workspaceId) =>
+        void pulls.status(workspaceId).then(
+          (status) => dispatch({ type: 'pull', workspaceId, status }),
+          () => {},
+        ),
       showChat: (workspaceId) =>
         setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: null }, 'chat'),
       addComment: (comment) =>

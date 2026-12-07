@@ -29,6 +29,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Navegar pelos arquivos do worktree; abrir um arquivo numa aba ao lado das sessões (markdown e HTML com alternância para o código) | painel direito → All files e Artifacts |
 | Terminal de verdade no worktree (vários), com o seu shell | dock embaixo do painel direito |
 | Rodar o script `run` (com `$PORT` do workspace) e parar; rodar o setup de novo e ver a saída | dock → Run e Setup |
+| Criar o pull request (ou rascunho), enviar mudanças novas, ver checks, revisores e commits, e fazer o merge | topo do painel direito e aba "PR #n" |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
 
@@ -49,6 +50,7 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no 
 - **O texto do agente é markdown** (`react-markdown`, sem HTML embutido). Imagens viram links: carregadas sozinhas, poderiam vazar dados pela URL.
 - **HTML do agente não é confiável:** é mostrado num `iframe` sem scripts e com uma CSP que não deixa carregar nada de fora.
 - **O painel direito se atualiza sozinho** quando uma ferramenta termina, o turno muda ou a janela ganha foco; há também o botão de atualizar. Comentários ainda não enviados ficam só na memória da aba.
+- **Tudo que sai da máquina pede confirmação** (criar PR, push, merge) e diz para onde vai.
 - **Telas estreitas** (até 1100 px) mostram um alternador entre Chat e "Changes & files".
 - **Nada falso na tela:** o que o daemon ainda não faz não aparece.
 - **Idioma:** a interface e as mensagens de erro do daemon estão em inglês.
@@ -57,7 +59,7 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no 
 
 O protótipo clicável (dados falsos) está no histórico, no commit `d99a466`. Voltam quando o daemon tiver o backend:
 
-- **M4:** pull request (criar, aba com checks e merge) e conta do GitHub.
+- **M4:** tela da conta do GitHub (hoje o login é o do `gh`, feito no terminal).
 - **Sem milestone:** a faixa "Parallel runs" do Overview (precisa de um histórico de estados que o daemon não grava; no lugar há "Agents at work") e as configurações que não tinham efeito (notificações, variáveis de ambiente, MCP, limite de agentes etc.).
 
 O CSS dessas telas continua em `ui/src/index.css`.

@@ -38,7 +38,9 @@ export function Sidebar() {
           <StateIcon state={ds} done={w.status === 'done'} />
         </span>
         <span className="ws-name">{w.name}</span>
-        <span className="ws-state mono">{shortState[ds]}</span>
+        <span className="ws-state mono">
+          {shortState[ds] || (w.pullRequest ? `#${w.pullRequest.number}` : '')}
+        </span>
         <span className="ws-sub">
           {repo === 'all' ? `${repoName(repositories, w.repositoryId)} · ` : ''}
           {w.branch}
