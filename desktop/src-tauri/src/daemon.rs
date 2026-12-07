@@ -16,6 +16,8 @@ const WAIT: Duration = Duration::from_secs(15);
 pub struct Connection {
     url: String,
     token: String,
+    /// O daemon no ar é de uma versão anterior do app e não foi trocado: há agente trabalhando.
+    outdated: bool,
 }
 
 /// O último daemon que o app subiu: serve para trocá-lo quando o app é atualizado.
@@ -44,17 +46,18 @@ pub fn ensure() -> Result<Connection, String> {
         match outdated(&data, build) {
             // Não interrompe um agente trabalhando: a troca fica para a próxima abertura.
             Some(pid) if !busy(port, &data) => stop(pid, port)?,
-            _ => return connection(port, &data),
+            pid => return connection(port, &data, pid.is_some()),
         }
     }
     start(&binary, &data, port, build)?;
-    connection(port, &data)
+    connection(port, &data, false)
 }
 
-fn connection(port: u16, data: &Path) -> Result<Connection, String> {
+fn connection(port: u16, data: &Path, outdated: bool) -> Result<Connection, String> {
     Ok(Connection {
         url: format!("http://127.0.0.1:{port}"),
         token: token(data)?,
+        outdated,
     })
 }
 

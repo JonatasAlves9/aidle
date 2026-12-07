@@ -2372,6 +2372,11 @@ button.lane:hover .lane-name {
   overflow-wrap: anywhere;
 }
 
+.notice-list {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
 .notice[data-tone='negative'] {
   border-color: var(--negative);
 }
