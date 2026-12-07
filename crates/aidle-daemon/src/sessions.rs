@@ -1,0 +1,750 @@
+//! Sessões do agente: cada sessão com processo vivo tem uma task ("ator") que é dona do
+//! `AgentProcess`. Os comandos chegam por canal; os eventos do agente são gravados em
+//! `session_events` **antes** de serem publicados no bus (o `id` do banco é o `lastEventId`).
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use aidle_agent::{AgentEvent, AgentPermissionMode, AgentProcess, PermissionDecision, StartOpts};
+use aidle_store::{
+    EventType, NewSession, PermissionMode, Session, SessionEvent, SessionPatch, SessionState,
+    Workspace, WorkspaceState,
+};
+use serde_json::{Value, json};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::bus::ServerEvent;
+use crate::core::Core;
+use crate::error::{CoreError, Result};
+
+/// Quanto esperar um processo morrer ao cancelar, arquivar ou desligar.
+const KILL_TIMEOUT: Duration = Duration::from_secs(10);
+
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+/// Vazio é "o padrão do agente"; o resto precisa ser um nível conhecido.
+fn valid_effort(effort: Option<String>) -> Result<Option<String>> {
+    match effort.filter(|e| !e.trim().is_empty()) {
+        Some(e) if !EFFORTS.contains(&e.as_str()) => {
+            Err(CoreError::Invalid(format!("unknown effort level: {e}")))
+        }
+        other => Ok(other),
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct NewSessionRequest {
+    pub workspace_id: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// Vazio usa `ask`.
+    pub permission_mode: Option<PermissionMode>,
+    pub title: Option<String>,
+}
+
+enum SessionCmd {
+    Send(String),
+    Respond {
+        request_id: String,
+        decision: PermissionDecision,
+        reply: oneshot::Sender<Result<()>>,
+    },
+    /// Mata o processo. `announce` grava o evento "cancelado" se havia um turno em andamento.
+    Kill {
+        announce: bool,
+        ack: oneshot::Sender<()>,
+    },
+}
+
+pub(crate) struct LiveSession {
+    tx: mpsc::UnboundedSender<SessionCmd>,
+    /// Há um turno em andamento (da chamada de `send_message` até o fim do turno).
+    busy: bool,
+}
+
+pub(crate) type Live = Mutex<HashMap<String, LiveSession>>;
+
+fn agent_mode(m: PermissionMode) -> AgentPermissionMode {
+    match m {
+        PermissionMode::Ask => AgentPermissionMode::Ask,
+        PermissionMode::Plan => AgentPermissionMode::Plan,
+        PermissionMode::AcceptEdits => AgentPermissionMode::AcceptEdits,
+    }
+}
+
+fn stored_mode(m: AgentPermissionMode) -> PermissionMode {
+    match m {
+        AgentPermissionMode::Ask => PermissionMode::Ask,
+        AgentPermissionMode::Plan => PermissionMode::Plan,
+        AgentPermissionMode::AcceptEdits => PermissionMode::AcceptEdits,
+    }
+}
+
+fn decision_name(d: &PermissionDecision) -> &'static str {
+    match d {
+        PermissionDecision::Allow | PermissionDecision::Answer { .. } => "allow",
+        PermissionDecision::AllowAlways => "always",
+        PermissionDecision::Deny { .. } => "deny",
+    }
+}
+
+impl Core {
+    // ── consultas ───────────────────────────────────────────────────────────────────────
+
+    pub async fn get_session(&self, id: &str) -> Result<Session> {
+        let id = id.to_string();
+        self.db(move |s| s.get_session(&id)).await
+    }
+
+    /// Todas as sessões, das mais antigas às mais novas (a UI agrupa por workspace).
+    pub async fn list_all_sessions(&self) -> Result<Vec<Session>> {
+        self.db(|s| s.list_all_sessions()).await
+    }
+
+    /// Maior `id` de evento gravado (0 se não houver nenhum).
+    pub async fn last_event_id(&self) -> Result<i64> {
+        self.db(|s| s.last_event_id()).await
+    }
+
+    /// Eventos de todas as sessões com `id > after_id` (replay do WebSocket).
+    pub async fn list_events_after(&self, after_id: i64, limit: u32) -> Result<Vec<SessionEvent>> {
+        self.db(move |s| s.list_events_after(after_id, limit)).await
+    }
+
+    pub async fn list_sessions(&self, workspace_id: &str) -> Result<Vec<Session>> {
+        let id = workspace_id.to_string();
+        self.db(move |s| s.list_sessions(&id)).await
+    }
+
+    /// Eventos com `id > after_id`, em ordem.
+    pub async fn list_session_events(
+        &self,
+        id: &str,
+        after_id: i64,
+        limit: u32,
+    ) -> Result<Vec<SessionEvent>> {
+        let id = id.to_string();
+        self.db(move |s| s.list_events(&id, after_id, limit)).await
+    }
+
+    pub async fn session_cost_usd(&self, id: &str) -> Result<f64> {
+        let id = id.to_string();
+        self.db(move |s| s.session_cost_usd(&id)).await
+    }
+
+    pub async fn pending_permissions(&self, id: &str) -> Result<Vec<SessionEvent>> {
+        let id = id.to_string();
+        self.db(move |s| s.pending_permission_requests(&id)).await
+    }
+
+    // ── comandos ────────────────────────────────────────────────────────────────────────
+
+    /// Cria a sessão (sem processo: ele só nasce na primeira mensagem).
+    pub async fn create_session(&self, req: NewSessionRequest) -> Result<Session> {
+        let ws = self.get_workspace(&req.workspace_id).await?;
+        ensure_ready(&ws)?;
+        let new = NewSession {
+            workspace_id: ws.id,
+            agent: self.agent.id().into(),
+            model: req.model.filter(|m| !m.trim().is_empty()),
+            effort: valid_effort(req.effort)?,
+            permission_mode: req.permission_mode.unwrap_or(PermissionMode::Ask),
+            title: req.title.filter(|t| !t.trim().is_empty()),
+        };
+        let s = self.db(move |s| s.create_session(new)).await?;
+        self.bus.publish(ServerEvent::SessionUpdated(s.clone()));
+        Ok(s)
+    }
+
+    /// Altera título, modelo ou modo. Modelo e modo só valem para um processo novo, então só
+    /// podem mudar entre turnos; o processo ocioso é encerrado e a próxima mensagem o reabre
+    /// com `--resume`.
+    pub async fn update_session(&self, id: &str, patch: SessionPatch) -> Result<Session> {
+        let session = self.get_session(id).await?;
+        if session.state == SessionState::Archived {
+            return Err(CoreError::Conflict("the session is archived".into()));
+        }
+        let mut patch = patch;
+        if let Some(effort) = patch.effort.take() {
+            patch.effort = Some(valid_effort(effort)?);
+        }
+        let changes_process =
+            patch.model.is_some() || patch.effort.is_some() || patch.permission_mode.is_some();
+        if changes_process {
+            if matches!(
+                session.state,
+                SessionState::Running | SessionState::WaitingForUser
+            ) {
+                return Err(CoreError::Conflict(
+                    "wait for the turn to finish before changing model, effort or mode".into(),
+                ));
+            }
+            self.kill_live(id, false).await;
+        }
+        let sid = id.to_string();
+        let updated = self.db(move |s| s.update_session(&sid, patch)).await?;
+        self.bus
+            .publish(ServerEvent::SessionUpdated(updated.clone()));
+        Ok(updated)
+    }
+
+    /// Exclui a sessão e a conversa. Arquivar primeiro faz um envio concorrente ser recusado e
+    /// avisa os clientes; só depois de o agente sair as linhas são apagadas.
+    pub async fn delete_session(&self, id: &str) -> Result<()> {
+        self.set_session_state(id, SessionState::Archived).await?;
+        self.kill_live(id, false).await;
+        let sid = id.to_string();
+        self.db(move |s| s.delete_session(&sid)).await
+    }
+
+    /// Envia uma mensagem do usuário e volta logo; a resposta chega como eventos.
+    pub async fn send_message(&self, id: &str, text: &str) -> Result<()> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(CoreError::Invalid("the message is empty".into()));
+        }
+        let session = self.get_session(id).await?;
+        if session.state == SessionState::Archived {
+            return Err(CoreError::Conflict("the session is archived".into()));
+        }
+        let ws = self.get_workspace(&session.workspace_id).await?;
+        ensure_ready(&ws)?;
+
+        let cmd = SessionCmd::Send(text.to_string());
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cmd = Some(cmd);
+        if let Some(l) = live.get_mut(id) {
+            if l.busy {
+                return Err(CoreError::Conflict(
+                    "the session is busy with another turn".into(),
+                ));
+            }
+            match l.tx.send(cmd.take().expect("cmd")) {
+                Ok(()) => l.busy = true,
+                // o ator já terminou e a entrada ficou velha: reabre abaixo
+                Err(e) => cmd = Some(e.0),
+            }
+        }
+        if let Some(cmd) = cmd {
+            let process = self.agent.start(StartOpts {
+                cwd: PathBuf::from(&ws.path),
+                model: session.model.clone(),
+                effort: session.effort.clone(),
+                permission_mode: agent_mode(session.permission_mode),
+                resume: session.agent_session_id.clone(),
+                partial_messages: true,
+            })?;
+            let (tx, rx) = mpsc::unbounded_channel();
+            tx.send(cmd).expect("canal recém-criado");
+            live.insert(id.to_string(), LiveSession { tx, busy: true });
+            let actor = Actor {
+                core: self.clone(),
+                session_id: id.to_string(),
+                resumed: session.agent_session_id.clone(),
+                process,
+                rx,
+                turn_open: false,
+                pending: HashSet::new(),
+                partial: String::new(),
+                kill: None,
+                acks: vec![],
+                registered: true,
+                saw_started: false,
+                known_agent_id: session.agent_session_id,
+            };
+            tokio::spawn(actor.run());
+        }
+        Ok(())
+    }
+
+    /// Interrompe o turno em andamento (mata o processo). Idempotente: sem processo, não faz nada.
+    pub async fn cancel_session(&self, id: &str) -> Result<()> {
+        self.get_session(id).await?;
+        self.kill_live(id, true).await;
+        Ok(())
+    }
+
+    /// Responde a um pedido de permissão pendente.
+    pub async fn respond_permission(
+        &self,
+        id: &str,
+        request_id: &str,
+        decision: PermissionDecision,
+    ) -> Result<()> {
+        let tx = self
+            .live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .map(|l| l.tx.clone())
+            .ok_or_else(|| {
+                CoreError::NotFound(
+                    "the request is no longer active (the agent has stopped)".into(),
+                )
+            })?;
+        let (reply, rx) = oneshot::channel();
+        tx.send(SessionCmd::Respond {
+            request_id: request_id.into(),
+            decision,
+            reply,
+        })
+        .map_err(|_| CoreError::NotFound("the session is not running".into()))?;
+        rx.await
+            .map_err(|_| CoreError::Internal("the session ended before answering".into()))?
+    }
+
+    /// Encerra o processo de uma sessão e espera. `announce` registra o cancelamento.
+    async fn kill_live(&self, id: &str, announce: bool) {
+        let tx = self
+            .live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .map(|l| l.tx.clone());
+        if let Some(tx) = tx {
+            let (ack, rx) = oneshot::channel();
+            if tx.send(SessionCmd::Kill { announce, ack }).is_ok() {
+                let _ = tokio::time::timeout(KILL_TIMEOUT, rx).await;
+            }
+        }
+    }
+
+    /// Quantas sessões têm processo vivo agora.
+    pub fn live_count(&self) -> usize {
+        self.live.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    /// Encerra os agentes de um workspace (antes de remover o worktree, que o agente usa como cwd).
+    pub async fn stop_workspace_sessions(&self, workspace_id: &str) -> Result<()> {
+        for s in self.list_sessions(workspace_id).await? {
+            self.kill_live(&s.id, false).await;
+        }
+        Ok(())
+    }
+
+    /// Desligamento: encerra todos os agentes. O estado no banco é acertado na próxima partida
+    /// (`reconcile_sessions`).
+    pub async fn shutdown_sessions(&self) {
+        let ids: Vec<String> = self
+            .live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .cloned()
+            .collect();
+        for id in ids {
+            self.kill_live(&id, false).await;
+        }
+    }
+
+    /// Partida do daemon: sessões `running` ou `waiting_for_user` não têm mais processo. Voltam
+    /// a `idle`, registram a interrupção e expiram os pedidos de permissão que ficaram abertos
+    /// (o agente retomado não os enxerga mais: ver `docs/spikes/m1-claude-stream.md`).
+    pub async fn reconcile_sessions(&self) -> Result<usize> {
+        let affected = self.db(|s| s.reset_live_sessions()).await?;
+        for s in &affected {
+            for req in self.pending_permissions(&s.id).await? {
+                let payload = json!({"requestId": req.payload["requestId"], "decision": "expired"});
+                self.emit(&s.id, EventType::PermissionResolved, payload)
+                    .await?;
+            }
+            self.emit(
+                &s.id,
+                EventType::Status,
+                json!({"state": "interrupted", "reason": "daemon_restarted"}),
+            )
+            .await?;
+            self.bus.publish(ServerEvent::SessionUpdated(s.clone()));
+        }
+        Ok(affected.len())
+    }
+
+    // ── gravação e publicação ───────────────────────────────────────────────────────────
+
+    pub(crate) async fn emit(
+        &self,
+        session_id: &str,
+        ty: EventType,
+        payload: Value,
+    ) -> Result<SessionEvent> {
+        let sid = session_id.to_string();
+        let ev = self.db(move |s| s.append_event(&sid, ty, &payload)).await?;
+        self.bus.publish(ServerEvent::SessionEvent(ev.clone()));
+        Ok(ev)
+    }
+
+    async fn set_session_state(&self, id: &str, state: SessionState) -> Result<Session> {
+        let sid = id.to_string();
+        let s = self.db(move |s| s.set_session_state(&sid, state)).await?;
+        self.bus.publish(ServerEvent::SessionUpdated(s.clone()));
+        Ok(s)
+    }
+}
+
+fn ensure_ready(ws: &Workspace) -> Result<()> {
+    if ws.state == WorkspaceState::Ready {
+        Ok(())
+    } else {
+        Err(CoreError::Conflict(format!(
+            "the workspace is not ready (state: {})",
+            ws.state
+        )))
+    }
+}
+
+/// Dono de um processo de agente.
+struct Actor {
+    core: Core,
+    session_id: String,
+    process: AgentProcess,
+    rx: mpsc::UnboundedReceiver<SessionCmd>,
+    /// Havia `agent_session_id` ao abrir: se o processo morrer sem sequer iniciar, a retomada falhou.
+    resumed: Option<String>,
+    known_agent_id: Option<String>,
+    saw_started: bool,
+    turn_open: bool,
+    pending: HashSet<String>,
+    /// Texto em streaming ainda sem a mensagem completa: gravado se o turno for interrompido.
+    partial: String,
+    /// `Some(announce)` quando pedimos a morte do processo.
+    kill: Option<bool>,
+    acks: Vec<oneshot::Sender<()>>,
+    /// Ainda estamos no registro de sessões vivas.
+    registered: bool,
+}
+
+impl Actor {
+    async fn run(mut self) {
+        loop {
+            tokio::select! {
+                cmd = self.rx.recv() => match cmd {
+                    Some(c) => self.on_cmd(c).await,
+                    // todos os remetentes sumiram: o daemon está desmontando
+                    None => self.process.cancel(),
+                },
+                ev = self.process.next_event() => match ev {
+                    Some(ev) => if self.on_event(ev).await { break },
+                    None => break,
+                },
+            }
+        }
+        // A entrada sai do registro antes dos avisos, para um `send_message` seguinte reabrir.
+        self.deregister();
+        for ack in self.acks.drain(..) {
+            let _ = ack.send(());
+        }
+    }
+
+    async fn on_cmd(&mut self, cmd: SessionCmd) {
+        match cmd {
+            SessionCmd::Send(text) => {
+                self.turn_open = true;
+                self.log(
+                    self.core
+                        .emit(
+                            &self.session_id,
+                            EventType::UserMessage,
+                            json!({"text": text}),
+                        )
+                        .await,
+                );
+                self.state(SessionState::Running).await;
+                if self.process.send(&text).is_err() {
+                    // o processo já morreu; o `Exited` que vem a seguir cuida do estado
+                    tracing::warn!(session = %self.session_id, "stdin do agente indisponível");
+                }
+            }
+            SessionCmd::Respond {
+                request_id,
+                decision,
+                reply,
+            } => {
+                let name = decision_name(&decision);
+                let answers = match &decision {
+                    PermissionDecision::Answer { answers } => Some(answers.clone()),
+                    _ => None,
+                };
+                let result = self
+                    .process
+                    .respond_permission(&request_id, decision)
+                    .map_err(CoreError::from);
+                if result.is_ok() {
+                    self.pending.remove(&request_id);
+                    let mut payload = json!({"requestId": request_id, "decision": name});
+                    if let Some(answers) = answers {
+                        payload["answers"] = json!(answers);
+                    }
+                    self.log(
+                        self.core
+                            .emit(&self.session_id, EventType::PermissionResolved, payload)
+                            .await,
+                    );
+                    if self.pending.is_empty() {
+                        self.state(SessionState::Running).await;
+                    }
+                }
+                let _ = reply.send(result);
+            }
+            SessionCmd::Kill { announce, ack } => {
+                self.acks.push(ack);
+                self.kill.get_or_insert(announce);
+                self.process.cancel();
+            }
+        }
+    }
+
+    /// O que já tinha chegado de uma resposta interrompida não some da conversa.
+    async fn save_partial(&mut self) {
+        let text = std::mem::take(&mut self.partial);
+        if !text.trim().is_empty() {
+            let p = json!({"messageId": null, "text": text});
+            self.log(
+                self.core
+                    .emit(&self.session_id, EventType::AssistantMessage, p)
+                    .await,
+            );
+        }
+    }
+
+    /// Devolve `true` quando o processo terminou.
+    async fn on_event(&mut self, ev: AgentEvent) -> bool {
+        let id = self.session_id.clone();
+        match ev {
+            AgentEvent::Started {
+                agent_session_id, ..
+            } => {
+                self.saw_started = true;
+                if self.known_agent_id.as_deref() != Some(agent_session_id.as_str()) {
+                    let (sid, aid) = (id.clone(), agent_session_id.clone());
+                    if let Ok(s) = self
+                        .core
+                        .db(move |s| s.set_agent_session_id(&sid, &aid))
+                        .await
+                    {
+                        self.core.bus.publish(ServerEvent::SessionUpdated(s));
+                    }
+                    self.known_agent_id = Some(agent_session_id);
+                }
+            }
+            // Dirigimos o estado pelos nossos próprios eventos.
+            AgentEvent::StateChanged { .. } => {}
+            AgentEvent::PermissionModeChanged { mode } => {
+                let patch = SessionPatch {
+                    permission_mode: Some(stored_mode(mode)),
+                    ..Default::default()
+                };
+                let sid = id.clone();
+                // Só o registro muda: o processo vivo já está no modo novo.
+                if let Ok(s) = self.core.db(move |s| s.update_session(&sid, patch)).await {
+                    self.core.bus.publish(ServerEvent::SessionUpdated(s));
+                }
+            }
+            AgentEvent::AssistantMessage { message_id, text } => {
+                self.partial.clear();
+                let p = json!({"messageId": message_id, "text": text});
+                self.log(self.core.emit(&id, EventType::AssistantMessage, p).await);
+            }
+            AgentEvent::ToolUse {
+                tool_use_id,
+                name,
+                input,
+            } => {
+                let p = json!({"toolUseId": tool_use_id, "name": name, "input": input});
+                self.log(self.core.emit(&id, EventType::ToolUse, p).await);
+            }
+            AgentEvent::ToolResult {
+                tool_use_id,
+                is_error,
+                content,
+            } => {
+                let p = json!({"toolUseId": tool_use_id, "isError": is_error, "content": content});
+                self.log(self.core.emit(&id, EventType::ToolResult, p).await);
+            }
+            AgentEvent::PermissionRequest {
+                request_id,
+                tool_use_id,
+                tool_name,
+                input,
+                description,
+                suggestions,
+            } => {
+                self.pending.insert(request_id.clone());
+                let p = json!({"requestId": request_id, "toolUseId": tool_use_id, "toolName": tool_name,
+                    "input": input, "description": description, "suggestions": suggestions});
+                self.log(self.core.emit(&id, EventType::PermissionRequest, p).await);
+                self.state(SessionState::WaitingForUser).await;
+            }
+            AgentEvent::TextDelta { text } => {
+                self.partial.push_str(&text);
+                self.core.bus.publish(ServerEvent::SessionDelta {
+                    session_id: id,
+                    text,
+                });
+            }
+            AgentEvent::TurnFinished {
+                ok,
+                error,
+                turn_cost_usd,
+                usage,
+                context,
+                limits,
+                api_key_source,
+                mcp_servers,
+            } => {
+                self.turn_open = false;
+                self.save_partial().await;
+                // Libera o próximo turno antes de anunciar `idle`: quem reage ao evento já pode enviar.
+                self.set_busy(false);
+                let p = json!({"ok": ok, "turnCostUsd": turn_cost_usd, "inputTokens": usage.input_tokens,
+                    "outputTokens": usage.output_tokens, "cacheReadTokens": usage.cache_read_tokens,
+                    "cacheCreationTokens": usage.cache_creation_tokens,
+                    "contextTokens": context.tokens, "contextWindow": context.window,
+                    "limits": limits.map(|l| json!({"fiveHour": l.five_hour, "sevenDay": l.seven_day})),
+                    "apiKeySource": api_key_source, "mcpServers": mcp_servers});
+                self.log(self.core.emit(&id, EventType::Usage, p).await);
+                if let Some(msg) = error {
+                    self.log(
+                        self.core
+                            .emit(&id, EventType::Error, json!({"message": msg}))
+                            .await,
+                    );
+                }
+                self.state(if ok {
+                    SessionState::Idle
+                } else {
+                    SessionState::Failed
+                })
+                .await;
+            }
+            AgentEvent::Exited { code, stderr_tail } => {
+                self.on_exit(code, &stderr_tail).await;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// O processo terminou. Enquanto um turno está aberto a sessão continua "ocupada" no
+    /// registro; o estado final só é publicado **depois** de sair dele, para quem reagir ao
+    /// evento já poder enviar a próxima mensagem (que abre um processo novo).
+    async fn on_exit(&mut self, code: Option<i32>, stderr_tail: &str) {
+        let id = self.session_id.clone();
+        self.save_partial().await;
+        for request_id in std::mem::take(&mut self.pending) {
+            let p = json!({"requestId": request_id, "decision": "expired"});
+            self.log(self.core.emit(&id, EventType::PermissionResolved, p).await);
+        }
+        let final_state = match (self.kill, self.turn_open) {
+            // pedimos a morte durante um turno
+            (Some(announce), true) => {
+                if announce {
+                    let p = json!({"state": "cancelled"});
+                    self.log(self.core.emit(&id, EventType::Status, p).await);
+                }
+                Some(SessionState::Idle)
+            }
+            // morte pedida entre turnos, ou processo ocioso que caiu: nada a anunciar
+            (Some(_), false) => None,
+            (None, false) => {
+                tracing::debug!(session = %id, "agente ocioso terminou (código {code:?})");
+                None
+            }
+            // morreu sozinho no meio de um turno
+            (None, true) => {
+                let mut msg = format!(
+                    "the agent exited unexpectedly (code {})",
+                    code.map_or("?".into(), |c| c.to_string())
+                );
+                if !stderr_tail.is_empty() {
+                    msg = format!("{msg}: {stderr_tail}");
+                }
+                // A retomada falhou antes de o agente iniciar: esquece a conversa antiga.
+                if self.resumed.is_some() && !self.saw_started {
+                    let sid = id.clone();
+                    if let Ok(s) = self.core.db(move |s| s.clear_agent_session_id(&sid)).await {
+                        self.core.bus.publish(ServerEvent::SessionUpdated(s));
+                    }
+                    msg.push_str(" — the previous conversation could not be resumed; the next message starts a new one");
+                }
+                let p = json!({"message": msg});
+                self.log(self.core.emit(&id, EventType::Error, p).await);
+                Some(SessionState::Failed)
+            }
+        };
+        self.turn_open = false;
+
+        let updated = match final_state {
+            Some(state) => {
+                let sid = id.clone();
+                self.core
+                    .db(move |s| s.set_session_state(&sid, state))
+                    .await
+                    .ok()
+            }
+            None => None,
+        };
+        self.deregister();
+        if let Some(s) = updated {
+            self.core.bus.publish(ServerEvent::SessionUpdated(s));
+        }
+        self.drain().await;
+    }
+
+    /// Comandos que entraram na fila quando o processo já estava saindo. Nada some em silêncio.
+    async fn drain(&mut self) {
+        while let Ok(cmd) = self.rx.try_recv() {
+            match cmd {
+                SessionCmd::Send(text) => {
+                    let id = self.session_id.clone();
+                    let p = json!({"text": text});
+                    self.log(self.core.emit(&id, EventType::UserMessage, p).await);
+                    let p = json!({"message": "the agent exited before receiving the message; send it again"});
+                    self.log(self.core.emit(&id, EventType::Error, p).await);
+                    self.state(SessionState::Failed).await;
+                }
+                SessionCmd::Respond { reply, .. } => {
+                    let _ = reply.send(Err(CoreError::NotFound(
+                        "the request is no longer active (the agent has stopped)".into(),
+                    )));
+                }
+                SessionCmd::Kill { ack, .. } => self.acks.push(ack),
+            }
+        }
+    }
+
+    fn deregister(&mut self) {
+        // Só removemos a nossa entrada uma vez: depois disso outro ator pode ocupar a chave.
+        if std::mem::take(&mut self.registered) {
+            self.core
+                .live
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.session_id);
+        }
+    }
+
+    fn set_busy(&self, busy: bool) {
+        if let Some(l) = self
+            .core
+            .live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_mut(&self.session_id)
+        {
+            l.busy = busy;
+        }
+    }
+
+    async fn state(&self, state: SessionState) {
+        let r = self.core.set_session_state(&self.session_id, state).await;
+        self.log(r.map(|_| ()));
+    }
+
+    fn log<T>(&self, r: Result<T>) {
+        if let Err(e) = r {
+            tracing::warn!(session = %self.session_id, "falha ao registrar: {e}");
+        }
+    }
+}

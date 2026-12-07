@@ -2,7 +2,7 @@
 
 Orquestrador open source para rodar vários agentes de código em paralelo, cada um isolado num git worktree.
 
-> Status: esqueleto do M0 pronto e validado só no macOS (o CI ainda não rodou); spike M1 concluído. O daemon só tem `/health`. Veja `docs/roadmap.md`.
+> Status: núcleo local do M2 pronto (daemon e UI), validado só no macOS. Veja `docs/roadmap.md`.
 
 ## Decisões já tomadas
 
@@ -23,7 +23,7 @@ Orquestrador open source para rodar vários agentes de código em paralelo, cada
 |---|---|
 | `crates/aidle-daemon` | Daemon headless (Rust) |
 | `ui/` | UI web (Vite + React + TS) |
-| `desktop/` | Shell Tauri (a fazer, M4) |
+| `desktop/` | App desktop, um shell Tauri ([como gerar](desktop/README.md)) |
 | `spikes/` | Experimentos descartáveis |
 | `docs/` | Design, roadmap e ADRs |
 
@@ -34,7 +34,8 @@ Para rodar e testar, veja [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - [`docs/architecture.md`](docs/architecture.md): componentes, processos e protocolos
 - [`docs/domain-model.md`](docs/domain-model.md): entidades e schema SQLite
 - [`docs/roadmap.md`](docs/roadmap.md): milestones
-- [`docs/ui-prototype.md`](docs/ui-prototype.md): protótipo clicável da UI e decisões de design
+- [`docs/ui.md`](docs/ui.md): a UI web, o que ela faz e decisões de design
+- [`docs/api.md`](docs/api.md): API local do daemon
 - [`docs/spikes/m1-claude-stream.md`](docs/spikes/m1-claude-stream.md): resultado do spike do Claude Code
 - [`docs/adr/`](docs/adr): registros de decisão
 

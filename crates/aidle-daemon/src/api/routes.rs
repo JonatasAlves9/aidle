@@ -1,0 +1,533 @@
+use std::path::PathBuf;
+
+use aidle_agent::PermissionDecision;
+use aidle_host::MergeMethod;
+use aidle_store::{RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter};
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use serde::Deserialize;
+
+use super::AppState;
+use super::dto::*;
+use super::error::{ApiError, ApiResult};
+use crate::attachments::AttachmentDto;
+use crate::core::Core;
+use crate::error::CoreError;
+use crate::files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
+use crate::pull_requests::{NewPullRequestRequest, PullRequestStatusDto};
+use crate::sessions::NewSessionRequest;
+use crate::terminals::{NewTerminalRequest, Terminal, TerminalKind};
+use crate::workspaces::NewWorkspaceRequest;
+
+type Body<T> = Result<Json<T>, JsonRejection>;
+
+fn body<T>(b: Body<T>) -> ApiResult<T> {
+    Ok(b?.0)
+}
+
+/// Limite padrão e máximo de eventos por página.
+const EVENTS_DEFAULT: u32 = 500;
+const EVENTS_MAX: u32 = 2000;
+
+/// Sessão com o custo e os pedidos pendentes.
+pub(super) async fn session_view(core: &Core, s: Session) -> ApiResult<SessionDto> {
+    let cost = core.session_cost_usd(&s.id).await?;
+    let pending = core.pending_permissions(&s.id).await?;
+    Ok(SessionDto::new(s, cost, pending))
+}
+
+async fn session_views(core: &Core, sessions: Vec<Session>) -> ApiResult<Vec<SessionDto>> {
+    let mut out = Vec::with_capacity(sessions.len());
+    for s in sessions {
+        out.push(session_view(core, s).await?);
+    }
+    Ok(out)
+}
+
+// ── snapshot ────────────────────────────────────────────────────────────────────────────
+
+pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>> {
+    let core = &st.core;
+    // Lido antes do resto: o que mudar depois chega pelo WebSocket com id maior.
+    let last_event_id = core.last_event_id().await?;
+    let repositories = core.list_repositories().await?;
+    let workspaces = core.list_workspaces(WorkspaceFilter::default()).await?;
+    let sessions = core
+        .list_all_sessions()
+        .await?
+        .into_iter()
+        .filter(|s| s.state != SessionState::Archived)
+        .collect();
+    Ok(Json(SnapshotDto {
+        last_event_id,
+        repositories: repositories.into_iter().map(Into::into).collect(),
+        workspaces: workspaces.into_iter().map(Into::into).collect(),
+        sessions: session_views(core, sessions).await?,
+    }))
+}
+
+// ── repositórios ────────────────────────────────────────────────────────────────────────
+
+pub async fn list_repositories(State(st): State<AppState>) -> ApiResult<Json<Vec<RepositoryDto>>> {
+    let v = st.core.list_repositories().await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+pub async fn register_repository(
+    State(st): State<AppState>,
+    b: Body<RegisterRepositoryBody>,
+) -> ApiResult<(StatusCode, Json<RepositoryDto>)> {
+    let path = PathBuf::from(body(b)?.path);
+    if !path.is_absolute() {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid",
+            "use um caminho absoluto",
+        ));
+    }
+    let repo = st.core.register_repository(&path).await?;
+    Ok((StatusCode::CREATED, Json(repo.into())))
+}
+
+pub async fn get_repository(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<RepositoryDto>> {
+    Ok(Json(st.core.get_repository(&id).await?.into()))
+}
+
+pub async fn list_branches(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(st.core.list_branches(&id).await?))
+}
+
+pub async fn update_repository(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<RepositoryPatchBody>,
+) -> ApiResult<Json<RepositoryDto>> {
+    let b = body(b)?;
+    let patch = RepositoryPatch {
+        name: b.name,
+        remote_url: None,
+        default_branch: b.default_branch,
+        setup_script: b.setup_script,
+        run_script: b.run_script,
+        archive_script: b.archive_script,
+        copy_files: b.copy_files,
+    };
+    Ok(Json(st.core.update_repository(&id, patch).await?.into()))
+}
+
+pub async fn delete_repository(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.delete_repository(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ── anexos ──────────────────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct AttachmentQuery {
+    name: String,
+}
+
+pub async fn add_attachment(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    query: Result<Query<AttachmentQuery>, QueryRejection>,
+    data: Result<Bytes, BytesRejection>,
+) -> ApiResult<(StatusCode, Json<AttachmentDto>)> {
+    let name = query?.0.name;
+    let data = data.map_err(|_| {
+        ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "invalid",
+            "the file is larger than 10 MB",
+        )
+    })?;
+    let saved = st.core.add_attachment(&id, &name, data.to_vec()).await?;
+    Ok((StatusCode::CREATED, Json(saved)))
+}
+
+// ── workspaces ──────────────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceQuery {
+    repository_id: Option<String>,
+    #[serde(default)]
+    include_archived: bool,
+}
+
+pub async fn list_workspaces(
+    State(st): State<AppState>,
+    q: Result<Query<WorkspaceQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<WorkspaceDto>>> {
+    let q = q?.0;
+    let v = st
+        .core
+        .list_workspaces(WorkspaceFilter {
+            repository_id: q.repository_id,
+            include_archived: q.include_archived,
+        })
+        .await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+pub async fn create_workspace(
+    State(st): State<AppState>,
+    b: Body<CreateWorkspaceBody>,
+) -> ApiResult<(StatusCode, Json<WorkspaceDto>)> {
+    let b = body(b)?;
+    let ws = st
+        .core
+        .create_workspace(NewWorkspaceRequest {
+            repository_id: b.repository_id,
+            name: b.name,
+            base_branch: b.base_branch,
+            branch: b.branch,
+        })
+        .await?;
+    // 202: o worktree e o setup continuam em segundo plano.
+    Ok((StatusCode::ACCEPTED, Json(ws.into())))
+}
+
+pub async fn get_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<WorkspaceDto>> {
+    Ok(Json(st.core.get_workspace(&id).await?.into()))
+}
+
+pub async fn update_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<WorkspacePatchBody>,
+) -> ApiResult<Json<WorkspaceDto>> {
+    let status = body(b)?.status;
+    Ok(Json(
+        st.core.set_workspace_status(&id, status).await?.into(),
+    ))
+}
+
+pub async fn retry_setup(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<(StatusCode, Json<WorkspaceDto>)> {
+    let ws = st.core.retry_workspace_setup(&id).await?;
+    Ok((StatusCode::ACCEPTED, Json(ws.into())))
+}
+
+pub async fn archive_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Result<Option<Json<ArchiveBody>>, JsonRejection>,
+) -> ApiResult<Json<ArchiveResponse>> {
+    // o corpo é opcional: sem ele, `force = false`
+    let force = b?.and_then(|Json(b)| b.force).unwrap_or(false);
+    let out = st.core.archive_workspace(&id, force).await?;
+    Ok(Json(ArchiveResponse {
+        workspace: out.workspace.into(),
+        warning: out.warning,
+    }))
+}
+
+// ── sessões ─────────────────────────────────────────────────────────────────────────────
+
+pub async fn list_sessions(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> ApiResult<Json<Vec<SessionDto>>> {
+    st.core.get_workspace(&workspace_id).await?; // 404 se não existe
+    let v = st.core.list_sessions(&workspace_id).await?;
+    Ok(Json(session_views(&st.core, v).await?))
+}
+
+pub async fn create_session(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+    b: Body<CreateSessionBody>,
+) -> ApiResult<(StatusCode, Json<SessionDto>)> {
+    let b = body(b)?;
+    let s = st
+        .core
+        .create_session(NewSessionRequest {
+            workspace_id,
+            model: b.model,
+            effort: b.effort,
+            permission_mode: b.permission_mode,
+            title: b.title,
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(session_view(&st.core, s).await?)))
+}
+
+pub async fn get_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<SessionDto>> {
+    let s = st.core.get_session(&id).await?;
+    Ok(Json(session_view(&st.core, s).await?))
+}
+
+pub async fn update_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<SessionPatchBody>,
+) -> ApiResult<Json<SessionDto>> {
+    let b = body(b)?;
+    let s = st
+        .core
+        .update_session(
+            &id,
+            SessionPatch {
+                model: b.model,
+                effort: b.effort,
+                permission_mode: b.permission_mode,
+                title: b.title,
+            },
+        )
+        .await?;
+    Ok(Json(session_view(&st.core, s).await?))
+}
+
+pub async fn send_message(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<SendMessageBody>,
+) -> ApiResult<StatusCode> {
+    st.core.send_message(&id, &body(b)?.text).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+pub async fn cancel_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.cancel_session(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.delete_session(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn respond_permission(
+    State(st): State<AppState>,
+    Path((id, request_id)): Path<(String, String)>,
+    b: Body<PermissionBody>,
+) -> ApiResult<StatusCode> {
+    let b = body(b)?;
+    let decision = match (b.decision, b.answers) {
+        (DecisionDto::Allow, None) => PermissionDecision::Allow,
+        (DecisionDto::Allow, Some(answers)) => PermissionDecision::Answer { answers },
+        (_, Some(_)) => {
+            return Err(CoreError::Invalid("answers require the `allow` decision".into()).into());
+        }
+        (DecisionDto::Always, None) => PermissionDecision::AllowAlways,
+        (DecisionDto::Deny, None) => PermissionDecision::Deny { message: b.message },
+    };
+    st.core
+        .respond_permission(&id, &request_id, decision)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventsQuery {
+    #[serde(default)]
+    after_id: i64,
+    limit: Option<u32>,
+}
+
+pub async fn list_events(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<EventsQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<SessionEventDto>>> {
+    let q = q?.0;
+    st.core.get_session(&id).await?; // 404 se não existe
+    let limit = q.limit.unwrap_or(EVENTS_DEFAULT).min(EVENTS_MAX);
+    let v = st.core.list_session_events(&id, q.after_id, limit).await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+// ── worktree ────────────────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct PathQuery {
+    path: String,
+}
+
+pub async fn workspace_changes(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<ChangeDto>>> {
+    Ok(Json(st.core.workspace_changes(&id).await?))
+}
+
+pub async fn workspace_diff(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<PathQuery>, QueryRejection>,
+) -> ApiResult<Json<FileDiffDto>> {
+    Ok(Json(st.core.workspace_diff(&id, &q?.0.path).await?))
+}
+
+pub async fn workspace_files(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(st.core.workspace_files(&id).await?))
+}
+
+pub async fn workspace_file(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<PathQuery>, QueryRejection>,
+) -> ApiResult<Json<FileContentDto>> {
+    Ok(Json(st.core.workspace_file(&id, &q?.0.path).await?))
+}
+
+pub async fn workspace_artifacts(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<ArtifactDto>>> {
+    Ok(Json(st.core.workspace_artifacts(&id).await?))
+}
+
+// ── terminais ───────────────────────────────────────────────────────────────────────────
+
+fn terminal_view(t: &Terminal) -> TerminalDto {
+    let exit = t.exit();
+    TerminalDto {
+        id: t.id.clone(),
+        workspace_id: t.workspace_id.clone(),
+        kind: t.kind.as_str(),
+        running: exit.is_none(),
+        exit_code: exit.flatten(),
+    }
+}
+
+pub async fn setup_log(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<SetupLogDto>> {
+    Ok(Json(SetupLogDto {
+        log: st.core.setup_log(&id).await?,
+    }))
+}
+
+pub async fn list_terminals(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> ApiResult<Json<Vec<TerminalDto>>> {
+    st.core.get_workspace(&workspace_id).await?; // 404 se não existe
+    let list = st.core.list_terminals(&workspace_id);
+    Ok(Json(list.iter().map(|t| terminal_view(t)).collect()))
+}
+
+pub async fn create_terminal(
+    State(st): State<AppState>,
+    Path(workspace_id): Path<String>,
+    b: Body<CreateTerminalBody>,
+) -> ApiResult<(StatusCode, Json<TerminalDto>)> {
+    let b = body(b)?;
+    let kind = match b.kind.as_str() {
+        "shell" => TerminalKind::Shell,
+        "setup" => TerminalKind::Setup,
+        "run" => TerminalKind::Run,
+        other => return Err(CoreError::Invalid(format!("unknown terminal kind: {other}")).into()),
+    };
+    let terminal = st
+        .core
+        .create_terminal(NewTerminalRequest {
+            workspace_id,
+            kind,
+            cols: b.cols.unwrap_or(80),
+            rows: b.rows.unwrap_or(24),
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(terminal_view(&terminal))))
+}
+
+pub async fn delete_terminal(State(st): State<AppState>, Path(id): Path<String>) -> StatusCode {
+    st.core.remove_terminal(&id);
+    StatusCode::NO_CONTENT
+}
+
+pub async fn stop_terminal(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.stop_terminal(&id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ── pull requests ───────────────────────────────────────────────────────────────────────
+
+pub async fn pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<PullRequestStatusDto>> {
+    Ok(Json(st.core.pull_request_status(&id).await?))
+}
+
+pub async fn create_pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<CreatePullRequestBody>,
+) -> ApiResult<(StatusCode, Json<PullRequestStatusDto>)> {
+    let b = body(b)?;
+    let status = st
+        .core
+        .create_pull_request(
+            &id,
+            NewPullRequestRequest {
+                title: b.title,
+                body: b.body.unwrap_or_default(),
+                draft: b.draft.unwrap_or(false),
+            },
+        )
+        .await?;
+    Ok((StatusCode::CREATED, Json(status)))
+}
+
+pub async fn push_pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<PushBody>,
+) -> ApiResult<Json<PullRequestStatusDto>> {
+    let message = body(b)?.message;
+    Ok(Json(st.core.push_pull_request(&id, &message).await?))
+}
+
+pub async fn merge_pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<MergeBody>,
+) -> ApiResult<Json<PullRequestStatusDto>> {
+    let b = body(b)?;
+    let method = match b.method.as_str() {
+        "squash" => MergeMethod::Squash,
+        "merge" => MergeMethod::Merge,
+        "rebase" => MergeMethod::Rebase,
+        other => return Err(CoreError::Invalid(format!("unknown merge method: {other}")).into()),
+    };
+    Ok(Json(
+        st.core.merge_pull_request(&id, method, &b.head_oid).await?,
+    ))
+}

@@ -1,0 +1,47 @@
+//! Migrações versionadas e só para frente. A versão aplicada fica em `PRAGMA user_version`.
+
+use rusqlite::Connection;
+
+use crate::error::{Result, StoreError};
+
+/// Cada item é uma migração, na ordem. Nunca edite uma já publicada: acrescente outra.
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../migrations/0001_init.sql")),
+    (
+        "0002_delete_sessions",
+        include_str!("../migrations/0002_delete_sessions.sql"),
+    ),
+    (
+        "0003_session_effort",
+        include_str!("../migrations/0003_session_effort.sql"),
+    ),
+    (
+        "0004_pull_requests",
+        include_str!("../migrations/0004_pull_requests.sql"),
+    ),
+];
+
+pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;
+
+pub fn current_version(conn: &Connection) -> Result<u32> {
+    Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
+
+/// Aplica as migrações pendentes, cada uma em sua própria transação.
+pub fn run(conn: &mut Connection) -> Result<()> {
+    let found = current_version(conn)?;
+    if found > LATEST_VERSION {
+        return Err(StoreError::SchemaTooNew {
+            found,
+            supported: LATEST_VERSION,
+        });
+    }
+    for (i, (_name, sql)) in MIGRATIONS.iter().enumerate().skip(found as usize) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        // `user_version` não aceita parâmetros; o valor vem de um índice nosso.
+        tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))?;
+        tx.commit()?;
+    }
+    Ok(())
+}

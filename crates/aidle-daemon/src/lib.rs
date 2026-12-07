@@ -1,25 +1,29 @@
-//! Núcleo do daemon do Aidle.
-//!
-//! Neste marco (M0) só existe o servidor HTTP com `/health`, para validar
-//! build, testes e CI nos três sistemas operacionais.
+//! Núcleo do daemon do Aidle: orquestra store, git e agentes, e expõe a API local.
 
-use axum::{Json, Router, routing::get};
-use serde::Serialize;
+mod api;
+mod attachments;
+mod bus;
+mod config;
+mod core;
+mod error;
+mod files;
+mod pull_requests;
+mod sessions;
+mod terminals;
+mod workspaces;
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
-pub struct Health {
-    pub status: &'static str,
-    pub version: &'static str,
-}
-
-async fn health() -> Json<Health> {
-    Json(Health {
-        status: "ok",
-        version: env!("CARGO_PKG_VERSION"),
-    })
-}
-
-/// Monta o roteador da API local.
-pub fn router() -> Router {
-    Router::new().route("/health", get(health))
-}
+pub use aidle_agent::PermissionDecision;
+pub use aidle_host::MergeMethod;
+pub use api::{Health, load_or_create_token, router};
+pub use attachments::AttachmentDto;
+pub use bus::{Bus, ServerEvent};
+pub use config::Config;
+pub use core::Core;
+pub use error::{CoreError, Result};
+pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
+pub use pull_requests::{
+    CheckDto, CommitDto, NewPullRequestRequest, PullRequestDto, PullRequestStatusDto,
+};
+pub use sessions::NewSessionRequest;
+pub use terminals::{NewTerminalRequest, Terminal, TerminalEvent, TerminalKind};
+pub use workspaces::{ArchiveOutcome, NewWorkspaceRequest, SETUP_STEPS};

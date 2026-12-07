@@ -27,6 +27,7 @@ const stateLabel: Record<DisplayState, string> = {
   failed: 'Setup failed',
   waiting: 'Waiting for you',
   running: 'Agent working',
+  error: 'Agent stopped with an error',
   idle: 'Agent idle',
   none: 'No session yet',
 }
@@ -37,7 +38,7 @@ export function StateIcon({ state, done }: { state: DisplayState; done?: boolean
   if (state === 'running') return <LoaderCircle {...common} className="icon spin" stroke="var(--text)" />
   if (state === 'creating') return <LoaderCircle {...common} className="icon spin" stroke="var(--faint)" />
   if (state === 'waiting') return <CircleAlert {...common} stroke="var(--warning)" />
-  if (state === 'failed') return <TriangleAlert {...common} stroke="var(--negative)" />
+  if (state === 'failed' || state === 'error') return <TriangleAlert {...common} stroke="var(--negative)" />
   if (done) return <CircleCheck {...common} stroke="var(--faint)" />
   return <Circle {...common} stroke="var(--faint)" />
 }

@@ -1,87 +1,198 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowUp, Check, CircleAlert, LoaderCircle, Square, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, CircleAlert, LoaderCircle, Paperclip, X } from 'lucide-react'
+import { buildChat, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
+import type { PermissionBody } from '../api/generated/PermissionBody'
+import { splitAttachments } from '../state/attachments'
 import { useStore } from '../state/ctx'
-import { MODELS } from '../state/format'
-import type { ChatEvent, PermissionMode, Session } from '../types'
+import type { Session, Workspace } from '../types'
+import { Markdown } from './Markdown'
+import { QuestionForm, type Question } from './QuestionForm'
 
-/** Troca `código` entre crases por <code>, o suficiente para o protótipo. */
-function Inline({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`)/g)
+/** O que o usuário digitou fica como está; só o código é destacado. */
+function Rich({ text }: { text: string }) {
   return (
     <>
-      {parts.map((p, i) =>
-        p.startsWith('`') && p.endsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : <span key={i}>{p}</span>,
-      )}
+      {text.split(/^```[^\n]*\n?/m).map((block, i) => {
+        if (i % 2) return <pre key={i}>{block.replace(/\n$/, '')}</pre>
+        // Os índices ímpares são os trechos capturados.
+        return block.split(/(`[^`\n]+`)/g).map((p, j) => {
+          const key = `${i}-${j}`
+          return j % 2 ? <code key={key}>{p.slice(1, -1)}</code> : <span key={key}>{p}</span>
+        })
+      })}
     </>
   )
 }
 
-function Tool({ ev }: { ev: Extract<ChatEvent, { kind: 'tool' }> }) {
-  const multiline = ev.output?.includes('\n')
+function UserMessage({ message, workspaceId }: { message: string; workspaceId: string }) {
+  const { actions } = useStore()
+  const { text, paths } = splitAttachments(message)
   return (
-    <div className="tool">
-      <div className="tool-line">
-        {ev.status === 'running' && (
-          <LoaderCircle size={14} className="icon spin" aria-label="Running" role="img" />
-        )}
-        {ev.status === 'done' && (
-          <Check size={14} className="icon" stroke="var(--faint)" aria-label="Done" role="img" />
-        )}
-        {ev.status === 'error' && (
-          <X size={14} className="icon" stroke="var(--negative)" aria-label="Failed" role="img" />
-        )}
-        {ev.status === 'denied' && (
-          <X size={14} className="icon" stroke="var(--faint)" aria-label="Denied" role="img" />
-        )}
-        <span className="tool-name">{ev.name}</span>
-        <span className="tool-summary" title={ev.summary}>
-          {ev.summary}
-        </span>
-        {ev.output && !multiline && <span className="tool-out">{ev.output}</span>}
-      </div>
-      {ev.output && multiline && <pre>{ev.output}</pre>}
+    <div className="msg-user">
+      <Rich text={text} />
+      {!!paths.length && (
+        <div className="msg-files">
+          {paths.map((path) => (
+            <button key={path} type="button" title={path} onClick={() => actions.openFile(workspaceId, path)}>
+              <Paperclip size={12} className="icon" aria-hidden="true" />
+              {path.split('/').pop()}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
-function Permission({ ev, sessionId }: { ev: Extract<ChatEvent, { kind: 'permission' }>; sessionId: string }) {
-  const { actions } = useStore()
-  const pending = ev.status === 'pending'
+function Tool({ item }: { item: ToolItem }) {
+  const long = !!item.output && (item.output.includes('\n') || item.output.length > 80)
   return (
-    <div className="perm" data-status={ev.status} role="group" aria-label="Permission request">
+    <div className="tool">
+      <div className="tool-line">
+        {item.status === 'running' && <LoaderCircle size={14} className="icon spin" aria-label="Running" role="img" />}
+        {item.status === 'done' && <Check size={14} className="icon" stroke="var(--faint)" aria-label="Done" role="img" />}
+        {item.status === 'error' && <X size={14} className="icon" stroke="var(--negative)" aria-label="Failed" role="img" />}
+        {item.status === 'denied' && <X size={14} className="icon" stroke="var(--faint)" aria-label="Denied" role="img" />}
+        <span className="tool-name">{item.name}</span>
+        <span className="tool-summary" title={item.summary}>
+          {item.summary}
+        </span>
+        {item.output && !long && <span className="tool-out">{item.output}</span>}
+      </div>
+      {long && (
+        <details>
+          <summary>Output</summary>
+          <pre>{item.output}</pre>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** Tudo o que a ferramenta vai receber, sem cortar: quem aprova precisa ler. */
+function RequestBody({ item, root }: { item: PermissionItem; root: string }) {
+  const { input, tool } = item
+  const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : undefined)
+
+  if (tool === 'Bash' && text('command'))
+    return (
+      <>
+        {text('description') && <p className="perm-desc">{text('description')}</p>}
+        <pre data-shell="true">{text('command')}</pre>
+      </>
+    )
+  if (tool === 'ExitPlanMode' && text('plan'))
+    return (
+      <div className="perm-plan md">
+        <Markdown text={text('plan')!} />
+      </div>
+    )
+  const path = text('file_path')
+  if (path) {
+    const rest = Object.entries(input).filter(([k]) => k !== 'file_path')
+    return (
+      <>
+        <pre>{relative(path, root)}</pre>
+        {rest.map(([k, v]) => (
+          <div key={k}>
+            <p className="perm-desc">{k}</p>
+            <pre>{typeof v === 'string' ? v : JSON.stringify(v, null, 2)}</pre>
+          </div>
+        ))}
+      </>
+    )
+  }
+  return <pre>{Object.keys(input).length ? JSON.stringify(input, null, 2) : summarize(input)}</pre>
+}
+
+function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId: string; root: string }) {
+  const { actions } = useStore()
+  const [busy, setBusy] = useState(false)
+  const { tool, status } = item
+  const pending = status === 'pending'
+  const plan = tool === 'ExitPlanMode'
+  const questions = tool === 'AskUserQuestion' && Array.isArray(item.input.questions) ? (item.input.questions as Question[]) : null
+
+  const answer = (body: PermissionBody) => {
+    setBusy(true)
+    void actions.respond(sessionId, item.requestId, body).finally(() => setBusy(false))
+  }
+
+  const subject = plan ? 'Plan' : questions ? 'Question' : tool
+  const outcome =
+    status === 'allowed' ? (plan ? 'approved' : questions ? 'answered' : 'allowed') : status === 'denied' ? (questions ? 'dismissed' : 'denied') : 'expired'
+  const title = !pending
+    ? `${subject} ${outcome}`
+    : plan
+      ? 'Claude has a plan'
+      : questions
+        ? 'Claude has a question'
+        : `Claude wants to use ${tool}`
+
+  const note =
+    status === 'expired'
+      ? 'The agent stopped before you answered.'
+      : status === 'denied'
+        ? questions
+          ? 'Reply in the chat.'
+          : 'Claude was told it cannot do this.'
+        : plan
+          ? 'Claude can start on it.'
+          : item.always && item.rule
+            ? `Allowed, along with ${item.rule} for the rest of this session.`
+            : 'Allowed for this call only.'
+
+  return (
+    <div className="perm" data-status={status} role="group" aria-label="Permission request">
       <div className="perm-head">
         {pending ? (
           <CircleAlert size={16} className="icon" stroke="var(--warning)" aria-hidden="true" />
-        ) : ev.status === 'allowed' ? (
+        ) : status === 'allowed' ? (
           <Check size={16} className="icon" stroke="var(--positive)" aria-hidden="true" />
         ) : (
           <X size={16} className="icon" stroke="var(--faint)" aria-hidden="true" />
         )}
-        {pending ? `Claude wants to use ${ev.tool}` : ev.status === 'allowed' ? `${ev.tool} allowed` : `${ev.tool} denied`}
+        {title}
       </div>
-      <pre>{ev.command}</pre>
-      {pending ? (
+
+      {!questions && <RequestBody item={item} root={root} />}
+      {questions && !pending && (
+        <dl className="answers">
+          {questions.map((q) => (
+            <div key={q.question}>
+              <dt>{q.question}</dt>
+              {item.answers?.[q.question] && <dd>{item.answers[q.question]}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {!pending ? (
+        !(questions && status === 'allowed') && <p className="perm-note">{note}</p>
+      ) : questions ? (
+        <QuestionForm
+          id={item.id}
+          questions={questions}
+          busy={busy}
+          onAnswer={(answers) => answer({ decision: 'allow', answers })}
+          onDismiss={() =>
+            answer({ decision: 'deny', message: 'The user dismissed the form. Ask in plain text and wait for the reply.' })
+          }
+        />
+      ) : (
         <div className="perm-actions">
-          <button className="btn btn--primary" onClick={() => actions.respond(sessionId, ev.id, 'allow')}>
-            Allow once
+          <button className="btn btn--primary" disabled={busy} onClick={() => answer({ decision: 'allow' })}>
+            {plan ? 'Approve plan' : 'Allow once'}
           </button>
-          <button className="btn" onClick={() => actions.respond(sessionId, ev.id, 'deny')}>
-            Deny
+          <button className="btn" disabled={busy} onClick={() => answer({ decision: 'deny' })}>
+            {plan ? 'Keep planning' : 'Deny'}
           </button>
-          {ev.suggestion && (
-            <button className="btn btn--text" onClick={() => actions.respond(sessionId, ev.id, 'always')}>
-              {ev.suggestion}
+          {item.rule && !plan && (
+            <button className="btn btn--text perm-rule" disabled={busy} onClick={() => answer({ decision: 'always' })}>
+              Always allow {item.rule} in this session
             </button>
           )}
         </div>
-      ) : (
-        <p className="perm-note">
-          {ev.status === 'allowed' && ev.always && ev.suggestion
-            ? `Rule saved: ${ev.suggestion.replace('Always allow', 'allow')}. Claude won't ask again for it.`
-            : ev.status === 'allowed'
-              ? 'Allowed for this call only.'
-              : 'Denied. Claude was told it cannot run this.'}
-        </p>
       )}
     </div>
   )
@@ -93,19 +204,34 @@ const STARTERS = [
   'Write missing tests for the code I changed on this branch.',
 ]
 
-export function Transcript({ session, workspaceId }: { session: Session | undefined; workspaceId: string }) {
-  const { actions } = useStore()
+export function Transcript({ session, workspace }: { session: Session | undefined; workspace: Workspace }) {
+  const { state, actions } = useStore()
   const ref = useRef<HTMLDivElement>(null)
-  const last = session?.events[session.events.length - 1]
-  const tick = `${session?.events.length}:${last && 'text' in last ? last.text.length : 0}`
+  /** Só acompanha o fim se o usuário não rolou para reler. */
+  const follow = useRef(true)
+  const events = session ? state.events[session.id] : undefined
+  const live = (session && state.live[session.id]) || ''
+  const loading = !!session && !state.history[session.id]
+  const items = useMemo(
+    () => (session ? buildChat(events ?? [], session.state, live, workspace.path) : []),
+    [events, live, session, workspace.path],
+  )
+
   useEffect(() => {
     const el = ref.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [tick, session?.id])
+    if (el && follow.current) el.scrollTop = el.scrollHeight
+  }, [items])
 
-  if (!session || session.events.length === 0) {
+  if (loading)
     return (
-      <div className="transcript" ref={ref}>
+      <div className="transcript">
+        <p className="muted">Loading conversation…</p>
+      </div>
+    )
+
+  if (!items.length) {
+    return (
+      <div className="transcript">
         <div className="starter">
           <h2>Start a session</h2>
           <p className="muted">
@@ -114,7 +240,7 @@ export function Transcript({ session, workspaceId }: { session: Session | undefi
           <ul>
             {STARTERS.map((t) => (
               <li key={t}>
-                <button onClick={() => actions.send(workspaceId, session?.id, t)}>{t}</button>
+                <button onClick={() => void actions.send(workspace.id, session?.id, t)}>{t}</button>
               </li>
             ))}
           </ul>
@@ -124,117 +250,43 @@ export function Transcript({ session, workspaceId }: { session: Session | undefi
   }
 
   return (
-    <div className="transcript" ref={ref} role="log" aria-label="Conversation">
-      {session.events.map((ev) => {
-        switch (ev.kind) {
+    <div
+      className="transcript"
+      ref={ref}
+      role="log"
+      aria-label="Conversation"
+      onScroll={(e) => {
+        const el = e.currentTarget
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+      }}
+    >
+      {items.map((item) => {
+        switch (item.kind) {
           case 'user':
-            return (
-              <div className="msg-user" key={ev.id}>
-                <Inline text={ev.text} />
-              </div>
-            )
+            return <UserMessage key={item.id} message={item.text} workspaceId={workspace.id} />
           case 'assistant':
             return (
-              <div className="msg-assistant" key={ev.id}>
-                <Inline text={ev.text} />
-                {ev.streaming && <span className="caret" aria-hidden="true" />}
+              <div className="msg-assistant md" data-streaming={item.streaming} key={item.id}>
+                <Markdown text={item.text} />
               </div>
             )
+          case 'note':
+            return (
+              <p className="chat-note" data-tone={item.tone} key={item.id}>
+                {item.text}
+              </p>
+            )
           case 'tool':
-            return <Tool key={ev.id} ev={ev} />
+            return <Tool key={item.id} item={item} />
           case 'permission':
-            return <Permission key={ev.id} ev={ev} sessionId={session.id} />
+            return <Permission key={item.id} item={item} sessionId={session!.id} root={workspace.path} />
         }
       })}
-      {session.state === 'running' && !session.events.some((e) => e.kind === 'assistant' && e.streaming) && (
+      {session?.state === 'running' && !live && (
         <div className="muted" aria-live="polite">
           Working…
         </div>
       )}
-    </div>
-  )
-}
-
-const MODES: { id: PermissionMode; label: string }[] = [
-  { id: 'ask', label: 'Ask' },
-  { id: 'plan', label: 'Plan' },
-  { id: 'accept-edits', label: 'Accept edits' },
-]
-
-export function Composer({ workspaceId, session }: { workspaceId: string; session: Session | undefined }) {
-  const { state, actions } = useStore()
-  const [text, setText] = useState('')
-  const running = session?.state === 'running'
-
-  const submit = () => {
-    const value = text.trim()
-    if (!value || running) return
-    actions.send(workspaceId, session?.id, value)
-    setText('')
-  }
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Enter' || e.shiftKey) return
-    const needsMod = state.settings.sendKey === 'mod-enter'
-    if (needsMod && !(e.metaKey || e.ctrlKey)) return
-    e.preventDefault()
-    submit()
-  }
-
-  return (
-    <div className="composer">
-      <label>
-        <span className="sr-only">Message to Claude</span>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKey}
-          placeholder={
-            session?.state === 'waiting'
-              ? 'Answer the permission request above, or type to redirect Claude…'
-              : 'Describe the task or reply to Claude…'
-          }
-        />
-      </label>
-      <div className="composer-bar">
-        <div className="composer-left">
-          <label>
-            <span className="sr-only">Model</span>
-            <select
-              value={session?.model ?? MODELS[0]}
-              disabled={!session}
-              onChange={(e) => session && actions.setModel(session.id, e.target.value)}
-            >
-              {MODELS.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-          </label>
-          <div className="modes" role="group" aria-label="Permission mode">
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                className="mode"
-                aria-pressed={(session?.permissionMode ?? 'ask') === m.id}
-                disabled={!session}
-                onClick={() => session && actions.setMode(session.id, m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {running ? (
-          <button className="btn" onClick={() => session && actions.stop(session.id)}>
-            <Square size={14} className="icon" aria-hidden="true" />
-            Stop
-          </button>
-        ) : (
-          <button className="btn btn--primary" disabled={!text.trim()} onClick={submit}>
-            <ArrowUp size={16} className="icon" aria-hidden="true" />
-            Send
-          </button>
-        )}
-      </div>
     </div>
   )
 }

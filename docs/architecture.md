@@ -87,9 +87,10 @@ interface AgentAdapter {
 
 ### Event bus e API
 
-- REST para comandos e consultas, WebSocket para eventos (`workspace.updated`, `session.event`, `terminal.output`, `diff.changed`).
-- Contrato descrito em OpenAPI, e tipos TS gerados para a UI.
-- Reconexão: o cliente manda `lastEventId` e o daemon reenvia o que faltou.
+- REST para comandos e consultas, WebSocket para eventos. Rotas, mensagens e protocolo de reconexão em [api.md](api.md).
+- Tipos TypeScript gerados dos DTOs em Rust (`ts-rs`). Um contrato OpenAPI pode vir depois, se houver clientes de fora.
+- Reconexão: o cliente manda `lastEventId` e o daemon reenvia os eventos de sessão que faltaram.
+- `terminal.output` e `diff.changed` entram no M3.
 
 ### MCP server (orquestração)
 
@@ -111,6 +112,8 @@ Exposto pelo daemon (HTTP/SSE e stdio) para que um agente controle o app:
 - Sem lógica de negócio.
 
 ## Configuração por repositório
+
+> **No M2 a configuração vive só no banco** (tabela `repositories`, editada pela API e pela tela de Settings). O arquivo versionado abaixo é o plano para depois, como camada que sobrescreve o banco; o daemon ainda não o lê.
 
 Arquivo versionado na raiz do repo (nome provisório `aidle.json`):
 
@@ -134,7 +137,7 @@ Configurações pessoais e segredos ficam no store do usuário, não no repo.
   1. Modo de permissão do agente (plan / pergunta / auto-aceita) por sessão.
   2. Diretório de trabalho restrito ao worktree (best effort).
   3. Sandbox opcional: `sandbox-exec` (macOS), bubblewrap/landlock (Linux), container (todas). Windows no início só com container/WSL.
-- API local: token obrigatório, bind em loopback, checagem de `Origin` (proteção contra DNS rebinding e CSRF).
+- API local: token obrigatório, bind em loopback, checagem de `Host` e `Origin` (proteção contra DNS rebinding e CSRF). Só a própria origem da UI entra, porque a API roda comandos (agente e terminal).
 - Acesso remoto: só com TLS, tokens por dispositivo e opção de ficar atrás de proxy/túnel do próprio usuário.
 - Segredos de integração no keychain do SO.
 

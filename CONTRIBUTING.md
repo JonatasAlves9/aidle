@@ -5,12 +5,16 @@ Projeto privado por enquanto (licença e CLA ainda não definidos, ver ADR 0004 
 ## Pré-requisitos
 - Rust estável (instalado automaticamente pelo `rust-toolchain.toml` via rustup)
 - Node 22+ e pnpm
-- `claude` (Claude Code) no PATH, autenticado, para rodar o spike M1
+- `git` no PATH (os testes criam repositórios temporários)
+- `claude` (Claude Code) no PATH, autenticado, para usar sessões, o spike M1 e os testes `--ignored`
 
 ## Estrutura
 | Pasta | Conteúdo |
 |---|---|
-| `crates/aidle-daemon` | Daemon headless (API local, orquestração) |
+| `crates/aidle-daemon` | Daemon headless (orquestração e [API local](docs/api.md)) |
+| `crates/aidle-store` | Armazenamento SQLite e migrações |
+| `crates/aidle-agent` | Adapter do Claude Code (stream-json) e agente falso para testes |
+| `crates/aidle-git` | Worktrees git, cópia de arquivos e execução de scripts |
 | `ui/` | UI web (Vite + React + TypeScript) |
 | `desktop/` | Shell Tauri (a fazer, M4) |
 | `spikes/` | Experimentos descartáveis, fora do workspace Cargo |
@@ -19,9 +23,11 @@ Projeto privado por enquanto (licença e CLA ainda não definidos, ver ADR 0004 
 ## Desenvolvimento
 ```sh
 # daemon (porta 7433, ou AIDLE_PORT=0 para uma porta livre)
+# dados em ~/.aidle e worktrees em ~/aidle/workspaces
+# (AIDLE_DATA_DIR, AIDLE_WORKSPACES_DIR, AIDLE_CLAUDE sobrescrevem; RUST_LOG ajusta o log)
 cargo run -p aidle-daemon
 
-# UI, em outro terminal (faz proxy de /api para o daemon)
+# UI, em outro terminal (faz proxy de /api para o daemon e injeta o token)
 cd ui && pnpm install && pnpm dev
 ```
 
@@ -31,6 +37,13 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cd ui && pnpm lint && pnpm build
+```
+
+`cargo test` também regera os tipos TypeScript em `ui/src/api/generated/`; versione o que mudar (o CI confere).
+
+Os testes não precisam do `claude`: usam o `aidle-fake-claude`. Para o contrato com o agente real (gasta tokens):
+```sh
+cargo test --workspace --test real_claude -- --ignored
 ```
 
 ## Convenções

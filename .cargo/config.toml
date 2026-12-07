@@ -1,0 +1,5 @@
+# Os tipos TypeScript da API são gerados pelos testes do daemon (ts-rs) e versionados em
+# `ui/src/api/generated/`. Inteiros de 64 bits viram `number` (ids e timestamps cabem em 2^53).
+[env]
+TS_RS_EXPORT_DIR = { value = "ui/src/api/generated", relative = true }
+TS_RS_LARGE_INT = "number"

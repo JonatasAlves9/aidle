@@ -6,10 +6,30 @@ import '@fontsource/public-sans/600.css'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
+import { connectDaemon } from './api/connection'
 import App from './App.tsx'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const root = createRoot(document.getElementById('root')!)
+
+// No app desktop, a UI só começa depois que o daemon está no ar.
+const start = () =>
+  connectDaemon().then(
+    () =>
+      root.render(
+        <StrictMode>
+          <App />
+        </StrictMode>,
+      ),
+    (error: unknown) =>
+      root.render(
+        <div className="boot-error">
+          <h1>Couldn't start the daemon</h1>
+          <pre>{String(error)}</pre>
+          <button className="btn btn--primary" onClick={() => void start()}>
+            Try again
+          </button>
+        </div>,
+      ),
+  )
+
+void start()

@@ -1,0 +1,146 @@
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::{
+    NewRepository, Repository, RepositoryPatch, Result, Store, StoreError, new_id, now_ms,
+};
+
+const COLS: &str = "id, name, path, remote_url, default_branch, setup_script, run_script, \
+                    archive_script, copy_files, created_at";
+
+fn from_row(r: &Row<'_>) -> rusqlite::Result<Repository> {
+    let copy_files: String = r.get(8)?;
+    Ok(Repository {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        path: r.get(2)?,
+        remote_url: r.get(3)?,
+        default_branch: r.get(4)?,
+        setup_script: r.get(5)?,
+        run_script: r.get(6)?,
+        archive_script: r.get(7)?,
+        copy_files: serde_json::from_str(&copy_files).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(e))
+        })?,
+        created_at: r.get(9)?,
+    })
+}
+
+fn fetch(conn: &Connection, id: &str) -> Result<Repository> {
+    conn.query_row(
+        &format!("SELECT {COLS} FROM repositories WHERE id = ?1"),
+        [id],
+        from_row,
+    )
+    .optional()?
+    .ok_or_else(|| StoreError::NotFound {
+        entity: "repository",
+        id: id.into(),
+    })
+}
+
+impl Store {
+    pub fn create_repository(&self, new: NewRepository) -> Result<Repository> {
+        let id = new_id();
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO repositories (id, name, path, remote_url, default_branch, setup_script, \
+             run_script, archive_script, copy_files, created_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                id,
+                new.name,
+                new.path,
+                new.remote_url,
+                new.default_branch.as_deref().unwrap_or("main"),
+                new.setup_script,
+                new.run_script,
+                new.archive_script,
+                serde_json::to_string(&new.copy_files)?,
+                now_ms(),
+            ],
+        )?;
+        fetch(&conn, &id)
+    }
+
+    pub fn get_repository(&self, id: &str) -> Result<Repository> {
+        fetch(&self.lock(), id)
+    }
+
+    pub fn find_repository_by_path(&self, path: &str) -> Result<Option<Repository>> {
+        Ok(self
+            .lock()
+            .query_row(
+                &format!("SELECT {COLS} FROM repositories WHERE path = ?1"),
+                [path],
+                from_row,
+            )
+            .optional()?)
+    }
+
+    pub fn list_repositories(&self) -> Result<Vec<Repository>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLS} FROM repositories ORDER BY name COLLATE NOCASE, id"
+        ))?;
+        Ok(stmt
+            .query_map([], from_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn update_repository(&self, id: &str, patch: RepositoryPatch) -> Result<Repository> {
+        let conn = self.lock();
+        let mut r = fetch(&conn, id)?;
+        if let Some(v) = patch.name {
+            r.name = v;
+        }
+        if let Some(v) = patch.remote_url {
+            r.remote_url = v;
+        }
+        if let Some(v) = patch.default_branch {
+            r.default_branch = v;
+        }
+        if let Some(v) = patch.setup_script {
+            r.setup_script = v;
+        }
+        if let Some(v) = patch.run_script {
+            r.run_script = v;
+        }
+        if let Some(v) = patch.archive_script {
+            r.archive_script = v;
+        }
+        if let Some(v) = patch.copy_files {
+            r.copy_files = v;
+        }
+        conn.execute(
+            "UPDATE repositories SET name = ?2, remote_url = ?3, default_branch = ?4, \
+             setup_script = ?5, run_script = ?6, archive_script = ?7, copy_files = ?8 \
+             WHERE id = ?1",
+            params![
+                id,
+                r.name,
+                r.remote_url,
+                r.default_branch,
+                r.setup_script,
+                r.run_script,
+                r.archive_script,
+                serde_json::to_string(&r.copy_files)?,
+            ],
+        )?;
+        Ok(r)
+    }
+
+    /// Remove o registro. Falha com `Constraint` se ainda houver workspaces (inclusive
+    /// arquivados): o histórico deles referencia o repositório.
+    pub fn delete_repository(&self, id: &str) -> Result<()> {
+        let n = self
+            .lock()
+            .execute("DELETE FROM repositories WHERE id = ?1", [id])?;
+        if n == 0 {
+            return Err(StoreError::NotFound {
+                entity: "repository",
+                id: id.into(),
+            });
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,73 @@
+# UI
+
+React + Vite em `ui/`, falando com o daemon pela [API local](api.md). Precisa dos dois processos:
+
+```sh
+cargo run -p aidle-daemon          # num terminal
+cd ui && pnpm install && pnpm dev  # noutro: http://localhost:5173
+```
+
+Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?theme=light` força o tema claro.
+
+## O que dá para fazer
+
+| Fluxo | Onde |
+|---|---|
+| Registrar um repositório (caminho absoluto; no app desktop, pelo seletor de pastas) | Overview vazio, "New workspace" sem repositórios, ou Settings → Add repository |
+| Criar workspace (nome e branch opcionais, base escolhida numa lista) e acompanhar o setup; retomar o que falhou | "New workspace" |
+| Conversar, com resposta em streaming e tool calls (saída recolhida) | workspace |
+| Parar o agente | botão Stop |
+| Escolher modelo (com busca) e esforço | seletor no canto do campo de mensagem |
+| Ligar o modo Plan (⇧Tab) ou Accept edits; sem nenhum, o agente pergunta antes de agir | "+" do campo de mensagem |
+| Anexar arquivos e imagens (até 10 MB cada): "+", ⌘U, colar ou arrastar | campo de mensagem |
+| Ver os servidores MCP do Claude Code, o status e quantas ferramentas cada um tem (como estavam no início do último turno) | ícone de blocos no campo de mensagem |
+| Ver o contexto ocupado, tokens e custo da sessão, limites de 5h e 7d da conta e o tipo de login | anel do campo de mensagem, que abre o painel acima dele (atualiza ao fim de cada turno) |
+| Permitir uma vez, negar, ou permitir a regra sugerida até o fim da sessão | cartão no chat, ou Overview → "Needs you" |
+| Aprovar um plano (a sessão sai do modo Plan) ou mandar continuar planejando | cartão no chat |
+| Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
+| Várias sessões por workspace, cada uma com modelo, modo e custo | botão "+" ao lado das abas |
+| Excluir uma sessão (com confirmação se tiver conversa) | "×" na aba |
+| Ver o diff contra a branch base, filtrar arquivos | painel direito → Changes |
+| Comentar linhas do diff e mandar os comentários ao agente, ou pedir uma revisão | painel direito → Changes e "Review" |
+| Navegar pelos arquivos do worktree; abrir um arquivo numa aba ao lado das sessões (markdown e HTML com alternância para o código) | painel direito → All files e Artifacts |
+| Terminal de verdade no worktree (vários), com o seu shell | dock embaixo do painel direito |
+| Rodar o script `run` (com `$PORT` do workspace) e parar; rodar o setup de novo e ver a saída | dock → Run e Setup |
+| Criar o pull request (ou rascunho), enviar mudanças novas, ver checks, revisores e commits, e fazer o merge | topo do painel direito e aba "PR #n" |
+| Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
+| Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
+
+## Como se mantém em dia
+
+`ui/src/state/sync.ts` abre o WebSocket, espera o `hello`, busca `/snapshot` e o histórico das sessões abertas, e só então aplica o que chegou no meio tempo. Se a conexão cair, a UI avisa, tenta de novo e refaz o mesmo caminho. `state/server.ts` espelha os dados do daemon; `state/chat.ts` transforma os eventos gravados nas linhas do chat. Os tipos vêm de `ui/src/api/generated/`.
+
+Preferências (tecla de envio, modelo e modo padrão, tema, movimento, painel de uso aberto) ficam no `localStorage`. O resto fica no daemon.
+
+## Decisões de design
+
+- **Estilo:** `data-terminal`, escuro por padrão, com variante clara. Toda seleção (aba, item de navegação, modo) é uma linha de 1 px na cor de destaque, do tamanho do rótulo. A cor de destaque nunca é mais que isso.
+- **Shell:** sidebar com rótulos de 264 px. A navegação do Aidle são os workspaces, que precisam de nome, repositório e estado visíveis.
+- **Tipografia:** Public Sans no texto e JetBrains Mono em números e identificadores. Fontes empacotadas com `@fontsource` (funcionam offline).
+- **Pergunta de cada tela:** Overview responde "o que precisa de mim agora?". O workspace responde "o que o agente fez e o que preciso decidir?".
+- **O comando de um pedido de permissão nunca é truncado.** Quem aprova precisa ler tudo.
+- **Tool calls são linhas simples**, sem moldura. Só o pedido de permissão ganha card.
+- **O texto do agente é markdown** (`react-markdown`, sem HTML embutido). Imagens viram links: carregadas sozinhas, poderiam vazar dados pela URL.
+- **HTML do agente não é confiável:** é mostrado num `iframe` sem scripts e com uma CSP que não deixa carregar nada de fora.
+- **O painel direito se atualiza sozinho** quando uma ferramenta termina, o turno muda ou a janela ganha foco; há também o botão de atualizar. Comentários ainda não enviados ficam só na memória da aba.
+- **Tudo que sai da máquina pede confirmação** (criar PR, push, merge) e diz para onde vai.
+- **Telas estreitas** (até 1100 px) mostram um alternador entre Chat e "Changes & files".
+- **Nada falso na tela:** o que o daemon ainda não faz não aparece.
+- **Idioma:** a interface e as mensagens de erro do daemon estão em inglês.
+
+## O que veio do protótipo e ainda não voltou
+
+O protótipo clicável (dados falsos) está no histórico, no commit `d99a466`. Voltam quando o daemon tiver o backend:
+
+- **M4:** tela da conta do GitHub (hoje o login é o do `gh`, feito no terminal).
+- **Sem milestone:** a faixa "Parallel runs" do Overview (precisa de um histórico de estados que o daemon não grava; no lugar há "Agents at work") e as configurações que não tinham efeito (notificações, variáveis de ambiente, MCP, limite de agentes etc.).
+
+O CSS dessas telas continua em `ui/src/index.css`.
+
+## Limitações
+
+- O chat não é virtualizado: conversas muito longas podem ficar lentas.
+- Testada em Chromium no macOS. Windows e Linux continuam sem validação, e não há testes automatizados da UI.

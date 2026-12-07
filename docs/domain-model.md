@@ -13,16 +13,26 @@ Section 1─* Workspace
 
 - **Project** (opcional, V2): agrupa vários repositórios.
 - **Repository**: caminho local, remoto, branch padrão, scripts e arquivos a copiar.
-- **Workspace**: um worktree com branch própria. Tem status (`backlog`, `in_progress`, `review`, `done`, `archived`) e seção.
+- **Workspace**: um worktree com branch própria. Tem `status` (coluna do quadro: `backlog`, `in_progress`, `review`, `done`), escolhido pelo usuário, e `state` (ciclo de vida do worktree: `creating`, `ready`, `failed`, `archived`), controlado pelo daemon. Arquivado é um `state`, não um `status`. Seção (sidebar) entra no M3.
 - **Session**: um agente rodando num workspace. Estado: `idle`, `running`, `waiting_for_user`, `failed`, `archived`.
-- **SessionEvent**: log append-only normalizado (mensagem, tool call, resultado, pedido de permissão, uso de tokens).
+- **SessionEvent**: log append-only normalizado (ver tipos abaixo).
 - **Terminal**: PTY associado a um workspace (kind: `shell`, `setup`, `run`).
 - **DiffComment**: comentário em arquivo/linha, enviável ao agente.
 - **PullRequestLink**: workspace ↔ PR (url, número, estado).
 - **Section**: agrupamento visual da sidebar, definido pelo usuário.
 - **Artifact** (V2): HTML gerado pelo agente, guardado em `.context/` do workspace.
 
-## Schema SQLite (rascunho)
+## Schema SQLite
+
+A fonte de verdade é `crates/aidle-store/migrations/`; o bloco abaixo é o rascunho original. **Diferenças já implementadas no M2:**
+
+- `pull_request_links` entrou na migração `0004`; o PR atual é o ligado por último. `sections`, `terminals` e `diff_comments` ainda não existem (terminais vivem só na memória do daemon, e os comentários de diff só na UI até serem enviados). Por isso `workspaces.section_id` também não existe.
+- `workspaces`: `UNIQUE (repository_id, name)` (a UI usa o nome como rota); `CHECK` em `status` e `state`; novas colunas `setup_step` (passos da criação já concluídos, para retomar de onde falhou) e `failed_step` (nome do passo que falhou).
+- `sessions`: `CHECK` em `permission_mode` e `state`.
+- `session_events`: gatilhos que rejeitam `UPDATE` e `DELETE` (o log é append-only). O `type` não tem `CHECK`, para novos tipos não exigirem migração.
+- Migrações versionadas em `PRAGMA user_version`, só para frente. Um banco com versão maior que a conhecida é recusado.
+
+Rascunho original:
 
 ```sql
 CREATE TABLE repositories (
@@ -65,6 +75,7 @@ CREATE TABLE sessions (
   workspace_id  TEXT NOT NULL REFERENCES workspaces(id),
   agent         TEXT NOT NULL,              -- 'claude-code'
   model         TEXT,
+  effort        TEXT,                       -- low|medium|high|xhigh|max; NULL = padrão
   permission_mode TEXT NOT NULL DEFAULT 'ask',
   agent_session_id TEXT,                    -- id interno do agente p/ retomar
   title         TEXT,
@@ -114,14 +125,38 @@ CREATE TABLE pull_request_links (
 );
 ```
 
+## Eventos de sessão
+
+`session_events.type` e o `payload` (JSON, camelCase):
+
+| type | payload |
+|---|---|
+| `user_message` | `text` |
+| `assistant_message` | `text`, `messageId` (`null` no texto parcial de um turno interrompido) |
+| `tool_use` | `toolUseId`, `name`, `input` |
+| `tool_result` | `toolUseId`, `isError`, `content` |
+| `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
+| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (só ao responder uma pergunta) |
+| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: de 0 a 1), `apiKeySource` (`none` numa assinatura), `mcpServers` (`name`, `status`, `tools`). Os cinco últimos podem vir `null` |
+| `status` | `state` (`cancelled`, `interrupted`) |
+| `error` | `message` |
+
+- `expired` marca um pedido que ficou sem resposta porque o processo do agente morreu (cancelamento, queda ou reinício do daemon): o agente retomado com `--resume` não o enxerga mais.
+- A decisão de uma permissão é um evento próprio, para a UI reconstruir "permitido/negado" depois de recarregar.
+- Deltas de texto em streaming **não são gravados** um a um: vão pelo WebSocket (`session.delta`), e a mensagem completa vem depois como `assistant_message`. Se o turno é interrompido antes disso (Stop ou queda do agente), o daemon grava o que já tinha chegado. No reinício do daemon o parcial se perde.
+- O custo de uma sessão é a soma de `turnCostUsd` dos eventos `usage`. O `total_cost_usd` do Claude Code é acumulado por processo; o adapter grava a diferença (ver `docs/spikes/m1-claude-stream.md`).
+- `session_events.id` é global e crescente: serve de `lastEventId`. Eventos de workspace (`workspace.updated`) não são persistidos; ao reconectar, o cliente busca o snapshot por REST.
+
 ## Máquinas de estado
 
-**Workspace.state:** `creating → ready → archived`, com `creating → failed`. Criação roda em etapas (worktree, copy, setup) e registra a etapa que falhou em `failure_reason`.
+**Workspace.state:** `creating → ready → archived`, com `creating → failed` e `failed → creating` (retomada). A criação roda em etapas (worktree, copy, setup): `setup_step` conta as concluídas, e `failed_step` e `failure_reason` dizem onde e por que parou. Arquivar um workspace arquiva as sessões dele.
 
-**Session.state:** `idle ⇄ running`, `running → waiting_for_user` (permissão ou pergunta), `running → failed`, qualquer um `→ archived`.
+**Session.state:** `idle ⇄ running`, `running → waiting_for_user` (permissão ou pergunta), `running → failed`, qualquer um `→ archived`. Na partida do daemon, `running` e `waiting_for_user` voltam a `idle` (não há mais processo vivo; a conversa continua com `--resume`).
+
+**Nomes na UI:** a UI mostra `waiting_for_user` como "Waiting for you", e o modo de permissão `accept-edits` corresponde a `acceptEdits` na CLI do Claude Code. O mapeamento é feito na borda (API e adapter).
 
 ## Convenções
 
 - IDs: UUID v7 (ordenável por tempo).
 - Tempos: epoch em milissegundos, UTC.
-- Eventos de sessão nunca são editados, só anexados.
+- Eventos de sessão nunca são editados, só anexados. A única exceção é excluir a sessão inteira, que leva a conversa junto.
