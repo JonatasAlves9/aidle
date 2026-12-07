@@ -85,6 +85,8 @@ pub struct Terminal {
     input: Sender<Vec<u8>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    /// Só o Unix usa: lá o `kill` derruba o grupo de processos inteiro.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pid: Option<u32>,
 }
 

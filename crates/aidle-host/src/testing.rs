@@ -10,11 +10,13 @@ use std::process::Command;
 /// Se não conseguir localizar nem compilar o binário.
 pub fn fake_gh_path() -> PathBuf {
     let exe = format!("aidle-fake-gh{}", std::env::consts::EXE_SUFFIX);
-    // Testes rodam em `target/<perfil>/deps/`; os binários ficam em `target/<perfil>/`.
+    // Os binários ficam em `target/<perfil>/`. Os testes rodam em `<perfil>/deps/` ou, no layout
+    // novo do Cargo, em `<perfil>/build/<pacote>/<hash>/out/`.
     let me = std::env::current_exe().expect("current_exe");
     let profile_dir = me
-        .parent()
-        .and_then(|deps| deps.parent())
+        .ancestors()
+        .find(|dir| dir.ends_with("deps") || dir.ends_with("build"))
+        .and_then(|dir| dir.parent())
         .expect("diretório do perfil")
         .to_path_buf();
     let path = profile_dir.join(&exe);
