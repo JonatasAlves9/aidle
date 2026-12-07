@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use aidle_agent::AgentAdapter;
 use aidle_git::Git;
+use aidle_host::{GhCli, GitHost};
 use aidle_store::{Store, StoreError};
 
 use crate::bus::Bus;
@@ -17,6 +18,7 @@ pub struct Inner {
     pub git: Git,
     pub bus: Bus,
     pub agent: Arc<dyn AgentAdapter>,
+    pub host: Box<dyn GitHost>,
     /// Sessões com processo de agente vivo.
     pub(crate) live: Live,
     /// Terminais abertos (só em memória).
@@ -39,8 +41,10 @@ impl Deref for Core {
 
 impl Core {
     pub fn new(config: Config, store: Store, agent: Arc<dyn AgentAdapter>) -> Self {
+        let host = Box::new(GhCli::new(config.gh_program.clone()));
         Self {
             inner: Arc::new(Inner {
+                host,
                 config,
                 store,
                 git: Git::new(),

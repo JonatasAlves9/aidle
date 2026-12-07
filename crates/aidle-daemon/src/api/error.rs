@@ -34,6 +34,7 @@ impl From<CoreError> for ApiError {
             CoreError::Invalid(_) => (StatusCode::BAD_REQUEST, "invalid"),
             // o agente não pôde ser iniciado (não instalado, por exemplo)
             CoreError::Agent(_) => (StatusCode::SERVICE_UNAVAILABLE, "agent_unavailable"),
+            CoreError::Host(_) => (StatusCode::BAD_GATEWAY, "github"),
             CoreError::Git(_) => (StatusCode::INTERNAL_SERVER_ERROR, "git"),
             CoreError::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         };

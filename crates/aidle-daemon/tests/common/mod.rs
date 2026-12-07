@@ -47,6 +47,8 @@ pub fn env() -> Env {
 
     let mut config = Config::new(dir.path().join("data"), dir.path().join("workspaces"));
     config.setup_timeout = Duration::from_secs(30);
+    // nunca o `gh` de verdade
+    config.gh_program = Some(aidle_host::testing::fake_gh_path());
     let agent = Arc::new(ClaudeAdapter::with_program(
         aidle_agent::testing::fake_claude_path(),
     ));

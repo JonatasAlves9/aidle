@@ -70,6 +70,15 @@ pub struct SetupDto {
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct PullRequestLinkDto {
+    pub number: i64,
+    pub url: String,
+    #[ts(type = "\"open\" | \"merged\" | \"closed\"")]
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct WorkspaceDto {
@@ -86,6 +95,7 @@ pub struct WorkspaceDto {
     /// Início da faixa de portas do workspace (`PORT` nos scripts).
     pub port_base: Option<i64>,
     pub setup: SetupDto,
+    pub pull_request: Option<PullRequestLinkDto>,
     pub created_at: i64,
     pub archived_at: Option<i64>,
 }
@@ -108,6 +118,11 @@ impl From<Workspace> for WorkspaceDto {
                 failed_step: w.failed_step,
                 failure_reason: w.failure_reason,
             },
+            pull_request: w.pull_request.map(|p| PullRequestLinkDto {
+                number: p.number,
+                url: p.url,
+                state: p.state,
+            }),
             created_at: w.created_at,
             archived_at: w.archived_at,
         }
@@ -388,4 +403,34 @@ pub struct SetupLogDto {
 pub enum TerminalInput {
     Input { data: String },
     Resize { cols: u16, rows: u16 },
+}
+
+// ── pull requests ───────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, optional_fields)]
+pub struct CreatePullRequestBody {
+    /// Título do PR, e mensagem do commit se houver algo não commitado.
+    pub title: String,
+    pub body: Option<String>,
+    pub draft: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PushBody {
+    /// Mensagem do commit das alterações pendentes.
+    pub message: String,
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct MergeBody {
+    #[ts(type = "\"squash\" | \"merge\" | \"rebase\"")]
+    pub method: String,
+    /// O último commit que a pessoa viu: se o PR andou, o merge não acontece.
+    pub head_oid: String,
 }

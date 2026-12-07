@@ -9,6 +9,7 @@ mod copy;
 mod error;
 mod git;
 mod names;
+mod publish;
 mod script;
 
 pub use changes::{ChangeStatus, FileChange, FileDiff, is_safe_relative};

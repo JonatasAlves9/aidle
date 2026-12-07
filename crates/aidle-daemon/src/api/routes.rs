@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use aidle_agent::PermissionDecision;
+use aidle_host::MergeMethod;
 use aidle_store::{RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter};
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
@@ -14,6 +15,7 @@ use super::error::{ApiError, ApiResult};
 use crate::core::Core;
 use crate::error::CoreError;
 use crate::files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
+use crate::pull_requests::{NewPullRequestRequest, PullRequestStatusDto};
 use crate::sessions::NewSessionRequest;
 use crate::terminals::{NewTerminalRequest, Terminal, TerminalKind};
 use crate::workspaces::NewWorkspaceRequest;
@@ -446,4 +448,59 @@ pub async fn stop_terminal(
 ) -> ApiResult<StatusCode> {
     st.core.stop_terminal(&id)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ── pull requests ───────────────────────────────────────────────────────────────────────
+
+pub async fn pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<PullRequestStatusDto>> {
+    Ok(Json(st.core.pull_request_status(&id).await?))
+}
+
+pub async fn create_pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<CreatePullRequestBody>,
+) -> ApiResult<(StatusCode, Json<PullRequestStatusDto>)> {
+    let b = body(b)?;
+    let status = st
+        .core
+        .create_pull_request(
+            &id,
+            NewPullRequestRequest {
+                title: b.title,
+                body: b.body.unwrap_or_default(),
+                draft: b.draft.unwrap_or(false),
+            },
+        )
+        .await?;
+    Ok((StatusCode::CREATED, Json(status)))
+}
+
+pub async fn push_pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<PushBody>,
+) -> ApiResult<Json<PullRequestStatusDto>> {
+    let message = body(b)?.message;
+    Ok(Json(st.core.push_pull_request(&id, &message).await?))
+}
+
+pub async fn merge_pull_request(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<MergeBody>,
+) -> ApiResult<Json<PullRequestStatusDto>> {
+    let b = body(b)?;
+    let method = match b.method.as_str() {
+        "squash" => MergeMethod::Squash,
+        "merge" => MergeMethod::Merge,
+        "rebase" => MergeMethod::Rebase,
+        other => return Err(CoreError::Invalid(format!("unknown merge method: {other}")).into()),
+    };
+    Ok(Json(
+        st.core.merge_pull_request(&id, method, &b.head_oid).await?,
+    ))
 }

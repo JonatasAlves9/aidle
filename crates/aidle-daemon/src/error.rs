@@ -1,5 +1,6 @@
 use aidle_agent::AgentError;
 use aidle_git::GitError;
+use aidle_host::HostError;
 use aidle_store::StoreError;
 use thiserror::Error;
 
@@ -19,6 +20,9 @@ pub enum CoreError {
     Git(GitError),
     #[error("{0}")]
     Agent(AgentError),
+    /// O GitHub (pelo `gh`) recusou ou não respondeu.
+    #[error("{0}")]
+    Host(String),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -42,6 +46,12 @@ impl From<GitError> for CoreError {
             }
             other => Self::Git(other),
         }
+    }
+}
+
+impl From<HostError> for CoreError {
+    fn from(e: HostError) -> Self {
+        Self::Host(e.to_string())
     }
 }
 

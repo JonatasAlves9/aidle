@@ -6,17 +6,22 @@ mod config;
 mod core;
 mod error;
 mod files;
+mod pull_requests;
 mod sessions;
 mod terminals;
 mod workspaces;
 
 pub use aidle_agent::PermissionDecision;
+pub use aidle_host::MergeMethod;
 pub use api::{Health, load_or_create_token, router};
 pub use bus::{Bus, ServerEvent};
 pub use config::Config;
 pub use core::Core;
 pub use error::{CoreError, Result};
 pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
+pub use pull_requests::{
+    CheckDto, CommitDto, NewPullRequestRequest, PullRequestDto, PullRequestStatusDto,
+};
 pub use sessions::NewSessionRequest;
 pub use terminals::{NewTerminalRequest, Terminal, TerminalEvent, TerminalKind};
 pub use workspaces::{ArchiveOutcome, NewWorkspaceRequest, SETUP_STEPS};

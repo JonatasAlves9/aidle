@@ -33,7 +33,7 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - **Pronto quando:** dá para ir de "criar workspace" até "mudança revisada" sem sair do app.
 
 ## M4: GitHub e empacotamento
-- Criar PR, ver CI e vincular PR ao workspace (via `gh`, atrás da interface `GitHost`; ver ADR 0006).
+- Criar PR, ver CI e vincular PR ao workspace (via `gh`, atrás da interface `GitHost`; ver ADR 0006). *(feito, com merge pela UI)*
 - Tela de contas: estado do login no `gh` e login pela interface (antes, spike para validar que o código do `gh auth login --web` dá para ler).
 - Shell Tauri: tray, notificações nativas, auto-update, instaladores (.dmg, .msi, .AppImage/.deb).
 - Daemon como serviço de usuário.

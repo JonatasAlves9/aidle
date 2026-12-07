@@ -35,6 +35,10 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /workspaces/{id}/files` | | `string[]`: arquivos do worktree (os ignorados pelo git ficam de fora) |
 | `GET /workspaces/{id}/file?path=` | | `FileContentDto`: texto, imagem em base64, ou só o tamanho se binário |
 | `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: o que está em `.context/`, do mais recente ao mais antigo |
+| `GET /workspaces/{id}/pr` | | `PullRequestStatusDto`: o PR, o que falta commitar e enviar, ou `unavailable` com o motivo |
+| `POST /workspaces/{id}/pr` | `{title, body?, draft?}` | `201`; commita o pendente com o título, faz push e abre o PR |
+| `POST /workspaces/{id}/pr/push` | `{message}` | commita o pendente e faz push para o PR |
+| `POST /workspaces/{id}/pr/merge` | `{method: squash\|merge\|rebase, headOid}` | merge no GitHub; a branch fica |
 | `GET /workspaces/{id}/setup-log` | | `{log}`: saída do setup rodado na criação, ou `null` |
 | `GET /workspaces/{id}/terminals` | | `TerminalDto[]` |
 | `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run, cols?, rows?}` | `201 TerminalDto`; `setup` e `run` substituem o anterior; `409` sem o script |
@@ -78,6 +82,14 @@ As mensagens de erro são em inglês, porque a UI as mostra como vêm.
 **Reconexão:** abrir com `lastEventId=<último visto>`; os eventos de sessão gravados depois dele são reenviados (até 5000, senão vem `resync`). Como `*.updated` não é gravado, buscar `/snapshot` de novo.
 
 **Streaming:** montar o texto pelos `session.delta` e substituí-lo pelo `assistant_message` quando ele chegar.
+
+## Pull requests
+
+Falam com o GitHub pelo `gh` (ADR 0006), que precisa estar instalado e logado; o `git push` usa as credenciais do usuário. `.context/` nunca entra num commit, e não há `--force`.
+
+Publicar é recusado (`409`) enquanto o agente está no meio de um turno ou se o worktree saiu da branch do workspace. Erros do GitHub vêm como `502` com a mensagem do `gh`. O merge só acontece se o último commit do PR ainda for `headOid`.
+
+O status do workspace acompanha **mudanças** de estado do PR: um PR aberto (mesmo um criado pelo agente) move `backlog`/`in_progress` para `review`; um merge move para `done`. O daemon só descobre mudanças quando alguém consulta `GET .../pr`.
 
 ## Terminais
 

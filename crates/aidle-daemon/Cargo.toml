@@ -21,6 +21,7 @@ path = "src/main.rs"
 base64 = "0.22"
 aidle-agent = { path = "../aidle-agent" }
 aidle-git = { path = "../aidle-git" }
+aidle-host = { path = "../aidle-host" }
 aidle-store = { path = "../aidle-store" }
 anyhow.workspace = true
 axum = { version = "0.8", features = ["ws", "query"] }

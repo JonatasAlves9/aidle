@@ -156,6 +156,17 @@ pub struct Workspace {
     pub failure_reason: Option<String>,
     pub created_at: i64,
     pub archived_at: Option<i64>,
+    /// O pull request atual do workspace.
+    pub pull_request: Option<PullRequestLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestLink {
+    pub number: i64,
+    pub url: String,
+    /// `open`, `merged` ou `closed`.
+    pub state: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

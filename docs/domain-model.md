@@ -26,7 +26,7 @@ Section 1─* Workspace
 
 A fonte de verdade é `crates/aidle-store/migrations/`; o bloco abaixo é o rascunho original. **Diferenças já implementadas no M2:**
 
-- `sections`, `terminals`, `diff_comments` e `pull_request_links` ficam fora do M2 e entram em migrações próprias (M3/M4). Por isso `workspaces.section_id` ainda não existe.
+- `pull_request_links` entrou na migração `0004`; o PR atual é o ligado por último. `sections`, `terminals` e `diff_comments` ainda não existem (terminais vivem só na memória do daemon, e os comentários de diff só na UI até serem enviados). Por isso `workspaces.section_id` também não existe.
 - `workspaces`: `UNIQUE (repository_id, name)` (a UI usa o nome como rota); `CHECK` em `status` e `state`; novas colunas `setup_step` (passos da criação já concluídos, para retomar de onde falhou) e `failed_step` (nome do passo que falhou).
 - `sessions`: `CHECK` em `permission_mode` e `state`.
 - `session_events`: gatilhos que rejeitam `UPDATE` e `DELETE` (o log é append-only). O `type` não tem `CHECK`, para novos tipos não exigirem migração.

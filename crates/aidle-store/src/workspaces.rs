@@ -1,12 +1,15 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    NewWorkspace, Result, SessionState, Store, StoreError, Workspace, WorkspaceFilter,
-    WorkspaceStatus, new_id, now_ms, parse_col,
+    NewWorkspace, PullRequestLink, Result, SessionState, Store, StoreError, Workspace,
+    WorkspaceFilter, WorkspaceStatus, new_id, now_ms, parse_col,
 };
 
-const COLS: &str = "id, repository_id, name, branch, base_branch, path, status, state, port_base, \
-                    setup_step, failed_step, failure_reason, created_at, archived_at";
+const SELECT: &str = "SELECT w.id, repository_id, name, branch, base_branch, path, status, \
+     w.state, port_base, setup_step, failed_step, failure_reason, created_at, archived_at, \
+     p.number, p.url, p.state \
+     FROM workspaces w LEFT JOIN pull_request_links p ON p.id = \
+     (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id)";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
     Ok(Workspace {
@@ -24,20 +27,24 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
         failure_reason: r.get(11)?,
         created_at: r.get(12)?,
         archived_at: r.get(13)?,
+        pull_request: match r.get::<_, Option<i64>>(14)? {
+            Some(number) => Some(PullRequestLink {
+                number,
+                url: r.get(15)?,
+                state: r.get(16)?,
+            }),
+            None => None,
+        },
     })
 }
 
 fn fetch(conn: &Connection, id: &str) -> Result<Workspace> {
-    conn.query_row(
-        &format!("SELECT {COLS} FROM workspaces WHERE id = ?1"),
-        [id],
-        from_row,
-    )
-    .optional()?
-    .ok_or_else(|| StoreError::NotFound {
-        entity: "workspace",
-        id: id.into(),
-    })
+    conn.query_row(&format!("{SELECT} WHERE w.id = ?1"), [id], from_row)
+        .optional()?
+        .ok_or_else(|| StoreError::NotFound {
+            entity: "workspace",
+            id: id.into(),
+        })
 }
 
 /// Executa um `UPDATE` de um workspace e devolve a linha nova.
@@ -86,9 +93,8 @@ impl Store {
     pub fn list_workspaces(&self, filter: &WorkspaceFilter) -> Result<Vec<Workspace>> {
         let conn = self.lock();
         let mut stmt = conn.prepare(&format!(
-            "SELECT {COLS} FROM workspaces \
-             WHERE (?1 IS NULL OR repository_id = ?1) AND (?2 OR state <> 'archived') \
-             ORDER BY id"
+            "{SELECT} WHERE (?1 IS NULL OR repository_id = ?1) \
+             AND (?2 OR w.state <> 'archived') ORDER BY w.id"
         ))?;
         Ok(stmt
             .query_map(
@@ -96,6 +102,18 @@ impl Store {
                 from_row,
             )?
             .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Liga o PR ao workspace, ou atualiza o estado de um já ligado.
+    pub fn link_pull_request(&self, id: &str, link: &PullRequestLink) -> Result<Workspace> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO pull_request_links (id, workspace_id, url, number, state) \
+             VALUES (?1, ?2, ?3, ?4, ?5) \
+             ON CONFLICT (workspace_id, url) DO UPDATE SET state = ?5",
+            params![new_id(), id, link.url, link.number, link.state],
+        )?;
+        fetch(&conn, id)
     }
 
     pub fn set_workspace_status(&self, id: &str, status: WorkspaceStatus) -> Result<Workspace> {

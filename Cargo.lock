@@ -29,6 +29,7 @@ version = "0.0.1"
 dependencies = [
  "aidle-agent",
  "aidle-git",
+ "aidle-host",
  "aidle-store",
  "anyhow",
  "axum",
