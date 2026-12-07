@@ -3,12 +3,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ArrowUpRight, ChevronDown, CircleCheckBig, FastForward, GitPullRequest, GitPullRequestArrow } from 'lucide-react'
 import { useStore } from '../state/ctx'
+import { sessionsOf } from '../state/derive'
+import type { PrAsk } from '../state/prRequest'
 import { summary } from '../state/pr'
 import type { PullRequestDto } from '../api/generated/PullRequestDto'
 import type { Workspace } from '../types'
 
+/** Um pedido ao agente de cada vez: com um turno em andamento, os botões esperam. */
+function useAsk(workspaceId: string) {
+  const { state, actions } = useStore()
+  const [sending, setSending] = useState(false)
+  const working = sessionsOf(workspaceId, state.sessions).some(
+    (s) => s.state === 'running' || s.state === 'waiting_for_user',
+  )
+  const ask = (what: PrAsk) => {
+    setSending(true)
+    void actions.askPr(workspaceId, what).finally(() => setSending(false))
+  }
+  return { ask, wait: working || sending ? 'Wait for Claude to finish' : null }
+}
+
 function CreateButton({ workspace, blocked }: { workspace: Workspace; blocked: string | null }) {
   const { actions } = useStore()
+  const { ask, wait } = useAsk(workspace.id)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -25,14 +42,20 @@ function CreateButton({ workspace, blocked }: { workspace: Workspace; blocked: s
     }
   }, [open])
 
-  const create = (draft: boolean) => {
+  const disabled = !!blocked || !!wait
+  const pick = (run: () => void) => () => {
     setOpen(false)
-    actions.openDialog({ type: 'create-pr', workspaceId: workspace.id, draft })
+    run()
   }
 
   return (
     <div className="split" ref={ref}>
-      <button className="btn split-main" disabled={!!blocked} onClick={() => create(false)}>
+      <button
+        className="btn split-main"
+        disabled={disabled}
+        title={wait ?? 'Claude commits, pushes and opens the pull request'}
+        onClick={() => ask('create')}
+      >
         <GitPullRequest size={16} className="icon" aria-hidden="true" />
         Create PR
       </button>
@@ -46,9 +69,12 @@ function CreateButton({ workspace, blocked }: { workspace: Workspace; blocked: s
         <ChevronDown size={16} className="icon" aria-hidden="true" />
       </button>
       {open && (
-        <div className="menu" role="menu">
-          <button role="menuitem" disabled={!!blocked} onClick={() => create(true)}>
+        <div className="menu" role="menu" data-tauri-drag-region="false">
+          <button role="menuitem" disabled={disabled} onClick={pick(() => ask('draft'))}>
             Create draft PR
+          </button>
+          <button role="menuitem" disabled={!!blocked} onClick={pick(() => actions.draftPr(workspace.id))}>
+            Add instructions first
           </button>
           <button
             role="menuitem"
@@ -65,14 +91,19 @@ function CreateButton({ workspace, blocked }: { workspace: Workspace; blocked: s
   )
 }
 
-function Banner({ workspace, pr, pending }: { workspace: Workspace; pr: PullRequestDto; pending: boolean }) {
+type BannerProps = { workspace: Workspace; pr: PullRequestDto; uncommitted: boolean; unpushed: boolean }
+
+function Banner({ workspace, pr, uncommitted, unpushed }: BannerProps) {
   const { actions } = useStore()
   const [continuing, setContinuing] = useState(false)
+  const { ask, wait } = useAsk(workspace.id)
   const s = summary(pr)
-  const unsent = pr.state === 'open' && pending
+  // O que ainda não foi para o GitHub é o primeiro passo, antes de checks e merge.
+  const unsent = pr.state === 'open' && (uncommitted || unpushed)
+  const text = !unsent ? s.text : uncommitted ? 'Uncommitted changes' : 'Unpushed commits'
 
   return (
-    <div className="pr-banner" data-tone={s.tone}>
+    <div className="pr-banner" data-tone={unsent ? 'warning' : s.tone}>
       <div className="pr-ref">
         <button title="Open the pull request" onClick={() => actions.showPr(workspace.id)}>
           #{pr.number}
@@ -81,16 +112,18 @@ function Banner({ workspace, pr, pending }: { workspace: Workspace; pr: PullRequ
           <ArrowUpRight size={16} className="icon" aria-hidden="true" />
         </a>
       </div>
-      <span className="pr-banner-text" title={s.text}>
-        {s.text}
+      <span className="pr-banner-text" title={text}>
+        {text}
       </span>
       {unsent && (
         <button
           className="pr-action pr-action--solid"
-          onClick={() => actions.openDialog({ type: 'push-pr', workspaceId: workspace.id })}
+          disabled={!!wait}
+          title={wait ?? 'Claude commits what is left and pushes'}
+          onClick={() => ask('push')}
         >
           <ArrowUp size={16} className="icon" aria-hidden="true" />
-          Push changes
+          {uncommitted ? 'Commit and push' : 'Push'}
         </button>
       )}
       {/* Com algo ainda não enviado, o merge fica para depois do push. */}
@@ -144,7 +177,10 @@ export function PrBar({ workspace }: { workspace: Workspace }) {
   if (!status) return null
   const { pr, unavailable, uncommitted, unpushed, ahead } = status
 
-  if (pr) return <Banner key={pr.number} workspace={workspace} pr={pr} pending={uncommitted || unpushed > 0} />
+  if (pr)
+    return (
+      <Banner key={pr.number} workspace={workspace} pr={pr} uncommitted={uncommitted} unpushed={unpushed > 0} />
+    )
 
   // Sem nada para publicar não há botão.
   if (!uncommitted && !ahead) return null

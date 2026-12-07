@@ -4,6 +4,7 @@ import { displayState, needsYou, repoName, statusLabel, statusOrder, type Displa
 import { useStore } from '../state/ctx'
 import type { Workspace } from '../types'
 import { BrandMark, StateIcon } from './parts'
+import { NavControls, TitleBar } from './TitleBar'
 
 const shortState: Partial<Record<DisplayState, string>> = {
   running: 'working',
@@ -51,6 +52,9 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar" data-open={state.sidebarOpen} aria-label="Workspaces">
+      <TitleBar>
+        <NavControls />
+      </TitleBar>
       <div className="brand">
         <BrandMark />
         <span className="brand-name">Aidle</span>

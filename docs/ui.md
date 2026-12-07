@@ -22,6 +22,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Anexar arquivos e imagens (até 10 MB cada): "+", ⌘U, colar ou arrastar | campo de mensagem |
 | Ver os servidores MCP do Claude Code, o status e quantas ferramentas cada um tem (como estavam no início do último turno) | ícone de blocos no campo de mensagem |
 | Ver o contexto ocupado, tokens e custo da sessão, limites de 5h e 7d da conta e o tipo de login | anel do campo de mensagem, que abre o painel acima dele (atualiza ao fim de cada turno) |
+| Liberar contexto: resumir a conversa (`/compact`) ou começar do zero (`/clear`) | a coluna Context desse painel |
 | Permitir uma vez, negar, ou permitir a regra sugerida até o fim da sessão | cartão no chat, ou Overview → "Needs you" |
 | Aprovar um plano (a sessão sai do modo Plan) ou mandar continuar planejando | cartão no chat |
 | Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
@@ -32,12 +33,14 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Navegar pelos arquivos do worktree; abrir um arquivo numa aba ao lado das sessões (markdown e HTML com alternância para o código) | painel direito → All files e Artifacts |
 | Terminal de verdade no worktree (vários), com o seu shell | dock embaixo do painel direito |
 | Rodar o script `run` (com `$PORT` do workspace) e parar; rodar o setup de novo e ver a saída | dock → Run e Setup |
-| Criar o pull request (ou rascunho), enviar mudanças novas, ver checks, revisores e commits, e fazer o merge | topo do painel direito e aba "PR #n" |
+| Criar o pull request (ou rascunho) e enviar mudanças novas pedindo ao Claude; ver checks, revisores e commits, e fazer o merge | topo do painel direito e aba "PR #n" |
 | Depois do merge, seguir no mesmo worktree numa branch nova (o campo de mensagem ganha um anexo avisando o agente) ou arquivar | faixa do PR → Continue e Finish |
 | Ver o que foi finalizado ou arquivado: data, sessões, tokens e custo; ao finalizar, tela de sucesso | sidebar → Finished |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Ouvir um som e receber uma notificação quando um agente termina ou precisa de você (sons diferentes; interromper um turno não avisa) | Settings → General |
 | Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
+| Recolher a sidebar (⌘B) e o painel direito (⌥⌘B); a escolha é lembrada | ícones de painel na barra do topo |
+| Voltar e avançar entre as telas (⌘[ e ⌘]) | setas na barra do topo |
 
 ## Como se mantém em dia
 
@@ -57,7 +60,8 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento, painel de
 - **O texto do agente é markdown** (`react-markdown`, sem HTML embutido). Imagens viram links: carregadas sozinhas, poderiam vazar dados pela URL.
 - **HTML do agente não é confiável:** é mostrado num `iframe` sem scripts e com uma CSP que não deixa carregar nada de fora.
 - **O painel direito se atualiza sozinho** quando uma ferramenta termina, o turno muda ou a janela ganha foco; há também o botão de atualizar. Comentários ainda não enviados ficam só na memória da aba.
-- **Tudo que sai da máquina pede confirmação** (criar PR, push, merge) e diz para onde vai.
+- **A barra do topo é a barra de título:** uma linha de 44 px por coluna (navegação, título do workspace, faixa do PR), que arrasta a janela no app. No macOS os botões da janela ficam sobre ela. Recolher o painel direito só o esconde: os terminais continuam ligados.
+- **Create PR e o envio de mudanças são pedidos ao Claude:** um clique manda a mensagem com as instruções em anexo, e ele escreve título e descrição, commita, envia e abre o PR (no modo Ask, pedindo permissão para cada comando). "Add instructions first" deixa o pedido no campo de mensagem para completar antes. O merge pede confirmação e diz para onde vai.
 - **Telas estreitas** (até 1100 px) mostram um alternador entre Chat e "Changes & files".
 - **Nada falso na tela:** o que o daemon ainda não faz não aparece.
 - **Idioma:** a interface e as mensagens de erro do daemon estão em inglês.

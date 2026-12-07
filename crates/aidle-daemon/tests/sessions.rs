@@ -721,3 +721,28 @@ async fn uso_do_turno_traz_contexto_e_limites_e_o_esforco_e_validado() {
     assert_eq!(usage.payload["limits"]["fiveHour"], 0.25);
     assert_eq!(usage.payload["limits"]["sevenDay"], 0.5);
 }
+
+#[tokio::test]
+async fn compactar_e_limpar_ficam_na_conversa_e_limpar_troca_o_id_de_retomada() {
+    let e = env();
+    let ws = ready_workspace(&e, "contexto").await;
+    let s = new_session(&e, &ws).await;
+    let mut rx = e.core.bus.subscribe();
+
+    e.core.send_message(&s.id, "/compact").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let compacted = find_event(&seen, &s.id, Context).expect("aviso de compactação");
+    assert_eq!(
+        compacted.payload,
+        json!({"kind": "compacted", "automatic": false, "preTokens": 1000, "postTokens": 200})
+    );
+    let before = e.core.get_session(&s.id).await.unwrap().agent_session_id;
+
+    e.core.send_message(&s.id, "/clear").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let cleared = find_event(&seen, &s.id, Context).expect("aviso de limpeza");
+    assert_eq!(cleared.payload, json!({"kind": "cleared"}));
+    let after = e.core.get_session(&s.id).await.unwrap().agent_session_id;
+    assert_eq!(after, before.map(|id| format!("{id}-cleared")));
+    e.core.shutdown_sessions().await;
+}

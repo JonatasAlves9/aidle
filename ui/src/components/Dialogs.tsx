@@ -7,7 +7,7 @@ import { NEW_SESSION, plural } from '../state/format'
 import { useBranches } from '../state/useBranches'
 import { useSubmit } from '../state/useSubmit'
 import { Actions, Modal } from './dialog'
-import { CreatePr, MergePr, PushPr } from './PrDialogs'
+import { MergePr } from './PrDialogs'
 
 function AddRepository() {
   const { actions } = useStore()
@@ -209,8 +209,6 @@ export function Dialogs() {
   if (!dialog) return null
   if (dialog.type === 'repository') return <AddRepository />
   if (dialog.type === 'archive') return <Archive workspaceId={dialog.workspaceId} />
-  if (dialog.type === 'create-pr') return <CreatePr workspaceId={dialog.workspaceId} draft={dialog.draft} />
-  if (dialog.type === 'push-pr') return <PushPr workspaceId={dialog.workspaceId} />
   if (dialog.type === 'merge-pr')
     return <MergePr workspaceId={dialog.workspaceId} number={dialog.number} headOid={dialog.headOid} />
   if (dialog.type === 'delete-session')

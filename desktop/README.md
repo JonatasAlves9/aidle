@@ -17,7 +17,7 @@ O resultado fica em `src-tauri/target/release/bundle/macos/Aidle.app`; copie par
 ## O que o shell faz
 
 - **Daemon:** vai dentro do pacote. Ao abrir, o app usa o que já estiver na porta 7433 ou sobe o seu, separado do app: fechar a janela não mata agentes nem terminais.
-- **Atualização:** se o daemon que o app subiu é de uma versão anterior, ele é trocado, a não ser que haja um agente trabalhando (a troca fica para a próxima abertura).
+- **Atualização:** se o daemon que o app subiu é de uma versão anterior, ele é trocado, a não ser que haja um agente trabalhando (a troca fica para a próxima abertura, e a UI avisa quais agentes a seguram).
 - **PATH:** um app aberto pelo Finder não enxerga `claude` nem `gh`, então o daemon recebe o PATH do seu shell de login.
 - **Token:** o shell lê `~/.aidle/token` e entrega à UI. O daemon aceita a origem da WebView com CORS (ver [api.md](../docs/api.md)).
 - **Notificações:** a UI pede e o shell mostra (a WebView não tem a API do navegador). Na primeira, o macOS pergunta se o Aidle pode notificar. Os sons são da UI.

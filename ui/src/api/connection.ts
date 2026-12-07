@@ -7,11 +7,15 @@ export const desktop = isTauri()
 let base = '/api'
 let token: string | undefined
 
+/** O app foi atualizado, mas o daemon no ar ainda é o anterior. Muda só ao (re)conectar. */
+export let daemonOutdated = false
+
 export async function connectDaemon(): Promise<void> {
   if (!desktop) return
-  const daemon = await invoke<{ url: string; token: string }>('connect')
+  const daemon = await invoke<{ url: string; token: string; outdated: boolean }>('connect')
   base = daemon.url
   token = daemon.token
+  daemonOutdated = daemon.outdated
 }
 
 export const httpUrl = (path: string) => `${base}${path}`

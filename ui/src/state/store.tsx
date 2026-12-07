@@ -4,6 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { api, pulls } from '../api/client'
 import { desktop } from '../api/connection'
+import { travel, visit } from './nav'
 import type { CreateWorkspaceBody } from '../api/generated/CreateWorkspaceBody'
 import type { PermissionBody } from '../api/generated/PermissionBody'
 import type { PullRequestStatusDto } from '../api/generated/PullRequestStatusDto'
@@ -24,6 +25,8 @@ import {
   upsertWorkspace,
   type ServerData,
 } from './server'
+import { sessionsOf } from './derive'
+import { prRequest, type PrAsk } from './prRequest'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { startSync } from './sync'
 
@@ -38,11 +41,11 @@ export type Dialog =
   | { type: 'repository' }
   | { type: 'archive'; workspaceId: string }
   | { type: 'delete-session'; sessionId: string; messages: number }
-  | { type: 'create-pr'; workspaceId: string; draft: boolean }
-  | { type: 'push-pr'; workspaceId: string }
   | { type: 'merge-pr'; workspaceId: string; number: number; headOid: string }
 /** Valor de `files[...].active` quando a aba aberta é a do pull request. */
 export const PR_TAB = ':pr'
+
+export type Handoff = { files: File[]; text?: string }
 
 export type Draft = { model: string; effort: string; permissionMode: PermissionMode }
 
@@ -50,6 +53,11 @@ export type State = ServerData & {
   theme: Theme
   route: Route
   /** Para onde o botão Back das configurações volta. */
+  /** Histórico de telas, para voltar e avançar. */
+  past: Route[]
+  future: Route[]
+  /** Sidebar e painel direito abertos. */
+  panels: Panels
   backTo: Route
   settings: Settings
   /** `loading` até o primeiro snapshot. */
@@ -66,8 +74,8 @@ export type State = ServerData & {
   /** Em telas estreitas, qual metade do workspace aparece. */
   pane: 'chat' | 'review'
   comments: DiffComment[]
-  /** Anexos que o campo de mensagem de um workspace deve receber. */
-  handoff: Record<string, File[]>
+  /** Anexos (e um começo de texto) que o campo de mensagem de um workspace deve receber. */
+  handoff: Record<string, Handoff>
   sidebarOpen: boolean
   /** Último erro de uma ação, mostrado no rodapé. */
   error: string | null
@@ -76,6 +84,8 @@ export type State = ServerData & {
 type Action =
   | { type: 'set'; patch: Partial<State> }
   | { type: 'route'; route: Route }
+  | { type: 'travel'; delta: -1 | 1 }
+  | { type: 'panel'; side: keyof Panels }
   | { type: 'data'; update: (data: ServerData) => ServerData }
   | { type: 'history'; sessionId: string }
   | { type: 'pull'; workspaceId: string; status: PullRequestStatusDto }
@@ -88,11 +98,17 @@ function reducer(state: State, a: Action): State {
     case 'route':
       return {
         ...state,
-        route: a.route,
+        ...visit(state, a.route),
         backTo: a.route.name === 'settings' && state.route.name !== 'settings' ? state.route : state.backTo,
         sidebarOpen: false,
         pane: 'chat',
       }
+    case 'travel': {
+      const trail = travel(state, a.delta, new Set(state.workspaces.map((w) => w.id)))
+      return trail === state ? state : { ...state, ...trail, sidebarOpen: false, pane: 'chat' }
+    }
+    case 'panel':
+      return { ...state, panels: { ...state.panels, [a.side]: !state.panels[a.side] } }
     case 'data':
       return { ...state, ...a.update(state) }
     case 'pull':
@@ -120,6 +136,17 @@ function readTheme(): Theme {
   return 'dark'
 }
 
+export type Panels = { left: boolean; right: boolean }
+
+function readPanels(): Panels {
+  try {
+    const saved = JSON.parse(localStorage.getItem('aidle-panels') ?? '{}') as Partial<Panels>
+    return { left: saved.left !== false, right: saved.right !== false }
+  } catch {
+    return { left: true, right: true }
+  }
+}
+
 function readRoute(): Route {
   const sec = /^#\/settings\/([\w:-]+)$/.exec(window.location.hash)
   if (sec) return { name: 'settings', section: sec[1] }
@@ -133,6 +160,9 @@ const init = (): State => ({
   ...emptyData,
   theme: readTheme(),
   route: readRoute(),
+  past: [],
+  future: [],
+  panels: readPanels(),
   backTo: { name: 'overview' },
   settings: loadSettings(),
   connection: 'loading',
@@ -152,6 +182,9 @@ const init = (): State => ({
 export type Actions = {
   setTheme: (t: Theme) => void
   go: (r: Route) => void
+  /** Tela anterior (-1) ou seguinte (1). */
+  travel: (delta: -1 | 1) => void
+  togglePanel: (side: keyof Panels) => void
   goBack: () => void
   setSettings: (patch: Partial<Settings>) => void
   openDialog: (dialog: Dialog | null) => void
@@ -191,6 +224,10 @@ export type Actions = {
   setStatus: (workspaceId: string, status: WorkspaceStatus) => void
   /** Depois do merge: branch nova no mesmo worktree, com um aviso anexado para o agente. */
   continueWorkspace: (workspaceId: string) => Promise<void>
+  /** Pede ao agente que crie o PR ou envie as mudanças, na sessão aberta. */
+  askPr: (workspaceId: string, ask: PrAsk) => Promise<void>
+  /** Deixa o pedido de PR no campo de mensagem, para o usuário completar antes de enviar. */
+  draftPr: (workspaceId: string) => void
   /** O campo de mensagem já pegou os anexos que o esperavam. */
   takeHandoff: (workspaceId: string) => void
   retrySetup: (workspaceId: string) => void
@@ -264,6 +301,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [state.route])
 
   useEffect(() => {
+    try {
+      localStorage.setItem('aidle-panels', JSON.stringify(state.panels))
+    } catch {
+      /* ignora */
+    }
+  }, [state.panels])
+
+  useEffect(() => {
     saveSettings(state.settings)
     document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduced' : 'full'
   }, [state.settings])
@@ -316,6 +361,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'set', patch: { dialog: null } })
     }
 
+    const send: Actions['send'] = async (workspaceId, sessionId, text, draft, files = []) => {
+      try {
+        // Os anexos vão antes: se um falhar, não sobra sessão vazia.
+        const saved = await Promise.all(files.map((f) => api.attach(workspaceId, f)))
+        const body = withAttachments(text, saved.map((a) => a.path))
+        const title = titleFrom(text || files[0]?.name || '')
+        const existing = sessionId ? stateRef.current.sessions[sessionId] : undefined
+        const id = existing?.id ?? (await createSession(workspaceId, draft ?? defaults(), title)).id
+        await api.sendMessage(id, body)
+        if (existing && !existing.title) patchSession(id, { title })
+        return true
+      } catch (e) {
+        fail(e)
+        return false
+      }
+    }
+
+    const showChat = (workspaceId: string) =>
+      setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: null }, 'chat')
+
     return {
       deleteSession,
       askDeleteSession: (sessionId) =>
@@ -350,8 +415,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (status) => dispatch({ type: 'pull', workspaceId, status }),
           () => {},
         ),
-      showChat: (workspaceId) =>
-        setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: null }, 'chat'),
+      showChat,
       addComment: (comment) =>
         dispatch({
           type: 'set',
@@ -362,6 +426,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       setTheme: (theme) => dispatch({ type: 'set', patch: { theme } }),
       go: (route) => dispatch({ type: 'route', route }),
+      travel: (delta) => dispatch({ type: 'travel', delta }),
+      togglePanel: (side) => dispatch({ type: 'panel', side }),
       goBack: () => dispatch({ type: 'route', route: stateRef.current.backTo }),
       setSettings: (patch) => dispatch({ type: 'set', patch: { settings: { ...stateRef.current.settings, ...patch } } }),
       openDialog: (dialog) => dispatch({ type: 'set', patch: { dialog } }),
@@ -386,22 +452,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       newSession: (workspaceId) => void createSession(workspaceId, defaults()).catch(fail),
 
-      send: async (workspaceId, sessionId, text, draft, files = []) => {
-        try {
-          // Os anexos vão antes: se um falhar, não sobra sessão vazia.
-          const saved = await Promise.all(files.map((f) => api.attach(workspaceId, f)))
-          const body = withAttachments(text, saved.map((a) => a.path))
-          const title = titleFrom(text || files[0]?.name || '')
-          const existing = sessionId ? stateRef.current.sessions[sessionId] : undefined
-          const id = existing?.id ?? (await createSession(workspaceId, draft ?? defaults(), title)).id
-          await api.sendMessage(id, body)
-          if (existing && !existing.title) patchSession(id, { title })
-          return true
-        } catch (e) {
-          fail(e)
-          return false
-        }
-      },
+      send,
 
       stop: (sessionId) => void api.cancel(sessionId).catch(fail),
       respond: (sessionId, requestId, body) => api.respond(sessionId, requestId, body).catch(fail),
@@ -421,12 +472,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           delete rest[workspaceId]
           dispatch({
             type: 'set',
-            patch: { pulls: rest, handoff: { ...stateRef.current.handoff, [workspaceId]: [file] }, error: warning },
+            patch: { pulls: rest, handoff: { ...stateRef.current.handoff, [workspaceId]: { files: [file] } }, error: warning },
           })
-          setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: null }, 'chat')
+          showChat(workspaceId)
         } catch (e) {
           fail(e)
         }
+      },
+      askPr: async (workspaceId, ask) => {
+        const workspace = stateRef.current.workspaces.find((w) => w.id === workspaceId)
+        if (!workspace) return
+        const { text, file } = prRequest(ask, workspace)
+        const list = sessionsOf(workspaceId, stateRef.current.sessions)
+        const session = list.find((s) => s.id === stateRef.current.activeSession[workspaceId]) ?? list.at(-1)
+        showChat(workspaceId)
+        await send(workspaceId, session?.id, text, undefined, [file])
+      },
+      draftPr: (workspaceId) => {
+        const workspace = stateRef.current.workspaces.find((w) => w.id === workspaceId)
+        if (!workspace) return
+        const { text, file } = prRequest('create', workspace)
+        const handoff = { ...stateRef.current.handoff, [workspaceId]: { files: [file], text: `${text}. ` } }
+        dispatch({ type: 'set', patch: { handoff } })
+        showChat(workspaceId)
       },
       takeHandoff: (workspaceId) => {
         const handoff = { ...stateRef.current.handoff }

@@ -626,6 +626,19 @@ impl Actor {
                 self.log(self.core.emit(&id, EventType::PermissionRequest, p).await);
                 self.state(SessionState::WaitingForUser).await;
             }
+            AgentEvent::ContextCompacted {
+                automatic,
+                pre_tokens,
+                post_tokens,
+            } => {
+                let p = json!({"kind": "compacted", "automatic": automatic,
+                    "preTokens": pre_tokens, "postTokens": post_tokens});
+                self.log(self.core.emit(&id, EventType::Context, p).await);
+            }
+            AgentEvent::ContextCleared => {
+                let p = json!({"kind": "cleared"});
+                self.log(self.core.emit(&id, EventType::Context, p).await);
+            }
             AgentEvent::TextDelta { text } => {
                 self.partial.push_str(&text);
                 self.core.bus.publish(ServerEvent::SessionDelta {

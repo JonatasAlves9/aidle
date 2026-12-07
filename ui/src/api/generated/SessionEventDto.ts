@@ -5,4 +5,4 @@ export type SessionEventDto = {
 /**
  * Ordem global e crescente: o `lastEventId` do WebSocket.
  */
-id: number, sessionId: string, type: "user_message" | "assistant_message" | "tool_use" | "tool_result" | "permission_request" | "permission_resolved" | "usage" | "status" | "error", payload: JsonValue, createdAt: number, };
+id: number, sessionId: string, type: "user_message" | "assistant_message" | "tool_use" | "tool_result" | "permission_request" | "permission_resolved" | "usage" | "status" | "context" | "error", payload: JsonValue, createdAt: number, };

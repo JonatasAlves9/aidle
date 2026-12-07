@@ -79,6 +79,15 @@ pub enum AgentEvent {
         /// `permission_suggestions` do agente, opacas para o núcleo.
         suggestions: Vec<Value>,
     },
+    /// O agente resumiu a conversa para liberar contexto (`/compact`, ou sozinho perto do limite).
+    ContextCompacted {
+        automatic: bool,
+        pre_tokens: Option<u64>,
+        /// A estimativa do próprio agente; o número exato vem no turno seguinte.
+        post_tokens: Option<u64>,
+    },
+    /// A conversa recomeçou do zero (`/clear`). O id para `--resume` muda no próximo `Started`.
+    ContextCleared,
     /// Pedaço de texto em streaming; a mensagem completa chega depois em `AssistantMessage`.
     TextDelta {
         text: String,

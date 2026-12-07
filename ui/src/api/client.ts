@@ -1,5 +1,5 @@
 // Cliente REST do daemon (ver docs/api.md).
-import { authHeaders, httpUrl, socketUrl } from './connection'
+import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
 import type { WorkspaceHistoryDto } from './generated/WorkspaceHistoryDto'
 import type { AttachmentDto } from './generated/AttachmentDto'
@@ -20,7 +20,6 @@ import type { SnapshotDto } from './generated/SnapshotDto'
 import type { WorkspaceDto } from './generated/WorkspaceDto'
 import type { SetupLogDto } from './generated/SetupLogDto'
 import type { TerminalDto } from './generated/TerminalDto'
-import type { CreatePullRequestBody } from './generated/CreatePullRequestBody'
 import type { MergeBody } from './generated/MergeBody'
 import type { PullRequestStatusDto } from './generated/PullRequestStatusDto'
 
@@ -33,6 +32,11 @@ export class ApiError extends Error {
 }
 
 const UNREACHABLE = "Can't reach the Aidle daemon. Is it running?"
+
+// Rota que o daemon não conhece: ele respondeu, mas é mais antigo que a UI.
+const OUTDATED = desktop
+  ? 'The Aidle daemon is from an older version. Once your agents finish, quit Aidle and open it again.'
+  : 'The Aidle daemon is from an older version. Restart it.'
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
@@ -62,7 +66,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     // Sem corpo de erro do daemon, quem respondeu foi o proxy: o daemon está fora.
     // O daemon escreve as mensagens em minúsculas, no costume do Rust.
     const shown = message && message[0].toUpperCase() + message.slice(1)
-    throw new ApiError(res.status, shown ?? `${UNREACHABLE} (HTTP ${res.status})`)
+    // O 404 de um recurso que não existe vem com mensagem; sem ela, é a rota que falta.
+    const fallback = res.status === 404 || res.status === 405 ? OUTDATED : `${UNREACHABLE} (HTTP ${res.status})`
+    throw new ApiError(res.status, shown ?? fallback)
   }
   return data as T
 }
@@ -145,10 +151,6 @@ export const terminals = {
 
 export const pulls = {
   status: (workspace: string) => request<PullRequestStatusDto>('GET', `${ws(workspace)}/pr`),
-  create: (workspace: string, body: CreatePullRequestBody) =>
-    request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr`, body),
-  push: (workspace: string, message: string) =>
-    request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr/push`, { message }),
   merge: (workspace: string, body: MergeBody) =>
     request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr/merge`, body),
 }

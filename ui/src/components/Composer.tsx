@@ -217,17 +217,17 @@ function McpList({ servers }: { servers: McpServer[] | null }) {
 
 /** Anel com o quanto do contexto está ocupado. */
 function ContextRing({ used }: { used: number | null }) {
-  const length = 2 * Math.PI * 7
+  const length = 2 * Math.PI * 6
   const fill = Math.min(1, used ?? 0)
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" strokeWidth="2.5">
-      <circle cx="9" cy="9" r="7" stroke="var(--control)" />
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" strokeWidth="2">
+      <circle cx="9" cy="9" r="6" stroke="var(--control)" />
       {fill > 0 && (
         <circle
           cx="9"
           cy="9"
-          r="7"
-          stroke={fill >= 0.9 ? 'var(--negative)' : fill >= 0.75 ? 'var(--warning)' : 'var(--muted)'}
+          r="6"
+          stroke={fill >= 0.9 ? 'var(--negative)' : 'var(--muted)'}
           strokeDasharray={`${fill * length} ${length}`}
           transform="rotate(-90 9 9)"
         />
@@ -243,6 +243,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   const [rejected, setRejected] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   // Antes da primeira mensagem não há sessão: modelo e modo ficam aqui.
   const [draft, setDraft] = useState<Draft>(() => ({
     model: state.settings.defaultModel,
@@ -270,13 +271,16 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
 
   // Um aviso que o app deixou para a próxima mensagem (ex.: depois do Continue).
   const handoff = state.handoff[workspaceId]
-  const [received, setReceived] = useState<File[]>()
+  const [received, setReceived] = useState<typeof handoff>()
   if (handoff && handoff !== received) {
     setReceived(handoff)
-    setFiles([...files, ...handoff.map(attach)])
+    setFiles([...files, ...handoff.files.map(attach)])
+    if (handoff.text && !text) setText(handoff.text)
   }
   useEffect(() => {
-    if (handoff) actions.takeHandoff(workspaceId)
+    if (!handoff) return
+    if (handoff.text) input.current?.focus()
+    actions.takeHandoff(workspaceId)
   }, [handoff, workspaceId, actions])
 
   const add = (list: File[]) => {
@@ -350,6 +354,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
       <label>
         <span className="sr-only">Message to Claude</span>
         <textarea
+          ref={input}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
