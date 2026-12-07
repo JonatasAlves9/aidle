@@ -21,6 +21,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Aprovar um plano (a sessão sai do modo Plan) ou mandar continuar planejando | cartão no chat |
 | Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
 | Várias sessões por workspace, cada uma com modelo, modo e custo | botão "+" ao lado das abas |
+| Excluir uma sessão (com confirmação se tiver conversa) | "×" na aba |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Scripts de setup e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
 

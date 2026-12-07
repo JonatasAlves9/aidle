@@ -625,3 +625,29 @@ async fn parar_no_meio_da_resposta_guarda_o_que_ja_chegou() {
     assert_eq!(types, [UserMessage, AssistantMessage, Status]);
     assert_eq!(events[1].payload["text"], "metade da resposta");
 }
+
+#[tokio::test]
+async fn excluir_sessao_apaga_a_conversa_e_encerra_o_agente() {
+    let e = env();
+    let ws = ready_workspace(&e, "recife").await;
+    let keep = new_session(&e, &ws).await;
+    let gone = new_session(&e, &ws).await;
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&keep.id, "echo fica").await.unwrap();
+    until_state(&mut rx, &keep.id, SessionState::Idle).await;
+    e.core.send_message(&gone.id, "slow").await.unwrap();
+
+    e.core.delete_session(&gone.id).await.unwrap();
+    assert!(matches!(
+        e.core.get_session(&gone.id).await,
+        Err(CoreError::NotFound(_))
+    ));
+    let events = e.core.list_session_events(&gone.id, 0, 100).await.unwrap();
+    assert!(events.is_empty());
+    let events = e.core.list_session_events(&keep.id, 0, 100).await.unwrap();
+    assert!(!events.is_empty());
+    assert!(matches!(
+        e.core.delete_session(&gone.id).await,
+        Err(CoreError::NotFound(_))
+    ));
+}

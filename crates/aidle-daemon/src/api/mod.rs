@@ -73,7 +73,9 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         )
         .route(
             "/sessions/{id}",
-            get(r::get_session).patch(r::update_session),
+            get(r::get_session)
+                .patch(r::update_session)
+                .delete(r::delete_session),
         )
         .route("/sessions/{id}/messages", post(r::send_message))
         .route("/sessions/{id}/cancel", post(r::cancel_session))

@@ -148,6 +148,23 @@ impl Store {
         fetch(&conn, id)
     }
 
+    /// Apaga a sessão e a conversa dela.
+    pub fn delete_session(&self, id: &str) -> Result<()> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        // O gatilho do log só deixa apagar eventos de sessão arquivada.
+        if tx.execute("UPDATE sessions SET state = 'archived' WHERE id = ?1", [id])? == 0 {
+            return Err(StoreError::NotFound {
+                entity: "session",
+                id: id.into(),
+            });
+        }
+        tx.execute("DELETE FROM session_events WHERE session_id = ?1", [id])?;
+        tx.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Reconciliação na partida do daemon: sessões `running` ou `waiting_for_user` não têm mais
     /// processo vivo, então voltam a `idle` (retomam com `--resume`). Devolve as afetadas.
     pub fn reset_live_sessions(&self) -> Result<Vec<Session>> {

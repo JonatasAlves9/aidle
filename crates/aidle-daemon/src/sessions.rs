@@ -171,6 +171,15 @@ impl Core {
         Ok(updated)
     }
 
+    /// Exclui a sessão e a conversa. Arquivar primeiro faz um envio concorrente ser recusado e
+    /// avisa os clientes; só depois de o agente sair as linhas são apagadas.
+    pub async fn delete_session(&self, id: &str) -> Result<()> {
+        self.set_session_state(id, SessionState::Archived).await?;
+        self.kill_live(id, false).await;
+        let sid = id.to_string();
+        self.db(move |s| s.delete_session(&sid)).await
+    }
+
     /// Envia uma mensagem do usuário e volta logo; a resposta chega como eventos.
     pub async fn send_message(&self, id: &str, text: &str) -> Result<()> {
         let text = text.trim();

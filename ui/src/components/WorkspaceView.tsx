@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Archive, Check, CircleAlert, GitBranch, LoaderCircle, Plus, TriangleAlert } from 'lucide-react'
+import { Archive, Check, CircleAlert, GitBranch, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react'
 import { displayState, repoName, sessionsOf, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import { modelLabel, money, NEW_SESSION } from '../state/format'
@@ -134,19 +134,28 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
             <div className="session-bar">
               <div className="tabs" role="tablist" aria-label="Sessions">
                 {list.map((s) => (
-                  <button
-                    key={s.id}
-                    role="tab"
-                    className="tab"
-                    aria-selected={session?.id === s.id}
-                    onClick={() => actions.selectSession(workspace.id, s.id)}
-                  >
-                    {s.state === 'waiting_for_user' && (
-                      <CircleAlert size={14} className="icon" stroke="var(--warning)" aria-label="Waiting for you" role="img" />
-                    )}
-                    {s.state === 'running' && <LoaderCircle size={14} className="icon spin" aria-label="Working" role="img" />}
-                    {s.title ?? NEW_SESSION}
-                  </button>
+                  <span key={s.id} className="tab-wrap">
+                    <button
+                      role="tab"
+                      className="tab"
+                      aria-selected={session?.id === s.id}
+                      onClick={() => actions.selectSession(workspace.id, s.id)}
+                    >
+                      {s.state === 'waiting_for_user' && (
+                        <CircleAlert size={14} className="icon" stroke="var(--warning)" aria-label="Waiting for you" role="img" />
+                      )}
+                      {s.state === 'running' && <LoaderCircle size={14} className="icon spin" aria-label="Working" role="img" />}
+                      {s.title ?? NEW_SESSION}
+                    </button>
+                    <button
+                      className="tab-close"
+                      aria-label={`Delete session ${s.title ?? NEW_SESSION}`}
+                      title="Delete session"
+                      onClick={() => actions.askDeleteSession(s.id)}
+                    >
+                      <X size={12} className="icon" aria-hidden="true" />
+                    </button>
+                  </span>
                 ))}
                 {!list.length && (
                   <span className="tab" aria-selected="true">

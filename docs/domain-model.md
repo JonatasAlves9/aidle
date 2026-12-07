@@ -158,4 +158,4 @@ CREATE TABLE pull_request_links (
 
 - IDs: UUID v7 (ordenável por tempo).
 - Tempos: epoch em milissegundos, UTC.
-- Eventos de sessão nunca são editados, só anexados.
+- Eventos de sessão nunca são editados, só anexados. A única exceção é excluir a sessão inteira, que leva a conversa junto.

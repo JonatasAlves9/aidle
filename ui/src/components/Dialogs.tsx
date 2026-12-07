@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { useStore } from '../state/ctx'
-import { message } from '../state/format'
+import { message, NEW_SESSION, plural } from '../state/format'
 import { useBranches } from '../state/useBranches'
 
 function Modal({ title, onSubmit, children }: { title: string; onSubmit: () => void; children: ReactNode }) {
@@ -211,12 +211,36 @@ function Archive({ workspaceId }: { workspaceId: string }) {
   )
 }
 
+function DeleteSession({ sessionId, messages }: { sessionId: string; messages: number }) {
+  const { state, actions } = useStore()
+  const session = state.sessions[sessionId]
+  const { busy, error, run } = useSubmit()
+  if (!session) return null
+  return (
+    <Modal title="Delete this session?" onSubmit={() => run(() => actions.deleteSession(sessionId))}>
+      <p className="muted" style={{ marginTop: 4 }}>
+        <strong>{session.title ?? NEW_SESSION}</strong> and its {plural(messages, 'message')} are removed from Aidle
+        for good{session.state === 'running' || session.state === 'waiting_for_user' ? ', and its agent is stopped' : ''}.
+        Files it changed in the workspace stay as they are.
+      </p>
+      {error && <p className="form-error">{error.text}</p>}
+      <Actions>
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          {busy ? 'Deleting…' : 'Delete session'}
+        </button>
+      </Actions>
+    </Modal>
+  )
+}
+
 export function Dialogs() {
   const { state } = useStore()
   const { dialog } = state
   if (!dialog) return null
   if (dialog.type === 'repository') return <AddRepository />
   if (dialog.type === 'archive') return <Archive workspaceId={dialog.workspaceId} />
+  if (dialog.type === 'delete-session')
+    return <DeleteSession sessionId={dialog.sessionId} messages={dialog.messages} />
   // Sem repositório não há o que criar: começa por registrar um.
   return state.repositories.length ? <NewWorkspace /> : <AddRepository />
 }

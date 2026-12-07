@@ -5,7 +5,13 @@ use rusqlite::Connection;
 use crate::error::{Result, StoreError};
 
 /// Cada item é uma migração, na ordem. Nunca edite uma já publicada: acrescente outra.
-const MIGRATIONS: &[(&str, &str)] = &[("0001_init", include_str!("../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../migrations/0001_init.sql")),
+    (
+        "0002_delete_sessions",
+        include_str!("../migrations/0002_delete_sessions.sql"),
+    ),
+];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;
 

@@ -32,6 +32,7 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `POST /workspaces/{id}/archive` | `{force?}` (opcional) | `{workspace, warning}`; `409` com alterações não commitadas e sem `force` |
 | `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
 | `POST /workspaces/{id}/sessions` | `{model?, permissionMode?, title?}` | `201 SessionDto` |
+| `DELETE /sessions/{id}` | | `204`; encerra o agente e apaga a conversa |
 | `GET /sessions/{id}` | | `SessionDto` (com `costUsd` e `pendingPermissions`) |
 | `PATCH /sessions/{id}` | `{model?, permissionMode?, title?}` | `SessionDto`; modelo e modo só entre turnos |
 | `POST /sessions/{id}/messages` | `{text}` | `202`; `409` se há um turno em andamento |

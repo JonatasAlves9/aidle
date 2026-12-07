@@ -9,12 +9,25 @@ import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { PermissionMode, Theme, WorkspaceStatus } from '../types'
 import { Ctx } from './ctx'
 import { message, titleFrom } from './format'
-import { addEvents, applyMessage, emptyData, fromSnapshot, upsertSession, upsertWorkspace, type ServerData } from './server'
+import {
+  addEvents,
+  applyMessage,
+  emptyData,
+  fromSnapshot,
+  removeSession,
+  upsertSession,
+  upsertWorkspace,
+  type ServerData,
+} from './server'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { startSync } from './sync'
 
 export type Route = { name: 'overview' } | { name: 'workspace'; id: string } | { name: 'settings'; section: string }
-export type Dialog = { type: 'workspace' } | { type: 'repository' } | { type: 'archive'; workspaceId: string }
+export type Dialog =
+  | { type: 'workspace' }
+  | { type: 'repository' }
+  | { type: 'archive'; workspaceId: string }
+  | { type: 'delete-session'; sessionId: string; messages: number }
 export type Draft = { model: string; permissionMode: PermissionMode }
 
 export type State = ServerData & {
@@ -107,6 +120,8 @@ export type Actions = {
   selectSession: (workspaceId: string, sessionId: string) => void
   loadHistory: (sessionId: string) => void
   newSession: (workspaceId: string) => void
+  /** Exclui na hora uma sessão vazia; com conversa, pede confirmação. */
+  askDeleteSession: (sessionId: string) => void
   /** Sem `sessionId`, cria a sessão com o rascunho. Devolve `false` se não enviou. */
   send: (workspaceId: string, sessionId: string | undefined, text: string, draft?: Draft) => Promise<boolean>
   stop: (sessionId: string) => void
@@ -118,6 +133,7 @@ export type Actions = {
   // As próximas rejeitam em caso de erro: o formulário que chamou mostra a mensagem.
   createWorkspace: (body: CreateWorkspaceBody) => Promise<void>
   archiveWorkspace: (workspaceId: string, force: boolean) => Promise<void>
+  deleteSession: (sessionId: string) => Promise<void>
   addRepository: (path: string) => Promise<void>
   updateRepository: (id: string, patch: RepositoryPatchBody) => Promise<void>
   removeRepository: (id: string) => Promise<void>
@@ -197,7 +213,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const patchSession = (sessionId: string, patch: SessionPatchBody) =>
       void api.updateSession(sessionId, patch).then((s) => data((d) => upsertSession(d, s)), fail)
 
+    const deleteSession = async (sessionId: string) => {
+      await api.deleteSession(sessionId)
+      opened.current.delete(sessionId)
+      data((d) => removeSession(d, sessionId))
+      dispatch({ type: 'set', patch: { dialog: null } })
+    }
+
     return {
+      deleteSession,
+      askDeleteSession: (sessionId) =>
+        void api
+          .history(sessionId)
+          .then((events) => {
+            const messages = events.filter((e) => e.type === 'user_message' || e.type === 'assistant_message').length
+            if (!events.length) return deleteSession(sessionId)
+            dispatch({ type: 'set', patch: { dialog: { type: 'delete-session', sessionId, messages } } })
+          })
+          .catch(fail),
+
       setTheme: (theme) => dispatch({ type: 'set', patch: { theme } }),
       go: (route) => dispatch({ type: 'route', route }),
       goBack: () => dispatch({ type: 'route', route: stateRef.current.backTo }),

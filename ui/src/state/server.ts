@@ -63,8 +63,17 @@ export function upsertWorkspace(data: ServerData, workspace: Workspace): ServerD
   }
 }
 
+export function removeSession(data: ServerData, id: string): ServerData {
+  return {
+    ...data,
+    sessions: without(data.sessions, id),
+    events: without(data.events, id),
+    live: without(data.live, id),
+  }
+}
+
 export function upsertSession(data: ServerData, session: Session): ServerData {
-  if (session.state === 'archived') return { ...data, sessions: without(data.sessions, session.id) }
+  if (session.state === 'archived') return removeSession(data, session.id)
   const busy = session.state === 'running' || session.state === 'waiting_for_user'
   return {
     ...data,

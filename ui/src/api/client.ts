@@ -75,6 +75,7 @@ export const api = {
     request<SessionDto>('POST', `/workspaces/${id(ws)}/sessions`, body),
   updateSession: (session: string, patch: SessionPatchBody) =>
     request<SessionDto>('PATCH', `/sessions/${id(session)}`, patch),
+  deleteSession: (session: string) => request<void>('DELETE', `/sessions/${id(session)}`),
   sendMessage: (session: string, text: string) => request<void>('POST', `/sessions/${id(session)}/messages`, { text }),
   cancel: (session: string) => request<void>('POST', `/sessions/${id(session)}/cancel`),
   respond: (session: string, requestId: string, body: PermissionBody) =>

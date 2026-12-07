@@ -283,6 +283,14 @@ pub async fn cancel_session(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn delete_session(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.delete_session(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn respond_permission(
     State(st): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,

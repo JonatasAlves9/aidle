@@ -2162,6 +2162,34 @@ button.lane:hover .lane-name {
   overflow-wrap: anywhere;
 }
 
+.tab-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.tab-close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: -6px;
+  margin-right: 6px;
+  border-radius: var(--radius-chip);
+  color: var(--faint);
+  opacity: 0;
+}
+
+.tab-wrap:hover .tab-close,
+.tab-wrap:has([aria-selected='true']) .tab-close,
+.tab-close:focus-visible {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
 /* ── Tablet e telefone ─────────────────────────────────────────────────────────────── */
 @media (max-width: 1100px) {
   .ws,
