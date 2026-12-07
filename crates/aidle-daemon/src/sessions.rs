@@ -51,6 +51,12 @@ enum SessionCmd {
         decision: PermissionDecision,
         reply: oneshot::Sender<Result<()>>,
     },
+    /// Leva ao processo vivo o que mudou no meio de um turno.
+    Apply {
+        model: Option<String>,
+        effort: Option<String>,
+        mode: Option<AgentPermissionMode>,
+    },
     /// Mata o processo. `announce` grava o evento "cancelado" se havia um turno em andamento.
     Kill {
         announce: bool,
@@ -62,6 +68,8 @@ pub(crate) struct LiveSession {
     tx: mpsc::UnboundedSender<SessionCmd>,
     /// Há um turno em andamento (da chamada de `send_message` até o fim do turno).
     busy: bool,
+    /// O processo ainda usa um modelo ou esforço que voltou ao padrão: reabrir antes do envio.
+    stale: bool,
 }
 
 pub(crate) type Live = Mutex<HashMap<String, LiveSession>>;
@@ -158,9 +166,9 @@ impl Core {
         Ok(s)
     }
 
-    /// Altera título, modelo ou modo. Modelo e modo só valem para um processo novo, então só
-    /// podem mudar entre turnos; o processo ocioso é encerrado e a próxima mensagem o reabre
-    /// com `--resume`.
+    /// Altera título, modelo, esforço ou modo, a qualquer momento. No meio de um turno a troca
+    /// vai para o processo vivo; entre turnos o processo é encerrado e a próxima mensagem o
+    /// reabre com `--resume`.
     pub async fn update_session(&self, id: &str, patch: SessionPatch) -> Result<Session> {
         let session = self.get_session(id).await?;
         if session.state == SessionState::Archived {
@@ -172,22 +180,35 @@ impl Core {
         }
         let changes_process =
             patch.model.is_some() || patch.effort.is_some() || patch.permission_mode.is_some();
-        if changes_process {
-            if matches!(
-                session.state,
-                SessionState::Running | SessionState::WaitingForUser
-            ) {
-                return Err(CoreError::Conflict(
-                    "wait for the turn to finish before changing model, effort or mode".into(),
-                ));
-            }
-            self.kill_live(id, false).await;
-        }
+        // Voltar ao padrão não tem como ser aplicado ao vivo: o processo precisa ser reaberto.
+        let reset = patch.model == Some(None) || patch.effort == Some(None);
+        let apply = SessionCmd::Apply {
+            model: patch.model.clone().flatten(),
+            effort: patch.effort.clone().flatten(),
+            mode: patch.permission_mode.map(agent_mode),
+        };
         let sid = id.to_string();
         let updated = self.db(move |s| s.update_session(&sid, patch)).await?;
+        if changes_process && !self.apply_to_turn(id, apply, reset) {
+            self.kill_live(id, false).await;
+        }
         self.bus
             .publish(ServerEvent::SessionUpdated(updated.clone()));
         Ok(updated)
+    }
+
+    /// Entrega a troca a um turno em andamento. `false` se não há turno.
+    fn apply_to_turn(&self, id: &str, apply: SessionCmd, reset: bool) -> bool {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        match live.get_mut(id) {
+            Some(l) if l.busy => {
+                l.stale |= reset;
+                // se o ator já terminou, o próximo processo lê os valores do banco
+                let _ = l.tx.send(apply);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Exclui a sessão e a conversa. Arquivar primeiro faz um envio concorrente ser recusado e
@@ -211,6 +232,16 @@ impl Core {
         }
         let ws = self.get_workspace(&session.workspace_id).await?;
         ensure_ready(&ws)?;
+
+        let stale = self
+            .live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .is_some_and(|l| l.stale && !l.busy);
+        if stale {
+            self.kill_live(id, false).await;
+        }
 
         let cmd = SessionCmd::Send(text.to_string());
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
@@ -238,7 +269,12 @@ impl Core {
             })?;
             let (tx, rx) = mpsc::unbounded_channel();
             tx.send(cmd).expect("canal recém-criado");
-            live.insert(id.to_string(), LiveSession { tx, busy: true });
+            let entry = LiveSession {
+                tx,
+                busy: true,
+                stale: false,
+            };
+            live.insert(id.to_string(), entry);
             let actor = Actor {
                 core: self.clone(),
                 session_id: id.to_string(),
@@ -487,6 +523,20 @@ impl Actor {
                 }
                 let _ = reply.send(result);
             }
+            SessionCmd::Apply {
+                model,
+                effort,
+                mode,
+            } => {
+                let results = [
+                    model.map(|m| self.process.set_model(&m)),
+                    effort.map(|e| self.process.set_effort(&e)),
+                    mode.map(|m| self.process.set_permission_mode(m)),
+                ];
+                if results.into_iter().flatten().any(|r| r.is_err()) {
+                    tracing::warn!(session = %self.session_id, "stdin do agente indisponível");
+                }
+            }
             SessionCmd::Kill { announce, ack } => {
                 self.acks.push(ack);
                 self.kill.get_or_insert(announce);
@@ -709,6 +759,8 @@ impl Actor {
                         "the request is no longer active (the agent has stopped)".into(),
                     )));
                 }
+                // já gravado no banco: o próximo processo nasce com os valores novos
+                SessionCmd::Apply { .. } => {}
                 SessionCmd::Kill { ack, .. } => self.acks.push(ack),
             }
         }
