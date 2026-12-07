@@ -19,6 +19,13 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "~2.8"
 tauri-plugin-opener = "2"
 
+# No macOS, a API atual de notificações (a NSUserNotification, padrão da crate, foi descontinuada).
+[target.'cfg(target_os = "macos")'.dependencies]
+notify-rust = { version = "4.19", default-features = false, features = ["preview-macos-un"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+notify-rust = "4.19"
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 

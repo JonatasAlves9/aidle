@@ -1,6 +1,8 @@
 // Preferências deste navegador. O que é do repositório (scripts, base) mora no daemon.
 import type { PermissionMode } from '../types'
 
+export type Sound = 'none' | 'chime' | 'ping' | 'knock'
+
 export type Settings = {
   sendKey: 'enter' | 'mod-enter'
   reduceMotion: boolean
@@ -10,6 +12,10 @@ export type Settings = {
   defaultEffort: string
   /** Painel de contexto, uso e limites aberto acima do campo de mensagem. */
   showUsage: boolean
+  /** Notificação do sistema quando um agente termina ou precisa do usuário. */
+  notifications: boolean
+  doneSound: Sound
+  attentionSound: Sound
 }
 
 export const defaultSettings = (): Settings => ({
@@ -19,6 +25,9 @@ export const defaultSettings = (): Settings => ({
   defaultMode: 'ask',
   defaultEffort: '',
   showUsage: false,
+  notifications: true,
+  doneSound: 'chime',
+  attentionSound: 'knock',
 })
 
 // "v2": o protótipo guardava nomes de modelo que o daemon não aceita.

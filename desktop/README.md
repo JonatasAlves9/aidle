@@ -20,6 +20,7 @@ O resultado fica em `src-tauri/target/release/bundle/macos/Aidle.app`; copie par
 - **Atualização:** se o daemon que o app subiu é de uma versão anterior, ele é trocado, a não ser que haja um agente trabalhando (a troca fica para a próxima abertura).
 - **PATH:** um app aberto pelo Finder não enxerga `claude` nem `gh`, então o daemon recebe o PATH do seu shell de login.
 - **Token:** o shell lê `~/.aidle/token` e entrega à UI. O daemon aceita a origem da WebView com CORS (ver [api.md](../docs/api.md)).
+- **Notificações:** a UI pede e o shell mostra (a WebView não tem a API do navegador). Na primeira, o macOS pergunta se o Aidle pode notificar. Os sons são da UI.
 - **Sistema:** seletor de pastas nativo ao adicionar um repositório, links no navegador padrão e barra de título no tema da UI.
 
 Arquivos do daemon: `~/.aidle/daemon.log` (saída) e `~/.aidle/daemon.json` (o PID e a versão que o app subiu). Para parar o daemon: `kill $(lsof -ti tcp:7433 -sTCP:LISTEN)`.
@@ -28,7 +29,7 @@ Arquivos do daemon: `~/.aidle/daemon.log` (saída) e `~/.aidle/daemon.json` (o P
 
 ## Falta (M4)
 
-Ícone na barra de menus, notificações, auto-update, instaladores assinados e validação em Windows e Linux.
+Ícone na barra de menus, auto-update, instaladores assinados e validação em Windows e Linux.
 
 ## Versões
 
