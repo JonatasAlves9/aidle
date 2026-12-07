@@ -37,6 +37,11 @@ pub fn git(cwd: &Path, args: &[&str]) {
 
 /// Daemon de teste: banco em memória, repositório git temporário e agente falso.
 pub fn env() -> Env {
+    env_with(|_| {})
+}
+
+/// Como [`env`], ajustando a configuração antes de criar o núcleo.
+pub fn env_with(adjust: impl FnOnce(&mut Config)) -> Env {
     let dir = tempfile::tempdir().unwrap();
     let repo_path = dir.path().join("meu-repo");
     std::fs::create_dir_all(&repo_path).unwrap();
@@ -49,6 +54,10 @@ pub fn env() -> Env {
     config.setup_timeout = Duration::from_secs(30);
     // nunca o `gh` de verdade
     config.gh_program = Some(aidle_host::testing::fake_gh_path());
+    // a conferência de PRs só roda quando o teste pede, e sem pausas
+    config.pr_check_interval = None;
+    config.pr_check_spacing = Duration::ZERO;
+    adjust(&mut config);
     let agent = Arc::new(ClaudeAdapter::with_program(
         aidle_agent::testing::fake_claude_path(),
     ));

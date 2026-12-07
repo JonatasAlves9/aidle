@@ -7,6 +7,7 @@ mod config;
 mod core;
 mod error;
 mod files;
+mod pr_watcher;
 mod pull_requests;
 mod sessions;
 mod terminals;
@@ -21,6 +22,7 @@ pub use config::Config;
 pub use core::Core;
 pub use error::{CoreError, Result};
 pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
+pub use pr_watcher::PrCheckReport;
 pub use pull_requests::{
     CheckDto, CommitDto, NewPullRequestRequest, PullRequestDto, PullRequestStatusDto,
 };

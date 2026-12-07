@@ -1,6 +1,7 @@
-// Topo do painel direito: criar o pull request, ou o que há com o que já existe.
+// Topo do painel direito: criar o pull request, ou o que há com o que já existe. Depois do merge,
+// o próximo passo natural é arquivar o workspace.
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, GitPullRequest } from 'lucide-react'
+import { Archive, ArrowUp, ChevronDown, GitPullRequest } from 'lucide-react'
 import { useStore } from '../state/ctx'
 import { summary } from '../state/pr'
 import type { Workspace } from '../types'
@@ -89,6 +90,16 @@ export function PrBar({ workspace }: { workspace: Workspace }) {
           >
             <ArrowUp size={14} className="icon" aria-hidden="true" />
             Push changes
+          </button>
+        )}
+        {pr.state === 'merged' && (
+          <button
+            className="btn btn--sm btn--primary"
+            title="Remove the worktree and its sessions; the branch is kept"
+            onClick={() => actions.openDialog({ type: 'archive', workspaceId: workspace.id })}
+          >
+            <Archive size={14} className="icon" aria-hidden="true" />
+            Archive
           </button>
         )}
       </div>

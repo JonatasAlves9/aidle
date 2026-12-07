@@ -2,6 +2,8 @@
 //!
 //! O status do quadro acompanha o PR só quando o estado dele **muda**: um PR que aparece move
 //! o workspace para `review`, e um merge move para `done`. Fora isso, quem manda é o usuário.
+//! As mudanças chegam quando a UI consulta o PR ou pela conferência em segundo plano
+//! (`pr_watcher.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -186,10 +188,20 @@ impl Core {
             url: pr.url.clone(),
             state: pr.state.as_str().into(),
         };
+        self.record_link(ws, link, pr.state).await.map(drop)
+    }
+
+    /// Grava o estado do PR e move o status se ele mudou. Devolve se algo mudou.
+    pub(crate) async fn record_link(
+        &self,
+        ws: &Workspace,
+        link: PullRequestLink,
+        state: PrState,
+    ) -> Result<bool> {
         if ws.pull_request.as_ref() == Some(&link) {
-            return Ok(());
+            return Ok(false);
         }
-        let status = match pr.state {
+        let status = match state {
             PrState::Merged => Some(WorkspaceStatus::Done),
             PrState::Open
                 if matches!(
@@ -211,7 +223,7 @@ impl Core {
                 .bus
                 .publish(crate::bus::ServerEvent::WorkspaceUpdated(updated)),
         }
-        Ok(())
+        Ok(true)
     }
 
     /// O worktree pronto para publicar: na branch do workspace e sem o agente no meio de um

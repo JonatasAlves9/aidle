@@ -1,5 +1,7 @@
 //! `gh` falso para testes: os mesmos subcomandos que o Aidle usa, com os PRs guardados em
 //! `fake-gh.json` no `.git` do repositório. O "remoto" é o `origin` local do teste.
+//! Cada chamada `pr ...` é anotada, uma por linha, em `fake-gh-calls.log` no mesmo lugar, para
+//! os testes contarem as idas ao GitHub.
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -20,8 +22,23 @@ fn git(args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+fn git_dir() -> PathBuf {
+    PathBuf::from(git(&["rev-parse", "--git-common-dir"]))
+}
+
 fn state_file() -> PathBuf {
-    PathBuf::from(git(&["rev-parse", "--git-common-dir"])).join("fake-gh.json")
+    git_dir().join("fake-gh.json")
+}
+
+fn log_call(words: &[&str]) {
+    use std::io::Write;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(git_dir().join("fake-gh-calls.log"));
+    if let Ok(mut file) = file {
+        let _ = writeln!(file, "{}", words.join(" "));
+    }
 }
 
 fn load() -> Vec<Value> {
@@ -66,6 +83,9 @@ fn view(pr: &Value) -> Value {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if words.first() == Some(&"pr") {
+        log_call(&words);
+    }
     match words.as_slice() {
         ["auth", "status", ..] => {
             println!("github.com\n  ✓ Logged in to github.com account octo-test (keyring)");

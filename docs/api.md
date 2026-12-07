@@ -92,7 +92,9 @@ Falam com o GitHub pelo `gh` (ADR 0006), que precisa estar instalado e logado; o
 
 Publicar é recusado (`409`) enquanto o agente está no meio de um turno ou se o worktree saiu da branch do workspace. Erros do GitHub vêm como `502` com a mensagem do `gh`. O merge só acontece se o último commit do PR ainda for `headOid`.
 
-O status do workspace acompanha **mudanças** de estado do PR: um PR aberto (mesmo um criado pelo agente) move `backlog`/`in_progress` para `review`; um merge move para `done`. O daemon só descobre mudanças quando alguém consulta `GET .../pr`.
+O status do workspace acompanha **mudanças** de estado do PR: um PR aberto (mesmo um criado pelo agente) move `backlog`/`in_progress` para `review`; um merge move para `done`. O daemon descobre mudanças quando alguém consulta `GET .../pr` e, em segundo plano, a cada 5 minutos (`AIDLE_PR_CHECK_SECS`; `0` desliga, e o mínimo é 60 s), o que chega à UI como `workspace.updated`.
+
+A conferência em segundo plano é econômica com o `gh`: só entram workspaces prontos, não arquivados, com PR ligado e ainda `open` (sem nenhum, nada é chamado); cada rodada faz um `gh auth status` e um `gh pr view <n> --json state` por PR, um de cada vez, com 2 s entre eles. Ela não descobre PRs novos (isso continua com `GET .../pr`). A falha num PR não impede os outros; se nada der certo (sem `gh`, sem login, sem rede), a espera dobra até 8x o intervalo, e o log só avisa quando o problema muda e quando volta a funcionar.
 
 ## Terminais
 

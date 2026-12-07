@@ -83,6 +83,7 @@ interface AgentAdapter {
 
 - Diff do workspace contra a branch alvo (`git diff base...HEAD` mais alterações não commitadas).
 - `gh` CLI para PR e CI no MVP. Octokit/API direta fica para depois.
+- Conferência periódica dos PRs abertos, para um merge feito no GitHub mover o workspace para `done` sem a UI aberta (regras em [api.md](api.md#pull-requests)).
 - Comentários de diff ficam no store e viram mensagens para o agente.
 
 ### Event bus e API

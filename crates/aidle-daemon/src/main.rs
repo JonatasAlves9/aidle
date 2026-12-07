@@ -52,6 +52,9 @@ async fn main() -> Result<()> {
         tracing::info!("reconciliados: {workspaces} workspace(s), {sessions} sessão(ões)");
     }
 
+    // merges feitos no GitHub levam o workspace a `done` sem a UI aberta
+    core.spawn_pull_request_checks();
+
     println!(
         "aidle-daemon escutando em http://{}",
         listener.local_addr()?
