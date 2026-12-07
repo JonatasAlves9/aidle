@@ -14,11 +14,12 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Fluxo | Onde |
 |---|---|
 | Registrar um repositório (caminho absoluto) | Overview vazio, "New workspace" sem repositórios, ou Settings → Add repository |
-| Criar workspace (nome, base e branch opcionais) e acompanhar o setup; retomar o que falhou | "New workspace" |
+| Criar workspace (nome e branch opcionais, base escolhida numa lista) e acompanhar o setup; retomar o que falhou | "New workspace" |
 | Conversar, com resposta em streaming e tool calls (saída recolhida) | workspace |
 | Parar o agente | botão Stop |
 | Permitir uma vez, negar, ou permitir a regra sugerida até o fim da sessão | cartão no chat, ou Overview → "Needs you" |
-| Aprovar um plano (modo Plan) | cartão no chat |
+| Aprovar um plano (a sessão sai do modo Plan) ou mandar continuar planejando | cartão no chat |
+| Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
 | Várias sessões por workspace, cada uma com modelo, modo e custo | botão "+" ao lado das abas |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Scripts de setup e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
@@ -37,8 +38,9 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no 
 - **Pergunta de cada tela:** Overview responde "o que precisa de mim agora?". O workspace responde "o que o agente fez e o que preciso decidir?".
 - **O comando de um pedido de permissão nunca é truncado.** Quem aprova precisa ler tudo.
 - **Tool calls são linhas simples**, sem moldura. Só o pedido de permissão ganha card.
+- **O texto do agente é markdown** (`react-markdown`, sem HTML embutido). Imagens viram links: carregadas sozinhas, poderiam vazar dados pela URL.
 - **Nada falso na tela:** o que o daemon ainda não faz não aparece.
-- **Idioma:** a interface está em inglês. As mensagens de erro do daemon ainda estão em português.
+- **Idioma:** a interface e as mensagens de erro do daemon estão em inglês.
 
 ## O que veio do protótipo e ainda não voltou
 
@@ -52,8 +54,5 @@ O CSS dessas telas continua em `ui/src/index.css`.
 
 ## Limitações
 
-- Perguntas do agente (`AskUserQuestion`) não podem ser respondidas pelo formulário: a UI oferece dispensar e responder em texto. **Não testado com o agente real**, assim como a aprovação de plano.
-- O chat formata só código e negrito, não markdown completo, e não é virtualizado.
-- A base branch é digitada: a API ainda não lista as branches.
-- Parar o agente no meio de uma resposta apaga o texto parcial, que não é gravado.
+- O chat não é virtualizado: conversas muito longas podem ficar lentas.
 - Testada em Chromium no macOS. Windows e Linux continuam sem validação, e não há testes automatizados da UI.

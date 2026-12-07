@@ -1,22 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowUp, Check, CircleAlert, LoaderCircle, Square, X } from 'lucide-react'
 import { buildChat, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
+import type { PermissionBody } from '../api/generated/PermissionBody'
 import { useStore } from '../state/ctx'
 import { MODELS, MODES } from '../state/format'
 import type { Draft } from '../state/store'
 import type { Session, Workspace } from '../types'
+import { Markdown } from './Markdown'
+import { QuestionForm, type Question } from './QuestionForm'
 
-/** Blocos ``` viram <pre>, `código` vira <code> e **destaque** vira <strong>. Não é markdown completo. */
+/** O que o usuário digitou fica como está; só o código é destacado. */
 function Rich({ text }: { text: string }) {
   return (
     <>
       {text.split(/^```[^\n]*\n?/m).map((block, i) => {
         if (i % 2) return <pre key={i}>{block.replace(/\n$/, '')}</pre>
         // Os índices ímpares são os trechos capturados.
-        return block.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((p, j) => {
+        return block.split(/(`[^`\n]+`)/g).map((p, j) => {
           const key = `${i}-${j}`
-          if (!(j % 2)) return <span key={key}>{p}</span>
-          return p.startsWith('`') ? <code key={key}>{p.slice(1, -1)}</code> : <strong key={key}>{p.slice(2, -2)}</strong>
+          return j % 2 ? <code key={key}>{p.slice(1, -1)}</code> : <span key={key}>{p}</span>
         })
       })}
     </>
@@ -48,8 +50,6 @@ function Tool({ item }: { item: ToolItem }) {
   )
 }
 
-type Question = { question?: string; options?: { label?: string }[] }
-
 /** Tudo o que a ferramenta vai receber, sem cortar: quem aprova precisa ler. */
 function RequestBody({ item, root }: { item: PermissionItem; root: string }) {
   const { input, tool } = item
@@ -64,23 +64,8 @@ function RequestBody({ item, root }: { item: PermissionItem; root: string }) {
     )
   if (tool === 'ExitPlanMode' && text('plan'))
     return (
-      <div className="perm-plan">
-        <Rich text={text('plan')!} />
-      </div>
-    )
-  if (tool === 'AskUserQuestion' && Array.isArray(input.questions))
-    return (
-      <div className="perm-plan">
-        {(input.questions as Question[]).map((q) => (
-          <div key={q.question}>
-            <p>{q.question}</p>
-            <ul>
-              {q.options?.map((o) => (
-                <li key={o.label}>{o.label}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
+      <div className="perm-plan md">
+        <Markdown text={text('plan')!} />
       </div>
     )
   const path = text('file_path')
@@ -107,21 +92,36 @@ function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId
   const { tool, status } = item
   const pending = status === 'pending'
   const plan = tool === 'ExitPlanMode'
-  const question = tool === 'AskUserQuestion'
+  const questions = tool === 'AskUserQuestion' && Array.isArray(item.input.questions) ? (item.input.questions as Question[]) : null
 
-  const answer = (decision: 'allow' | 'deny' | 'always', message?: string) => {
+  const answer = (body: PermissionBody) => {
     setBusy(true)
-    void actions.respond(sessionId, item.requestId, decision, message).finally(() => setBusy(false))
+    void actions.respond(sessionId, item.requestId, body).finally(() => setBusy(false))
   }
 
-  const subject = plan ? 'Plan' : question ? 'Question' : tool
-  const title = pending
-    ? plan
+  const subject = plan ? 'Plan' : questions ? 'Question' : tool
+  const outcome =
+    status === 'allowed' ? (plan ? 'approved' : questions ? 'answered' : 'allowed') : status === 'denied' ? (questions ? 'dismissed' : 'denied') : 'expired'
+  const title = !pending
+    ? `${subject} ${outcome}`
+    : plan
       ? 'Claude has a plan'
-      : question
+      : questions
         ? 'Claude has a question'
         : `Claude wants to use ${tool}`
-    : `${subject} ${status === 'allowed' ? 'allowed' : status === 'denied' ? 'denied' : 'expired'}`
+
+  const note =
+    status === 'expired'
+      ? 'The agent stopped before you answered.'
+      : status === 'denied'
+        ? questions
+          ? 'Reply in the chat.'
+          : 'Claude was told it cannot do this.'
+        : plan
+          ? 'Claude can start on it.'
+          : item.always && item.rule
+            ? `Allowed, along with ${item.rule} for the rest of this session.`
+            : 'Allowed for this call only.'
 
   return (
     <div className="perm" data-status={status} role="group" aria-label="Permission request">
@@ -135,42 +135,41 @@ function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId
         )}
         {title}
       </div>
-      <RequestBody item={item} root={root} />
+
+      {!questions && <RequestBody item={item} root={root} />}
+      {questions && !pending && (
+        <dl className="answers">
+          {questions.map((q) => (
+            <div key={q.question}>
+              <dt>{q.question}</dt>
+              {item.answers?.[q.question] && <dd>{item.answers[q.question]}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
+
       {!pending ? (
-        <p className="perm-note">
-          {status === 'expired'
-            ? 'The agent stopped before you answered.'
-            : status === 'denied'
-              ? 'Claude was told it cannot do this.'
-              : item.always && item.rule
-                ? `Allowed, along with ${item.rule} for the rest of this session.`
-                : 'Allowed for this call only.'}
-        </p>
-      ) : question ? (
-        <>
-          <p className="perm-note" style={{ marginBottom: 10 }}>
-            Picking an option here isn't supported yet. Dismiss it and answer in the chat.
-          </p>
-          <div className="perm-actions">
-            <button
-              className="btn btn--primary"
-              disabled={busy}
-              onClick={() => answer('deny', 'The user cannot answer this form. Ask in plain text and wait for the reply.')}
-            >
-              Dismiss and answer in chat
-            </button>
-          </div>
-        </>
+        !(questions && status === 'allowed') && <p className="perm-note">{note}</p>
+      ) : questions ? (
+        <QuestionForm
+          id={item.id}
+          questions={questions}
+          busy={busy}
+          onAnswer={(answers) => answer({ decision: 'allow', answers })}
+          onDismiss={() =>
+            answer({ decision: 'deny', message: 'The user dismissed the form. Ask in plain text and wait for the reply.' })
+          }
+        />
       ) : (
         <div className="perm-actions">
-          <button className="btn btn--primary" disabled={busy} onClick={() => answer('allow')}>
+          <button className="btn btn--primary" disabled={busy} onClick={() => answer({ decision: 'allow' })}>
             {plan ? 'Approve plan' : 'Allow once'}
           </button>
-          <button className="btn" disabled={busy} onClick={() => answer('deny')}>
+          <button className="btn" disabled={busy} onClick={() => answer({ decision: 'deny' })}>
             {plan ? 'Keep planning' : 'Deny'}
           </button>
           {item.rule && !plan && (
-            <button className="btn btn--text perm-rule" disabled={busy} onClick={() => answer('always')}>
+            <button className="btn btn--text perm-rule" disabled={busy} onClick={() => answer({ decision: 'always' })}>
               Always allow {item.rule} in this session
             </button>
           )}
@@ -252,9 +251,8 @@ export function Transcript({ session, workspace }: { session: Session | undefine
             )
           case 'assistant':
             return (
-              <div className="msg-assistant" key={item.id}>
-                <Rich text={item.text} />
-                {item.streaming && <span className="caret" aria-hidden="true" />}
+              <div className="msg-assistant md" data-streaming={item.streaming} key={item.id}>
+                <Markdown text={item.text} />
               </div>
             )
           case 'note':

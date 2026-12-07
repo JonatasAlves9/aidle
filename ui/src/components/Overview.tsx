@@ -147,13 +147,13 @@ export function Overview() {
                     <>
                       <button
                         className="btn btn--sm"
-                        onClick={() => void actions.respond(n.session.id, request.requestId, 'deny')}
+                        onClick={() => void actions.respond(n.session.id, request.requestId, { decision: 'deny' })}
                       >
                         Deny
                       </button>
                       <button
                         className="btn btn--sm btn--primary"
-                        onClick={() => void actions.respond(n.session.id, request.requestId, 'allow')}
+                        onClick={() => void actions.respond(n.session.id, request.requestId, { decision: 'allow' })}
                       >
                         Allow
                       </button>

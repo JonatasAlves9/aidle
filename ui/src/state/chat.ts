@@ -11,6 +11,8 @@ export type PermissionItem = {
   rule?: string
   status: 'pending' | 'allowed' | 'denied' | 'expired'
   always?: boolean
+  /** Respostas dadas a uma pergunta do agente. */
+  answers?: Record<string, string>
 }
 
 export type ToolItem = {
@@ -121,6 +123,7 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
         const decision = asString(p.decision)
         item.status = decision === 'deny' ? 'denied' : decision === 'expired' ? 'expired' : 'allowed'
         item.always = decision === 'always'
+        if (p.answers) item.answers = asObject(p.answers) as Record<string, string>
         const tool = tools.get(asking.get(requestId) ?? '')
         if (tool) {
           if (item.status !== 'allowed') tool.status = 'denied'

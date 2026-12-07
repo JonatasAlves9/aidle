@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { useStore } from '../state/ctx'
 import { message } from '../state/format'
+import { useBranches } from '../state/useBranches'
 
 function Modal({ title, onSubmit, children }: { title: string; onSubmit: () => void; children: ReactNode }) {
   const { actions } = useStore()
@@ -97,6 +98,8 @@ function NewWorkspace() {
   const { busy, error, run } = useSubmit()
 
   const repo = repositories.find((r) => r.id === repoId)
+  const selectedBase = base || repo?.defaultBranch || ''
+  const branches = useBranches(repoId, selectedBase)
   const clean = name.trim()
   const invalid = !!clean && !NAME.test(clean)
 
@@ -120,7 +123,13 @@ function NewWorkspace() {
 
       <label className="field">
         <span>Repository</span>
-        <select value={repoId} onChange={(e) => setRepoId(e.target.value)}>
+        <select
+          value={repoId}
+          onChange={(e) => {
+            setRepoId(e.target.value)
+            setBase('')
+          }}
+        >
           {repositories.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
@@ -148,7 +157,11 @@ function NewWorkspace() {
 
       <label className="field">
         <span>Base branch</span>
-        <input value={base} onChange={(e) => setBase(e.target.value)} placeholder={repo?.defaultBranch} spellCheck={false} />
+        <select value={selectedBase} onChange={(e) => setBase(e.target.value)}>
+          {branches.map((b) => (
+            <option key={b}>{b}</option>
+          ))}
+        </select>
       </label>
 
       <label className="field">

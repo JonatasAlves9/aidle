@@ -1002,7 +1002,7 @@ button.lane:hover .lane-name {
   font-size: 14px;
   line-height: 22px;
   max-width: 68ch;
-  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .msg-assistant code,
@@ -1017,7 +1017,9 @@ button.lane:hover .lane-name {
   background: var(--surface);
 }
 
-.caret {
+/* o cursor do streaming fica no fim do último bloco do markdown */
+.msg-assistant[data-streaming='true'] > :last-child::after {
+  content: '';
   display: inline-block;
   width: 7px;
   height: 14px;
@@ -1034,9 +1036,91 @@ button.lane:hover .lane-name {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .caret {
+  .msg-assistant[data-streaming='true'] > :last-child::after {
     animation: none;
   }
+}
+
+/* ── Markdown do agente ── */
+.md > * + * {
+  margin-top: 10px;
+}
+
+.md :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.md h1 {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.md h2 {
+  font-size: 15px;
+}
+
+.md :is(ul, ol) {
+  padding-left: 22px;
+}
+
+.md ul {
+  list-style: disc;
+}
+
+.md ol {
+  list-style: decimal;
+}
+
+.md li + li {
+  margin-top: 4px;
+}
+
+.md li > :is(ul, ol) {
+  margin-top: 4px;
+}
+
+.md a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.md blockquote {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--control);
+  color: var(--muted);
+}
+
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.md table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.md :is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.md pre code {
+  padding: 0;
+  background: none;
+}
+
+.md code {
+  font-size: 12.5px;
+  background: var(--raised);
+  border-radius: var(--radius-chip);
+  padding: 1px 5px;
 }
 
 /* tool calls são linhas simples; só o pedido de permissão ganha moldura */
@@ -1973,9 +2057,8 @@ button.lane:hover .lane-name {
   overflow-wrap: anywhere;
 }
 
-.msg-assistant pre,
-.msg-user pre,
-.perm-plan pre {
+.md pre,
+.msg-user pre {
   margin: 8px 0;
   padding: 10px 12px;
   background: var(--raised);
@@ -2015,7 +2098,61 @@ button.lane:hover .lane-name {
 
 .perm-plan {
   margin-bottom: 14px;
-  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.question {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.question legend {
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.question label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.question small {
+  display: block;
+  color: var(--muted);
+}
+
+.question input {
+  accent-color: var(--accent);
+}
+
+.question-other {
+  width: 100%;
+  height: 32px;
+  margin-top: 6px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-chip);
+}
+
+.answers {
+  margin: 0 0 10px;
+}
+
+.answers > div + div {
+  margin-top: 8px;
+}
+
+.answers dt {
+  color: var(--muted);
+}
+
+.answers dd {
+  margin: 0;
 }
 
 .perm-rule {

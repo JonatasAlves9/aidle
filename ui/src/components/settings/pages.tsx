@@ -3,8 +3,9 @@ import { api } from '../../api/client'
 import { useStore } from '../../state/ctx'
 import { sessionsOf, totalCost } from '../../state/derive'
 import { message, MODELS, MODES, modelLabel, money } from '../../state/format'
+import { useBranches } from '../../state/useBranches'
 import type { Repository as Repo } from '../../types'
-import { Row, Segmented, Select, TextArea, TextField, Toggle } from './parts'
+import { Row, Segmented, Select, TextArea, Toggle } from './parts'
 
 function useSettings() {
   const { state, actions } = useStore()
@@ -151,6 +152,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
     copy: repo.copyFiles.join('\n'),
   }
   const [form, setForm] = useState(initial)
+  const branches = useBranches(repo.id, form.base)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ text: string; failed?: boolean } | null>(null)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
@@ -175,7 +177,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
     run(
       () =>
         actions.updateRepository(repo.id, {
-          defaultBranch: form.base.trim(),
+          defaultBranch: form.base,
           setupScript: form.setup.trim() ? form.setup : null,
           archiveScript: form.archive.trim() ? form.archive : null,
           copyFiles: form.copy.split('\n').map((l) => l.trim()).filter(Boolean),
@@ -189,7 +191,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
         <code>{repo.path}</code>
       </Row>
       <Row title="Base branch" desc="What new workspaces in this repository branch from.">
-        <TextField label="Base branch" mono width={200} value={form.base} onChange={(v) => patch({ base: v })} />
+        <Select label="Base branch" value={form.base} options={branches} onChange={(v) => patch({ base: v })} />
       </Row>
       <Row title="Setup script" desc="Runs once in every new workspace, before the agent starts." stacked>
         <TextArea label="Setup script" value={form.setup} onChange={(v) => patch({ setup: v })} />
@@ -201,7 +203,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
         <TextArea label="Files to copy" value={form.copy} onChange={(v) => patch({ copy: v })} rows={3} />
       </Row>
       <div className="form-bar">
-        <button className="btn btn--primary" disabled={!dirty || busy || !form.base.trim()} onClick={save}>
+        <button className="btn btn--primary" disabled={!dirty || busy} onClick={save}>
           Save
         </button>
         {result && <span className={result.failed ? 'form-error' : 'muted'}>{result.text}</span>}

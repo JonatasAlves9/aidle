@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { api } from '../api/client'
 import type { CreateWorkspaceBody } from '../api/generated/CreateWorkspaceBody'
-import type { DecisionDto } from '../api/generated/DecisionDto'
+import type { PermissionBody } from '../api/generated/PermissionBody'
 import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { PermissionMode, Theme, WorkspaceStatus } from '../types'
@@ -110,7 +110,7 @@ export type Actions = {
   /** Sem `sessionId`, cria a sessão com o rascunho. Devolve `false` se não enviou. */
   send: (workspaceId: string, sessionId: string | undefined, text: string, draft?: Draft) => Promise<boolean>
   stop: (sessionId: string) => void
-  respond: (sessionId: string, requestId: string, decision: DecisionDto, message?: string) => Promise<void>
+  respond: (sessionId: string, requestId: string, body: PermissionBody) => Promise<void>
   setMode: (sessionId: string, mode: PermissionMode) => void
   setModel: (sessionId: string, model: string) => void
   setStatus: (workspaceId: string, status: WorkspaceStatus) => void
@@ -238,8 +238,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
 
       stop: (sessionId) => void api.cancel(sessionId).catch(fail),
-      respond: (sessionId, requestId, decision, note) =>
-        api.respond(sessionId, requestId, decision, note).catch(fail),
+      respond: (sessionId, requestId, body) => api.respond(sessionId, requestId, body).catch(fail),
       setMode: (sessionId, permissionMode) => patchSession(sessionId, { permissionMode }),
       setModel: (sessionId, model) => patchSession(sessionId, { model: model || null }),
       setStatus: (workspaceId, status) =>

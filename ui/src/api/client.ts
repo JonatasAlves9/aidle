@@ -3,7 +3,7 @@
 import type { ArchiveResponse } from './generated/ArchiveResponse'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
 import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
-import type { DecisionDto } from './generated/DecisionDto'
+import type { PermissionBody } from './generated/PermissionBody'
 import type { RepositoryDto } from './generated/RepositoryDto'
 import type { RepositoryPatchBody } from './generated/RepositoryPatchBody'
 import type { SessionDto } from './generated/SessionDto'
@@ -43,7 +43,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (!res.ok) {
     const message = (data as { error?: { message?: string } } | undefined)?.error?.message
     // Sem corpo de erro do daemon, quem respondeu foi o proxy: o daemon está fora.
-    throw new ApiError(res.status, message ?? `${UNREACHABLE} (HTTP ${res.status})`)
+    // O daemon escreve as mensagens em minúsculas, no costume do Rust.
+    const shown = message && message[0].toUpperCase() + message.slice(1)
+    throw new ApiError(res.status, shown ?? `${UNREACHABLE} (HTTP ${res.status})`)
   }
   return data as T
 }
@@ -61,6 +63,8 @@ export const api = {
     request<RepositoryDto>('PATCH', `/repositories/${id(repo)}`, patch),
   removeRepository: (repo: string) => request<void>('DELETE', `/repositories/${id(repo)}`),
 
+  branches: (repo: string) => request<string[]>('GET', `/repositories/${id(repo)}/branches`),
+
   createWorkspace: (body: CreateWorkspaceBody) => request<WorkspaceDto>('POST', '/workspaces', body),
   setStatus: (ws: string, status: WorkspaceDto['status']) =>
     request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { status }),
@@ -73,8 +77,8 @@ export const api = {
     request<SessionDto>('PATCH', `/sessions/${id(session)}`, patch),
   sendMessage: (session: string, text: string) => request<void>('POST', `/sessions/${id(session)}/messages`, { text }),
   cancel: (session: string) => request<void>('POST', `/sessions/${id(session)}/cancel`),
-  respond: (session: string, requestId: string, decision: DecisionDto, message?: string) =>
-    request<void>('POST', `/sessions/${id(session)}/permissions/${id(requestId)}`, { decision, message }),
+  respond: (session: string, requestId: string, body: PermissionBody) =>
+    request<void>('POST', `/sessions/${id(session)}/permissions/${id(requestId)}`, body),
 
   /** Todo o histórico da sessão, página por página. */
   async history(session: string): Promise<SessionEventDto[]> {
