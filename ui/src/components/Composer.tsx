@@ -40,13 +40,11 @@ const release = (list: Attached[]) => list.forEach((a) => a.preview && URL.revok
 function ModelPicker({
   model,
   effort,
-  disabled,
   onModel,
   onEffort,
 }: {
   model: string
   effort: string
-  disabled: boolean
   onModel: (model: string) => void
   onEffort: (effort: string) => void
 }) {
@@ -73,7 +71,6 @@ function ModelPicker({
           model={model}
           effort={effort}
           effortLabel={effortLabel}
-          disabled={disabled}
           onModel={(value) => {
             onModel(value)
             close()
@@ -94,7 +91,6 @@ function ModelMenu({
   model,
   effort,
   effortLabel,
-  disabled,
   onModel,
   onEffort,
 }: {
@@ -102,7 +98,6 @@ function ModelMenu({
   model: string
   effort: string
   effortLabel: string
-  disabled: boolean
   onModel: (model: string) => void
   onEffort: (effort: string) => void
 }) {
@@ -124,7 +119,6 @@ function ModelMenu({
             type="button"
             className="menu-row"
             aria-pressed={effort === o.value}
-            disabled={disabled}
             onClick={() => onEffort(o.value)}
           >
             <span className="menu-label">{o.label}</span>
@@ -145,7 +139,7 @@ function ModelMenu({
           placeholder="Search models"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && found[0] && !disabled) onModel(found[0].value)
+            if (e.key === 'Enter' && found[0]) onModel(found[0].value)
           }}
         />
       </label>
@@ -156,7 +150,6 @@ function ModelMenu({
           type="button"
           className="menu-row"
           aria-pressed={model === m.value}
-          disabled={disabled}
           onClick={() => onModel(m.value)}
         >
           <span className="menu-label">{m.label}</span>
@@ -165,7 +158,7 @@ function ModelMenu({
       ))}
       {!found.length && <p className="menu-empty">No model matches.</p>}
       <hr />
-      <button type="button" className="menu-row" disabled={disabled} onClick={() => setEfforts(true)}>
+      <button type="button" className="menu-row" onClick={() => setEfforts(true)}>
         <span className="menu-label">Effort</span>
         <span className="faint">{effort ? effortLabel : 'Default'}</span>
         <ChevronRight size={14} className="icon faint" aria-hidden="true" />
@@ -287,7 +280,6 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   }
 
   const setMode = (value: PermissionMode) => {
-    if (busy) return
     if (session) actions.setMode(session.id, value)
     else setDraft({ ...draft, permissionMode: value })
   }
@@ -385,7 +377,6 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
           <ModelPicker
             model={model}
             effort={effort}
-            disabled={busy}
             onModel={(v) => (session ? actions.setModel(session.id, v) : setDraft({ ...draft, model: v }))}
             onEffort={(v) => (session ? actions.setEffort(session.id, v) : setDraft({ ...draft, effort: v }))}
           />
@@ -393,7 +384,6 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
             <button
               type="button"
               className="mode-chip"
-              disabled={busy}
               title="Back to asking before each action"
               onClick={() => setMode('ask')}
             >
@@ -431,7 +421,6 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
                     type="button"
                     className="menu-row"
                     aria-pressed={mode === o.value}
-                    disabled={busy}
                     onClick={() => {
                       toggle(o.value)
                       close()

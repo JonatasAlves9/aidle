@@ -8,6 +8,7 @@
 //! | `slow`            | começa a responder e trava (teste de cancelamento)                 |
 //! | `crash`           | escreve em stderr e sai com código 2                               |
 //! | `args`            | responde com a linha de comando recebida                           |
+//! | `controls`        | responde com os `control_request` recebidos                        |
 //!
 //! Cada turno custa 0,01 USD e o `total_cost_usd` é acumulado por processo, como no real.
 
@@ -49,6 +50,7 @@ fn main() {
     let mut turns = 0u32;
     let mut started = false;
     let mut msg_n = 0u32;
+    let mut controls: Vec<String> = Vec::new();
 
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
@@ -56,6 +58,9 @@ fn main() {
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
+        if v["type"] == "control_request" {
+            controls.push(v["request"].to_string());
+        }
         if v["type"] != "user" {
             continue;
         }
@@ -124,6 +129,9 @@ fn main() {
             let reply = loop {
                 let Some(Ok(l)) = lines.next() else { return };
                 let r: Value = serde_json::from_str(&l).unwrap_or(Value::Null);
+                if r["type"] == "control_request" {
+                    controls.push(r["request"].to_string());
+                }
                 if r["type"] == "control_response" {
                     break r["response"]["response"].clone();
                 }
@@ -134,6 +142,8 @@ fn main() {
                 );
             }
             say(&format!("respostas: {}", reply["updatedInput"]["answers"]));
+        } else if text == "controls" {
+            say(&controls.join("\n"));
         } else if text == "args" {
             say(&args.join(" "));
         } else if let Some(cmd) = text.strip_prefix("tool ") {
@@ -158,6 +168,9 @@ fn main() {
             let reply = loop {
                 let Some(Ok(l)) = lines.next() else { return };
                 let r: Value = serde_json::from_str(&l).unwrap_or(Value::Null);
+                if r["type"] == "control_request" {
+                    controls.push(r["request"].to_string());
+                }
                 if r["type"] == "control_response" {
                     break r["response"]["response"].clone();
                 }

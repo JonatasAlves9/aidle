@@ -49,7 +49,7 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `POST /workspaces/{id}/sessions` | `{model?, effort?, permissionMode?, title?}` | `201 SessionDto` |
 | `DELETE /sessions/{id}` | | `204`; encerra o agente e apaga a conversa |
 | `GET /sessions/{id}` | | `SessionDto` (com `costUsd` e `pendingPermissions`) |
-| `PATCH /sessions/{id}` | `{model?, effort?, permissionMode?, title?}` | `SessionDto`; modelo, esforço e modo só entre turnos |
+| `PATCH /sessions/{id}` | `{model?, effort?, permissionMode?, title?}` | `SessionDto`; modelo, esforço e modo mudam a qualquer momento, inclusive durante um turno |
 | `POST /sessions/{id}/messages` | `{text}` | `202`; `409` se há um turno em andamento |
 | `POST /sessions/{id}/cancel` | | `204` (idempotente) |
 | `POST /sessions/{id}/permissions/{requestId}` | `{decision: allow\|deny\|always, message?, answers?}` | `204`; `404` se o pedido não está mais ativo |

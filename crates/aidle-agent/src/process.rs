@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -87,6 +88,33 @@ impl AgentProcess {
     pub fn send(&self, text: &str) -> Result<(), AgentError> {
         let msg = json!({"type": "user", "message": {"role": "user", "content": text}});
         self.write(msg)
+    }
+
+    /// Troca o modo de permissão do processo vivo, inclusive no meio de um turno.
+    pub fn set_permission_mode(&self, mode: AgentPermissionMode) -> Result<(), AgentError> {
+        let mode = match mode {
+            AgentPermissionMode::Ask => "default",
+            AgentPermissionMode::Plan => "plan",
+            AgentPermissionMode::AcceptEdits => "acceptEdits",
+        };
+        self.control(json!({"subtype": "set_permission_mode", "mode": mode}))
+    }
+
+    /// Troca o modelo do processo vivo.
+    pub fn set_model(&self, model: &str) -> Result<(), AgentError> {
+        self.control(json!({"subtype": "set_model", "model": model}))
+    }
+
+    /// Troca o esforço do processo vivo.
+    pub fn set_effort(&self, effort: &str) -> Result<(), AgentError> {
+        self.control(json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": effort}}))
+    }
+
+    fn control(&self, request: Value) -> Result<(), AgentError> {
+        // O agente só exige que o id não se repita entre pedidos em aberto.
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = format!("aidle-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        self.write(json!({"type": "control_request", "request_id": id, "request": request}))
     }
 
     /// Responde a um [`AgentEvent::PermissionRequest`]. Sem resposta o agente fica bloqueado.
