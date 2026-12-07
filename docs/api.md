@@ -23,6 +23,7 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /repositories/{id}` | | `RepositoryDto` |
 | `PATCH /repositories/{id}` | `RepositoryPatchBody` (ausente mantém, `null` apaga o script) | `RepositoryDto` |
 | `DELETE /repositories/{id}` | | `204`; `409` se houver workspaces, mesmo arquivados |
+| `GET /repositories/{id}/branches` | | `string[]`: branches locais e remotas |
 | `GET /workspaces?repositoryId=&includeArchived=` | | `WorkspaceDto[]` |
 | `POST /workspaces` | `{repositoryId, name?, baseBranch?, branch?}` | `202 WorkspaceDto` (`creating`) |
 | `GET /workspaces/{id}` | | `WorkspaceDto` |
@@ -35,10 +36,14 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `PATCH /sessions/{id}` | `{model?, permissionMode?, title?}` | `SessionDto`; modelo e modo só entre turnos |
 | `POST /sessions/{id}/messages` | `{text}` | `202`; `409` se há um turno em andamento |
 | `POST /sessions/{id}/cancel` | | `204` (idempotente) |
-| `POST /sessions/{id}/permissions/{requestId}` | `{decision: allow\|deny\|always, message?}` | `204`; `404` se o pedido não está mais ativo |
+| `POST /sessions/{id}/permissions/{requestId}` | `{decision: allow\|deny\|always, message?, answers?}` | `204`; `404` se o pedido não está mais ativo |
 | `GET /sessions/{id}/events?afterId=&limit=` | | `SessionEventDto[]` (padrão 500, máximo 2000) |
 
 Arquivar remove o worktree e **mantém a branch**.
+
+**Perguntas do agente** (`AskUserQuestion`) chegam como `permission_request`; responda com `allow` e `answers`, um objeto `texto da pergunta → resposta` (várias opções separadas por `", "`). **Planos** (`ExitPlanMode`) também: `allow` aprova, e o agente sai do modo `plan`, o que a sessão passa a refletir (`session.updated`).
+
+As mensagens de erro são em inglês, porque a UI as mostra como vêm.
 
 ## WebSocket
 
@@ -61,7 +66,6 @@ Arquivar remove o worktree e **mantém a branch**.
 
 ## Limitações conhecidas
 
-- Perguntas do agente (a ferramenta `AskUserQuestion`) chegam como pedido de permissão, e não há como enviar as respostas. **Não testado.**
 - Pedidos de permissão não têm timeout: o agente espera até a resposta, um cancelamento ou o fim do processo.
 - Reiniciar o daemon encerra os agentes. A conversa continua com `--resume` na próxima mensagem.
 - Uma segunda instância na **mesma porta** falha ao subir. Duas instâncias em portas diferentes sobre o mesmo diretório de dados não são detectadas.

@@ -1,6 +1,7 @@
 use serde_json::Value;
 
 use crate::event::{AgentEvent, TurnUsage};
+use crate::process::AgentPermissionMode;
 
 /// Converte as linhas do stdout do Claude Code em [`AgentEvent`]s.
 ///
@@ -60,6 +61,16 @@ impl Normalizer {
                 "session_state_changed" => vec![AgentEvent::StateChanged {
                     state: s(&v["state"]),
                 }],
+                // `status` também avisa trocas de modo. Modos que o Aidle não oferece são ignorados.
+                "status" => match v["permissionMode"].as_str() {
+                    Some("default" | "manual") => Some(AgentPermissionMode::Ask),
+                    Some("plan") => Some(AgentPermissionMode::Plan),
+                    Some("acceptEdits") => Some(AgentPermissionMode::AcceptEdits),
+                    _ => None,
+                }
+                .map(|mode| AgentEvent::PermissionModeChanged { mode })
+                .into_iter()
+                .collect(),
                 _ => vec![],
             },
             "assistant" => v["message"]["content"]

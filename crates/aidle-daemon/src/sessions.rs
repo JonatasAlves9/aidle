@@ -61,9 +61,17 @@ fn agent_mode(m: PermissionMode) -> AgentPermissionMode {
     }
 }
 
+fn stored_mode(m: AgentPermissionMode) -> PermissionMode {
+    match m {
+        AgentPermissionMode::Ask => PermissionMode::Ask,
+        AgentPermissionMode::Plan => PermissionMode::Plan,
+        AgentPermissionMode::AcceptEdits => PermissionMode::AcceptEdits,
+    }
+}
+
 fn decision_name(d: &PermissionDecision) -> &'static str {
     match d {
-        PermissionDecision::Allow => "allow",
+        PermissionDecision::Allow | PermissionDecision::Answer { .. } => "allow",
         PermissionDecision::AllowAlways => "always",
         PermissionDecision::Deny { .. } => "deny",
     }
@@ -142,7 +150,7 @@ impl Core {
     pub async fn update_session(&self, id: &str, patch: SessionPatch) -> Result<Session> {
         let session = self.get_session(id).await?;
         if session.state == SessionState::Archived {
-            return Err(CoreError::Conflict("a sessão está arquivada".into()));
+            return Err(CoreError::Conflict("the session is archived".into()));
         }
         let changes_process = patch.model.is_some() || patch.permission_mode.is_some();
         if changes_process {
@@ -151,7 +159,7 @@ impl Core {
                 SessionState::Running | SessionState::WaitingForUser
             ) {
                 return Err(CoreError::Conflict(
-                    "espere o fim do turno para trocar modelo ou modo".into(),
+                    "wait for the turn to finish before changing model or mode".into(),
                 ));
             }
             self.kill_live(id, false).await;
@@ -167,11 +175,11 @@ impl Core {
     pub async fn send_message(&self, id: &str, text: &str) -> Result<()> {
         let text = text.trim();
         if text.is_empty() {
-            return Err(CoreError::Invalid("a mensagem está vazia".into()));
+            return Err(CoreError::Invalid("the message is empty".into()));
         }
         let session = self.get_session(id).await?;
         if session.state == SessionState::Archived {
-            return Err(CoreError::Conflict("a sessão está arquivada".into()));
+            return Err(CoreError::Conflict("the session is archived".into()));
         }
         let ws = self.get_workspace(&session.workspace_id).await?;
         ensure_ready(&ws)?;
@@ -182,7 +190,7 @@ impl Core {
         if let Some(l) = live.get_mut(id) {
             if l.busy {
                 return Err(CoreError::Conflict(
-                    "a sessão está ocupada com outro turno".into(),
+                    "the session is busy with another turn".into(),
                 ));
             }
             match l.tx.send(cmd.take().expect("cmd")) {
@@ -210,6 +218,7 @@ impl Core {
                 rx,
                 turn_open: false,
                 pending: HashSet::new(),
+                partial: String::new(),
                 kill: None,
                 acks: vec![],
                 registered: true,
@@ -242,7 +251,9 @@ impl Core {
             .get(id)
             .map(|l| l.tx.clone())
             .ok_or_else(|| {
-                CoreError::NotFound("o pedido não está mais ativo (o agente foi encerrado)".into())
+                CoreError::NotFound(
+                    "the request is no longer active (the agent has stopped)".into(),
+                )
             })?;
         let (reply, rx) = oneshot::channel();
         tx.send(SessionCmd::Respond {
@@ -250,9 +261,9 @@ impl Core {
             decision,
             reply,
         })
-        .map_err(|_| CoreError::NotFound("a sessão não está rodando".into()))?;
+        .map_err(|_| CoreError::NotFound("the session is not running".into()))?;
         rx.await
-            .map_err(|_| CoreError::Internal("a sessão terminou antes de responder".into()))?
+            .map_err(|_| CoreError::Internal("the session ended before answering".into()))?
     }
 
     /// Encerra o processo de uma sessão e espera. `announce` registra o cancelamento.
@@ -348,7 +359,7 @@ fn ensure_ready(ws: &Workspace) -> Result<()> {
         Ok(())
     } else {
         Err(CoreError::Conflict(format!(
-            "o workspace não está pronto (estado: {})",
+            "the workspace is not ready (state: {})",
             ws.state
         )))
     }
@@ -366,6 +377,8 @@ struct Actor {
     saw_started: bool,
     turn_open: bool,
     pending: HashSet<String>,
+    /// Texto em streaming ainda sem a mensagem completa: gravado se o turno for interrompido.
+    partial: String,
     /// `Some(announce)` quando pedimos a morte do processo.
     kill: Option<bool>,
     acks: Vec<oneshot::Sender<()>>,
@@ -420,13 +433,20 @@ impl Actor {
                 reply,
             } => {
                 let name = decision_name(&decision);
+                let answers = match &decision {
+                    PermissionDecision::Answer { answers } => Some(answers.clone()),
+                    _ => None,
+                };
                 let result = self
                     .process
                     .respond_permission(&request_id, decision)
                     .map_err(CoreError::from);
                 if result.is_ok() {
                     self.pending.remove(&request_id);
-                    let payload = json!({"requestId": request_id, "decision": name});
+                    let mut payload = json!({"requestId": request_id, "decision": name});
+                    if let Some(answers) = answers {
+                        payload["answers"] = json!(answers);
+                    }
                     self.log(
                         self.core
                             .emit(&self.session_id, EventType::PermissionResolved, payload)
@@ -443,6 +463,19 @@ impl Actor {
                 self.kill.get_or_insert(announce);
                 self.process.cancel();
             }
+        }
+    }
+
+    /// O que já tinha chegado de uma resposta interrompida não some da conversa.
+    async fn save_partial(&mut self) {
+        let text = std::mem::take(&mut self.partial);
+        if !text.trim().is_empty() {
+            let p = json!({"messageId": null, "text": text});
+            self.log(
+                self.core
+                    .emit(&self.session_id, EventType::AssistantMessage, p)
+                    .await,
+            );
         }
     }
 
@@ -468,7 +501,19 @@ impl Actor {
             }
             // Dirigimos o estado pelos nossos próprios eventos.
             AgentEvent::StateChanged { .. } => {}
+            AgentEvent::PermissionModeChanged { mode } => {
+                let patch = SessionPatch {
+                    permission_mode: Some(stored_mode(mode)),
+                    ..Default::default()
+                };
+                let sid = id.clone();
+                // Só o registro muda: o processo vivo já está no modo novo.
+                if let Ok(s) = self.core.db(move |s| s.update_session(&sid, patch)).await {
+                    self.core.bus.publish(ServerEvent::SessionUpdated(s));
+                }
+            }
             AgentEvent::AssistantMessage { message_id, text } => {
+                self.partial.clear();
                 let p = json!({"messageId": message_id, "text": text});
                 self.log(self.core.emit(&id, EventType::AssistantMessage, p).await);
             }
@@ -503,6 +548,7 @@ impl Actor {
                 self.state(SessionState::WaitingForUser).await;
             }
             AgentEvent::TextDelta { text } => {
+                self.partial.push_str(&text);
                 self.core.bus.publish(ServerEvent::SessionDelta {
                     session_id: id,
                     text,
@@ -515,6 +561,7 @@ impl Actor {
                 usage,
             } => {
                 self.turn_open = false;
+                self.save_partial().await;
                 // Libera o próximo turno antes de anunciar `idle`: quem reage ao evento já pode enviar.
                 self.set_busy(false);
                 let p = json!({"ok": ok, "turnCostUsd": turn_cost_usd, "inputTokens": usage.input_tokens,
@@ -548,6 +595,7 @@ impl Actor {
     /// evento já poder enviar a próxima mensagem (que abre um processo novo).
     async fn on_exit(&mut self, code: Option<i32>, stderr_tail: &str) {
         let id = self.session_id.clone();
+        self.save_partial().await;
         for request_id in std::mem::take(&mut self.pending) {
             let p = json!({"requestId": request_id, "decision": "expired"});
             self.log(self.core.emit(&id, EventType::PermissionResolved, p).await);
@@ -570,7 +618,7 @@ impl Actor {
             // morreu sozinho no meio de um turno
             (None, true) => {
                 let mut msg = format!(
-                    "o agente terminou inesperadamente (código {})",
+                    "the agent exited unexpectedly (code {})",
                     code.map_or("?".into(), |c| c.to_string())
                 );
                 if !stderr_tail.is_empty() {
@@ -582,7 +630,7 @@ impl Actor {
                     if let Ok(s) = self.core.db(move |s| s.clear_agent_session_id(&sid)).await {
                         self.core.bus.publish(ServerEvent::SessionUpdated(s));
                     }
-                    msg.push_str(" — a conversa anterior não pôde ser retomada; a próxima mensagem começa uma nova");
+                    msg.push_str(" — the previous conversation could not be resumed; the next message starts a new one");
                 }
                 let p = json!({"message": msg});
                 self.log(self.core.emit(&id, EventType::Error, p).await);
@@ -616,13 +664,13 @@ impl Actor {
                     let id = self.session_id.clone();
                     let p = json!({"text": text});
                     self.log(self.core.emit(&id, EventType::UserMessage, p).await);
-                    let p = json!({"message": "o agente terminou antes de receber a mensagem; envie de novo"});
+                    let p = json!({"message": "the agent exited before receiving the message; send it again"});
                     self.log(self.core.emit(&id, EventType::Error, p).await);
                     self.state(SessionState::Failed).await;
                 }
                 SessionCmd::Respond { reply, .. } => {
                     let _ = reply.send(Err(CoreError::NotFound(
-                        "o pedido não está mais ativo (o agente foi encerrado)".into(),
+                        "the request is no longer active (the agent has stopped)".into(),
                     )));
                 }
                 SessionCmd::Kill { ack, .. } => self.acks.push(ack),

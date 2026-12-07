@@ -173,7 +173,7 @@ async fn setup_que_falha_pode_ser_retomado_do_mesmo_passo() {
     assert_eq!(failed.setup_step, 2, "worktree e copy já concluídos");
     let reason = failed.failure_reason.unwrap();
     assert!(
-        reason.contains("código 7") && reason.contains("sem flag"),
+        reason.contains("code 7") && reason.contains("sem flag"),
         "{reason}"
     );
 
@@ -274,7 +274,7 @@ async fn arquivar_remove_o_worktree_mantem_a_branch_e_protege_alteracoes() {
     let out = e.core.archive_workspace(&ws.id, true).await.unwrap();
     assert_eq!(out.workspace.state, WorkspaceState::Archived);
     assert!(
-        out.warning.unwrap().contains("script de archive"),
+        out.warning.unwrap().contains("archive script"),
         "script que falha não bloqueia"
     );
     assert!(!dir.exists());

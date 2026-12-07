@@ -25,7 +25,7 @@ macro_rules! string_enum {
             fn from_str(s: &str) -> Result<Self, String> {
                 match s {
                     $($text => Ok(Self::$variant),)+
-                    other => Err(format!("{} desconhecido: {other:?}", stringify!($name))),
+                    other => Err(format!("unknown {}: {other:?}", stringify!($name))),
                 }
             }
         }

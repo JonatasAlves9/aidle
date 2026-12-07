@@ -254,7 +254,7 @@ async fn processo_que_cai_marca_falha_e_a_sessao_se_recupera() {
     let seen = until_state(&mut rx, &s.id, SessionState::Failed).await;
     let err = find_event(&seen, &s.id, Error).expect("evento de erro");
     let msg = err.payload["message"].as_str().unwrap();
-    assert!(msg.contains("código 2") && msg.contains("boom"), "{msg}");
+    assert!(msg.contains("code 2") && msg.contains("boom"), "{msg}");
 
     e.core.send_message(&s.id, "echo voltei").await.unwrap();
     let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
@@ -301,7 +301,7 @@ async fn retomada_impossivel_esquece_a_conversa_antiga() {
         .unwrap()
         .to_string();
     assert!(
-        msg.contains("No conversation found") && msg.contains("não pôde ser retomada"),
+        msg.contains("No conversation found") && msg.contains("could not be resumed"),
         "{msg}"
     );
     assert_eq!(
@@ -534,4 +534,94 @@ async fn desligar_encerra_todos_os_agentes() {
     e.core.shutdown_sessions().await;
     assert!(t.elapsed() < std::time::Duration::from_secs(5));
     assert!(e.core.live_count() == 0);
+}
+
+/// Espera o pedido de permissão e devolve o `requestId`.
+async fn pending_request(
+    rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<ServerEvent>>,
+) -> String {
+    loop {
+        if let ServerEvent::SessionEvent(ev) = &*rx.recv().await.unwrap()
+            && ev.event_type == PermissionRequest
+        {
+            return ev.payload["requestId"].as_str().unwrap().to_string();
+        }
+    }
+}
+
+#[tokio::test]
+async fn responde_pergunta_do_agente() {
+    let e = env();
+    let ws = ready_workspace(&e, "oslo").await;
+    let s = new_session(&e, &ws).await;
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&s.id, "ask").await.unwrap();
+    let request = pending_request(&mut rx).await;
+
+    let answers = [("Qual cor?".to_string(), "Azul".to_string())].into();
+    e.core
+        .respond_permission(&s.id, &request, PermissionDecision::Answer { answers })
+        .await
+        .unwrap();
+    until_state(&mut rx, &s.id, SessionState::Idle).await;
+
+    let events = e.core.list_session_events(&s.id, 0, 100).await.unwrap();
+    let resolved = events
+        .iter()
+        .find(|ev| ev.event_type == PermissionResolved)
+        .unwrap();
+    assert_eq!(resolved.payload["decision"], "allow");
+    assert_eq!(resolved.payload["answers"], json!({"Qual cor?": "Azul"}));
+    let reply = events
+        .iter()
+        .rfind(|ev| ev.event_type == AssistantMessage)
+        .unwrap();
+    assert_eq!(reply.payload["text"], r#"respostas: {"Qual cor?":"Azul"}"#);
+}
+
+#[tokio::test]
+async fn aprovar_plano_tira_a_sessao_do_modo_plan() {
+    let e = env();
+    let ws = ready_workspace(&e, "porto").await;
+    let s = e
+        .core
+        .create_session(NewSessionRequest {
+            workspace_id: ws.id.clone(),
+            permission_mode: Some(PermissionMode::Plan),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&s.id, "plan").await.unwrap();
+    let request = pending_request(&mut rx).await;
+    e.core
+        .respond_permission(&s.id, &request, PermissionDecision::Allow)
+        .await
+        .unwrap();
+    until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let s = e.core.get_session(&s.id).await.unwrap();
+    assert_eq!(s.permission_mode, PermissionMode::Ask);
+}
+
+#[tokio::test]
+async fn parar_no_meio_da_resposta_guarda_o_que_ja_chegou() {
+    let e = env();
+    let ws = ready_workspace(&e, "quito").await;
+    let s = new_session(&e, &ws).await;
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&s.id, "partial").await.unwrap();
+    // espera os três pedaços
+    let mut text = String::new();
+    while text != "metade da resposta" {
+        if let ServerEvent::SessionDelta { text: t, .. } = &*rx.recv().await.unwrap() {
+            text.push_str(t);
+        }
+    }
+    e.core.cancel_session(&s.id).await.unwrap();
+
+    let events = e.core.list_session_events(&s.id, 0, 100).await.unwrap();
+    let types: Vec<_> = events.iter().map(|ev| ev.event_type).collect();
+    assert_eq!(types, [UserMessage, AssistantMessage, Status]);
+    assert_eq!(events[1].payload["text"], "metade da resposta");
 }

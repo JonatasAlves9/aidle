@@ -12,6 +12,7 @@ use super::AppState;
 use super::dto::*;
 use super::error::{ApiError, ApiResult};
 use crate::core::Core;
+use crate::error::CoreError;
 use crate::sessions::NewSessionRequest;
 use crate::workspaces::NewWorkspaceRequest;
 
@@ -90,6 +91,13 @@ pub async fn get_repository(
     Path(id): Path<String>,
 ) -> ApiResult<Json<RepositoryDto>> {
     Ok(Json(st.core.get_repository(&id).await?.into()))
+}
+
+pub async fn list_branches(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(st.core.list_branches(&id).await?))
 }
 
 pub async fn update_repository(
@@ -281,10 +289,14 @@ pub async fn respond_permission(
     b: Body<PermissionBody>,
 ) -> ApiResult<StatusCode> {
     let b = body(b)?;
-    let decision = match b.decision {
-        DecisionDto::Allow => PermissionDecision::Allow,
-        DecisionDto::Always => PermissionDecision::AllowAlways,
-        DecisionDto::Deny => PermissionDecision::Deny { message: b.message },
+    let decision = match (b.decision, b.answers) {
+        (DecisionDto::Allow, None) => PermissionDecision::Allow,
+        (DecisionDto::Allow, Some(answers)) => PermissionDecision::Answer { answers },
+        (_, Some(_)) => {
+            return Err(CoreError::Invalid("answers require the `allow` decision".into()).into());
+        }
+        (DecisionDto::Always, None) => PermissionDecision::AllowAlways,
+        (DecisionDto::Deny, None) => PermissionDecision::Deny { message: b.message },
     };
     st.core
         .respond_permission(&id, &request_id, decision)

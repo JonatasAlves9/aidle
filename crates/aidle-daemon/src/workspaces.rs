@@ -85,7 +85,7 @@ impl Core {
             .is_some()
         {
             return Err(CoreError::Conflict(format!(
-                "repositório já registrado: {}",
+                "repository already added: {}",
                 new.path
             )));
         }
@@ -121,7 +121,7 @@ impl Core {
         validate_workspace_name(&name)?;
         if existing.iter().any(|w| w.name == name) {
             return Err(CoreError::Conflict(format!(
-                "já existe um workspace chamado {name:?}"
+                "a workspace named {name:?} already exists"
             )));
         }
 
@@ -130,7 +130,7 @@ impl Core {
             .to_string();
         if !self.git.ref_exists(&repo_path, &base).await? {
             return Err(CoreError::Invalid(format!(
-                "branch base não encontrada: {base:?}"
+                "base branch not found: {base:?}"
             )));
         }
         let branch = match nonempty(&req.branch) {
@@ -139,7 +139,7 @@ impl Core {
         };
         if self.git.branch_exists(&repo_path, &branch).await? {
             return Err(CoreError::Conflict(format!(
-                "a branch {branch:?} já existe"
+                "branch {branch:?} already exists"
             )));
         }
 
@@ -177,7 +177,7 @@ impl Core {
         let ws = self.get_workspace(id).await?;
         if ws.state != WorkspaceState::Failed {
             return Err(CoreError::Conflict(format!(
-                "só dá para retomar um workspace com falha (estado atual: {})",
+                "only a failed workspace can be retried (current state: {})",
                 ws.state
             )));
         }
@@ -195,6 +195,12 @@ impl Core {
     pub async fn get_repository(&self, id: &str) -> Result<Repository> {
         let id = id.to_string();
         self.db(move |s| s.get_repository(&id)).await
+    }
+
+    /// Branches locais e remotas, para escolher a base de um workspace.
+    pub async fn list_branches(&self, id: &str) -> Result<Vec<String>> {
+        let repo = self.get_repository(id).await?;
+        Ok(self.git.list_branches(Path::new(&repo.path)).await?)
     }
 
     pub async fn update_repository(&self, id: &str, patch: RepositoryPatch) -> Result<Repository> {
@@ -328,13 +334,10 @@ impl Core {
                 if r.success {
                     Ok(())
                 } else if r.timed_out {
-                    Err(format!(
-                        "o script de setup passou do limite de tempo\n{}",
-                        r.output_tail
-                    ))
+                    Err(format!("the setup script timed out\n{}", r.output_tail))
                 } else {
                     Err(format!(
-                        "o script de setup saiu com código {}\n{}",
+                        "the setup script exited with code {}\n{}",
                         r.exit_code.map_or("?".into(), |c| c.to_string()),
                         r.output_tail
                     ))
@@ -368,7 +371,7 @@ impl Core {
             }
             WorkspaceState::Creating => {
                 return Err(CoreError::Conflict(
-                    "o workspace ainda está sendo criado".into(),
+                    "the workspace is still being created".into(),
                 ));
             }
             WorkspaceState::Ready | WorkspaceState::Failed => {}
@@ -383,7 +386,7 @@ impl Core {
 
         if has_tree && !force && self.git.is_dirty(&ws_path).await? {
             return Err(CoreError::Conflict(
-                "o workspace tem alterações não commitadas; use force para descartá-las".into(),
+                "the workspace has uncommitted changes; use force to discard them".into(),
             ));
         }
 
@@ -399,8 +402,8 @@ impl Core {
             .await
             {
                 Ok(r) if r.success => {}
-                Ok(r) => warning = Some(format!("o script de archive falhou:\n{}", r.output_tail)),
-                Err(e) => warning = Some(format!("o script de archive não rodou: {e}")),
+                Ok(r) => warning = Some(format!("the archive script failed:\n{}", r.output_tail)),
+                Err(e) => warning = Some(format!("the archive script did not run: {e}")),
             }
         }
 
@@ -436,7 +439,7 @@ impl Core {
             let id = ws.id.clone();
             let failed = self
                 .db(move |s| {
-                    s.mark_workspace_failed(&id, step, "o daemon foi reiniciado durante a criação")
+                    s.mark_workspace_failed(&id, step, "the daemon restarted during creation")
                 })
                 .await?;
             self.bus.publish(ServerEvent::WorkspaceUpdated(failed));

@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::process::AgentPermissionMode;
+
 /// Uso de tokens de um turno.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +26,10 @@ pub enum AgentEvent {
     /// Mudança de estado informada pelo agente (`running`, `idle`, `requires_action`).
     StateChanged {
         state: String,
+    },
+    /// O próprio agente trocou o modo de permissão (ex.: o usuário aprovou um plano).
+    PermissionModeChanged {
+        mode: AgentPermissionMode,
     },
     AssistantMessage {
         message_id: String,

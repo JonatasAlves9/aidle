@@ -33,7 +33,7 @@ fn fetch(conn: &Connection, id: &str) -> Result<Repository> {
     )
     .optional()?
     .ok_or_else(|| StoreError::NotFound {
-        entity: "repositório",
+        entity: "repository",
         id: id.into(),
     })
 }
@@ -137,7 +137,7 @@ impl Store {
             .execute("DELETE FROM repositories WHERE id = ?1", [id])?;
         if n == 0 {
             return Err(StoreError::NotFound {
-                entity: "repositório",
+                entity: "repository",
                 id: id.into(),
             });
         }

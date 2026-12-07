@@ -34,7 +34,7 @@ impl Store {
         )?;
         if touched == 0 {
             return Err(StoreError::NotFound {
-                entity: "sessão",
+                entity: "session",
                 id: session_id.into(),
             });
         }

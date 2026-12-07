@@ -127,7 +127,7 @@ impl Git {
             .map_err(|_| GitError::InvalidName(format!("branch {:?}", req.branch)))?;
         if req.path.exists() {
             return Err(GitError::InvalidPath(format!(
-                "{} já existe",
+                "{} already exists",
                 req.path.display()
             )));
         }

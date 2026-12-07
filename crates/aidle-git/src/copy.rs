@@ -55,7 +55,7 @@ fn checked_relative(entry: &str) -> Result<PathBuf> {
         Ok(p.to_path_buf())
     } else {
         Err(GitError::InvalidPath(format!(
-            "{entry:?}: use um caminho relativo dentro do repositório"
+            "{entry:?}: use a relative path inside the repository"
         )))
     }
 }

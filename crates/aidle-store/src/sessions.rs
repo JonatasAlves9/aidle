@@ -31,7 +31,7 @@ fn fetch(conn: &Connection, id: &str) -> Result<Session> {
     )
     .optional()?
     .ok_or_else(|| StoreError::NotFound {
-        entity: "sessão",
+        entity: "session",
         id: id.into(),
     })
 }
@@ -125,7 +125,7 @@ impl Store {
         )? == 0
         {
             return Err(StoreError::NotFound {
-                entity: "sessão",
+                entity: "session",
                 id: id.into(),
             });
         }
@@ -141,7 +141,7 @@ impl Store {
         )? == 0
         {
             return Err(StoreError::NotFound {
-                entity: "sessão",
+                entity: "session",
                 id: id.into(),
             });
         }

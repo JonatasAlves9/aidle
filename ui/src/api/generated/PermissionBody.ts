@@ -5,4 +5,8 @@ export type PermissionBody = { decision: DecisionDto,
 /**
  * Motivo enviado ao agente quando `deny`.
  */
-message?: string, };
+message?: string, 
+/**
+ * Respostas a um `AskUserQuestion` (com `allow`): texto da pergunta → resposta.
+ */
+answers?: { [key in string]: string }, };

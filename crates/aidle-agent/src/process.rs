@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -10,15 +10,15 @@ use crate::event::AgentEvent;
 
 #[derive(Debug, Error)]
 pub enum AgentError {
-    #[error("`claude` não encontrado no PATH (instale o Claude Code e faça login)")]
+    #[error("`claude` not found on PATH (install Claude Code and log in)")]
     NotInstalled,
-    #[error("falha ao iniciar o agente: {0}")]
+    #[error("failed to start the agent: {0}")]
     Spawn(#[from] std::io::Error),
-    #[error("argumento inválido para o agente: {0}")]
+    #[error("invalid argument for the agent: {0}")]
     InvalidArgument(String),
-    #[error("pedido de permissão desconhecido ou já respondido: {0}")]
+    #[error("unknown or already answered permission request: {0}")]
     UnknownPermissionRequest(String),
-    #[error("o processo do agente já terminou")]
+    #[error("the agent process has already exited")]
     ProcessGone,
 }
 
@@ -51,6 +51,11 @@ pub enum PermissionDecision {
     Allow,
     /// Permitir e aplicar as regras sugeridas pelo agente (valem só para esta sessão).
     AllowAlways,
+    /// Responder as perguntas do agente (`AskUserQuestion`): texto da pergunta → resposta.
+    /// Várias opções de uma mesma pergunta vão separadas por ", ".
+    Answer {
+        answers: BTreeMap<String, String>,
+    },
     Deny {
         message: Option<String>,
     },
@@ -88,21 +93,38 @@ impl AgentProcess {
         request_id: &str,
         decision: PermissionDecision,
     ) -> Result<(), AgentError> {
-        let (input, suggestions) = self
-            .pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(request_id)
-            .ok_or_else(|| AgentError::UnknownPermissionRequest(request_id.into()))?;
+        let (input, suggestions) = {
+            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            let unknown = || AgentError::UnknownPermissionRequest(request_id.into());
+            // Conferido antes de consumir o pedido: um erro aqui não pode deixá-lo sem resposta.
+            if matches!(decision, PermissionDecision::Answer { .. })
+                && pending
+                    .get(request_id)
+                    .ok_or_else(unknown)?
+                    .0
+                    .get("questions")
+                    .is_none()
+            {
+                return Err(AgentError::InvalidArgument(
+                    "this request is not a question".into(),
+                ));
+            }
+            pending.remove(request_id).ok_or_else(unknown)?
+        };
         let response = match decision {
             PermissionDecision::Allow => json!({"behavior": "allow", "updatedInput": input}),
             PermissionDecision::AllowAlways => {
                 json!({"behavior": "allow", "updatedInput": input,
                        "updatedPermissions": session_rules(suggestions)})
             }
+            PermissionDecision::Answer { answers } => {
+                let mut input = input;
+                input["answers"] = json!(answers);
+                json!({"behavior": "allow", "updatedInput": input})
+            }
             PermissionDecision::Deny { message } => json!({
                 "behavior": "deny",
-                "message": message.unwrap_or_else(|| "Negado pelo usuário".into())
+                "message": message.unwrap_or_else(|| "Denied by the user".into())
             }),
         };
         self.write(json!({"type": "control_response", "response": {

@@ -56,6 +56,7 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
                 .patch(r::update_repository)
                 .delete(r::delete_repository),
         )
+        .route("/repositories/{id}/branches", get(r::list_branches))
         .route(
             "/workspaces",
             get(r::list_workspaces).post(r::create_workspace),

@@ -5,19 +5,19 @@ use crate::error::{GitError, Result};
 pub fn validate_workspace_name(name: &str) -> Result<()> {
     let bad = |why: &str| Err(GitError::InvalidName(format!("{name:?}: {why}")));
     if name.is_empty() || name.len() > 64 {
-        return bad("use de 1 a 64 caracteres");
+        return bad("use 1 to 64 characters");
     }
     if name.starts_with('.') || name.ends_with('.') {
-        return bad("não pode começar nem terminar com ponto");
+        return bad("cannot start or end with a dot");
     }
     if !name
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     {
-        return bad("use só letras, dígitos, '-', '_' e '.'");
+        return bad("use only letters, digits, '-', '_' and '.'");
     }
     if name.contains("..") {
-        return bad("não pode conter '..'");
+        return bad("cannot contain '..'");
     }
     const RESERVED: [&str; 8] = ["con", "prn", "aux", "nul", "com1", "com2", "lpt1", "lpt2"];
     if RESERVED.contains(&name.to_ascii_lowercase().as_str()) {

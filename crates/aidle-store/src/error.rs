@@ -5,20 +5,20 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 #[derive(Debug, Error)]
 pub enum StoreError {
     /// A entidade não existe.
-    #[error("{entity} não encontrado: {id}")]
+    #[error("{entity} not found: {id}")]
     NotFound { entity: &'static str, id: String },
     /// Violação de unicidade (caminho de repositório, nome de workspace etc.).
-    #[error("já existe: {0}")]
+    #[error("already exists: {0}")]
     Conflict(String),
     /// Violação de chave estrangeira ou de `CHECK` (dado inválido ou entidade ainda em uso).
-    #[error("dado inválido ou em uso: {0}")]
+    #[error("invalid or in-use data: {0}")]
     Constraint(String),
     /// O banco foi criado por uma versão mais nova do Aidle.
-    #[error("banco com schema v{found}, mas esta versão só conhece até v{supported}")]
+    #[error("database has schema v{found}, but this version only knows up to v{supported}")]
     SchemaTooNew { found: u32, supported: u32 },
-    #[error("erro de SQLite: {0}")]
+    #[error("SQLite error: {0}")]
     Sqlite(rusqlite::Error),
-    #[error("JSON inválido: {0}")]
+    #[error("invalid JSON: {0}")]
     Json(#[from] serde_json::Error),
 }
 

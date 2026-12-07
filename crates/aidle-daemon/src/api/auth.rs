@@ -111,21 +111,21 @@ pub async fn guard(State(st): State<AppState>, req: Request, next: Next) -> Resp
         .map(str::to_owned)
         .or_else(|| req.uri().authority().map(|a| a.to_string()));
     if !host.as_deref().is_some_and(is_loopback_authority) {
-        return deny(StatusCode::FORBIDDEN, "forbidden", "Host não permitido");
+        return deny(StatusCode::FORBIDDEN, "forbidden", "Host not allowed");
     }
     if let Some(origin) = req.headers().get(header::ORIGIN) {
         let ok = origin
             .to_str()
             .is_ok_and(|o| origin_allowed(o, &st.core.config.allowed_origins));
         if !ok {
-            return deny(StatusCode::FORBIDDEN, "forbidden", "Origin não permitida");
+            return deny(StatusCode::FORBIDDEN, "forbidden", "Origin not allowed");
         }
     }
     if req.uri().path() != "/health" && !presented_token(&req).is_some_and(|t| same(t, &st.token)) {
         return deny(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
-            "token ausente ou inválido",
+            "missing or invalid token",
         );
     }
     next.run(req).await

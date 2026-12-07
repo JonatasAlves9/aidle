@@ -8,18 +8,18 @@ pub type Result<T> = std::result::Result<T, CoreError>;
 /// Erro das operações do núcleo. A API traduz cada variante num status HTTP.
 #[derive(Debug, Error)]
 pub enum CoreError {
-    #[error("não encontrado: {0}")]
+    #[error("{0}")]
     NotFound(String),
     /// A operação não é válida no estado atual (workspace ainda criando, nome repetido...).
-    #[error("conflito: {0}")]
+    #[error("{0}")]
     Conflict(String),
-    #[error("pedido inválido: {0}")]
+    #[error("{0}")]
     Invalid(String),
     #[error("{0}")]
     Git(GitError),
     #[error("{0}")]
     Agent(AgentError),
-    #[error("erro interno: {0}")]
+    #[error("internal error: {0}")]
     Internal(String),
 }
 

@@ -97,6 +97,42 @@ fn main() {
         } else if text == "slow" {
             say("começando");
             std::thread::sleep(std::time::Duration::from_secs(60));
+        } else if text == "partial" {
+            // deltas sem a mensagem completa, como um turno interrompido no meio da resposta
+            for w in ["metade ", "da ", "resposta"] {
+                emit(
+                    json!({"type":"stream_event","event":{"type":"content_block_delta",
+                    "delta":{"type":"text_delta","text":w}},"session_id":session_id}),
+                );
+            }
+            std::thread::sleep(std::time::Duration::from_secs(60));
+        } else if text == "ask" || text == "plan" {
+            let (tool, input) = if text == "ask" {
+                (
+                    "AskUserQuestion",
+                    json!({"questions":[{"question":"Qual cor?","header":"Cor","multiSelect":false,
+                    "options":[{"label":"Azul"},{"label":"Verde"}]}]}),
+                )
+            } else {
+                ("ExitPlanMode", json!({"plan":"# Plano"}))
+            };
+            emit(
+                json!({"type":"control_request","request_id":format!("req-{turns}"),"request":{
+                "subtype":"can_use_tool","tool_name":tool,"input":input,"tool_use_id":format!("toolu_{turns}")}}),
+            );
+            let reply = loop {
+                let Some(Ok(l)) = lines.next() else { return };
+                let r: Value = serde_json::from_str(&l).unwrap_or(Value::Null);
+                if r["type"] == "control_response" {
+                    break r["response"]["response"].clone();
+                }
+            };
+            if text == "plan" && reply["behavior"] == "allow" {
+                emit(
+                    json!({"type":"system","subtype":"status","permissionMode":"default","session_id":session_id}),
+                );
+            }
+            say(&format!("respostas: {}", reply["updatedInput"]["answers"]));
         } else if text == "args" {
             say(&args.join(" "));
         } else if let Some(cmd) = text.strip_prefix("tool ") {

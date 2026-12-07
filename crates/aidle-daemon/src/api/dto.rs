@@ -1,6 +1,8 @@
 //! Formatos de entrada e saída da API. Os testes geram os tipos TypeScript correspondentes em
 //! `ui/src/api/generated/` (ts-rs): ao mudar algo aqui, rode `cargo test` e versione o resultado.
 
+use std::collections::BTreeMap;
+
 use aidle_store::{
     EventType, PermissionMode, Repository, Session, SessionEvent, SessionState, Workspace,
     WorkspaceState, WorkspaceStatus,
@@ -336,4 +338,6 @@ pub struct PermissionBody {
     pub decision: DecisionDto,
     /// Motivo enviado ao agente quando `deny`.
     pub message: Option<String>,
+    /// Respostas a um `AskUserQuestion` (com `allow`): texto da pergunta → resposta.
+    pub answers: Option<BTreeMap<String, String>>,
 }

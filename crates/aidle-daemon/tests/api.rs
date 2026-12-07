@@ -255,6 +255,20 @@ async fn repositorios_e_erros() {
 }
 
 #[tokio::test]
+async fn lista_as_branches_do_repositorio() {
+    let api = serve().await;
+    common::git(&api.env.repo_path, &["branch", "develop"]);
+    let id = api.register_repo().await;
+    let (status, branches) = api.get(&format!("/repositories/{id}/branches")).await;
+    assert_eq!(
+        (status, branches),
+        (StatusCode::OK, json!(["develop", "main"]))
+    );
+    let (status, _) = api.get("/repositories/nada/branches").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn fluxo_completo_com_eventos_ao_vivo() {
     let api = serve().await;
     let repo = api.register_repo().await;

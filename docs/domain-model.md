@@ -131,18 +131,18 @@ CREATE TABLE pull_request_links (
 | type | payload |
 |---|---|
 | `user_message` | `text` |
-| `assistant_message` | `text`, `messageId` |
+| `assistant_message` | `text`, `messageId` (`null` no texto parcial de um turno interrompido) |
 | `tool_use` | `toolUseId`, `name`, `input` |
 | `tool_result` | `toolUseId`, `isError`, `content` |
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
-| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`) |
+| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (só ao responder uma pergunta) |
 | `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens` |
 | `status` | `state` (`cancelled`, `interrupted`) |
 | `error` | `message` |
 
 - `expired` marca um pedido que ficou sem resposta porque o processo do agente morreu (cancelamento, queda ou reinício do daemon): o agente retomado com `--resume` não o enxerga mais.
 - A decisão de uma permissão é um evento próprio, para a UI reconstruir "permitido/negado" depois de recarregar.
-- Deltas de texto em streaming **não são gravados**: vão só pelo WebSocket (`session.delta`), e a mensagem completa vem depois como `assistant_message`.
+- Deltas de texto em streaming **não são gravados** um a um: vão pelo WebSocket (`session.delta`), e a mensagem completa vem depois como `assistant_message`. Se o turno é interrompido antes disso (Stop ou queda do agente), o daemon grava o que já tinha chegado. No reinício do daemon o parcial se perde.
 - O custo de uma sessão é a soma de `turnCostUsd` dos eventos `usage`. O `total_cost_usd` do Claude Code é acumulado por processo; o adapter grava a diferença (ver `docs/spikes/m1-claude-stream.md`).
 - `session_events.id` é global e crescente: serve de `lastEventId`. Eventos de workspace (`workspace.updated`) não são persistidos; ao reconectar, o cliente busca o snapshot por REST.
 
