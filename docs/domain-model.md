@@ -87,7 +87,7 @@ CREATE TABLE sessions (
 CREATE TABLE session_events (
   id          INTEGER PRIMARY KEY AUTOINCREMENT, -- ordem global, serve de lastEventId
   session_id  TEXT NOT NULL REFERENCES sessions(id),
-  type        TEXT NOT NULL,   -- message|tool_use|tool_result|permission_request|usage|status|error
+  type        TEXT NOT NULL,   -- message|tool_use|tool_result|permission_request|usage|status|context|error
   payload     TEXT NOT NULL,   -- json
   created_at  INTEGER NOT NULL
 );
@@ -138,6 +138,7 @@ CREATE TABLE pull_request_links (
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
 | `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (só ao responder uma pergunta) |
 | `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: de 0 a 1), `apiKeySource` (`none` numa assinatura), `mcpServers` (`name`, `status`, `tools`). Os cinco últimos podem vir `null` |
+| `context` | `kind` (`compacted` ou `cleared`); numa compactação, `automatic`, `preTokens` e `postTokens` (a estimativa do agente). Vem de `/compact` e `/clear`, que são mensagens comuns |
 | `status` | `state` (`cancelled`, `interrupted`) |
 | `error` | `message` |
 

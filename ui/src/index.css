@@ -190,8 +190,9 @@ svg.icon {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 56px;
+  height: 40px;
   padding: 0 16px;
+  margin-bottom: 4px;
   flex: none;
 }
 
@@ -906,42 +907,58 @@ button.lane:hover .lane-name {
 
 .ws-head {
   flex: none;
-  padding: 20px var(--pad) 0;
-  border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
 
-.ws-head-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+.ws-title {
+  flex: 0 1 auto;
+  min-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .ws-meta {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-top: 4px;
-  color: var(--muted);
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
 }
 
 .ws-meta .branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   font-family: var(--mono);
-  font-size: 12px;
-  color: var(--text);
+  color: var(--muted);
+}
+
+.ws-meta .branch span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ws-head-actions {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  margin-left: auto;
 }
 
 .status-select {
   appearance: none;
-  height: var(--control-height);
-  padding: 0 14px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 12px;
   border: 1px solid var(--control);
   border-radius: var(--radius-control);
   background: none;
@@ -2661,67 +2678,141 @@ button.lane:hover .lane-name {
 }
 
 /* ── Contexto, uso e limites ───────────────────────────────────────────────────────── */
-.usage-bar {
+/* a moldura mede a largura que a barra tem, para ela esconder detalhes em vez de quebrar */
+.usage-frame {
   flex: none;
-  display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
+  container-type: inline-size;
   margin: 8px calc(var(--pad) + 10px) -8px;
+}
+
+.usage-bar {
+  display: flex;
   border: 1px solid var(--control);
   border-bottom: 0;
   border-radius: 10px 10px 0 0;
   background: var(--surface);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .usage-empty {
-  padding: 8px 10px;
+  margin: 8px calc(var(--pad) + 10px) -8px;
+  padding: 8px 12px;
   color: var(--muted);
 }
 
-.usage-bar > div {
+.usage-bar > * {
+  position: relative;
   flex: 1 0 auto;
+}
+
+/* divisórias que não encostam nas bordas */
+.usage-bar > * + *::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 1px;
+  background: var(--control);
+}
+
+.popover > .usage-cell {
+  width: 100%;
+}
+
+.usage-cell {
+  display: block;
+  padding: 7px 14px;
+  text-align: left;
+}
+
+button.usage-cell:hover,
+button.usage-cell[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.usage-bar > :first-child,
+.usage-bar > :first-child > .usage-cell {
+  border-top-left-radius: 9px;
+}
+
+.usage-label {
+  display: block;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.usage-value,
+.usage-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.usage-pair {
+  gap: 6px;
+}
+
+@container (max-width: 700px) {
+  .usage-cell {
+    padding-inline: 10px;
+  }
+
+  .usage-value {
+    gap: 6px;
+  }
+}
+
+@container (max-width: 660px) {
+  .usage-auth {
+    display: none;
+  }
+}
+
+@container (max-width: 600px) {
+  .usage-detail {
+    display: none;
+  }
+}
+
+@container (max-width: 380px) {
+  .usage-value .meter {
+    display: none;
+  }
+}
+
+.menu-row--tall {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
   padding: 6px 10px;
 }
 
-.usage-bar > div + div {
-  border-left: 1px solid var(--border);
-}
-
-.usage-bar dt {
-  color: var(--faint);
-  font-size: 11px;
-}
-
-.usage-bar dd {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-family: var(--mono);
+.menu-row--tall .faint {
+  font-size: var(--fs-small);
 }
 
 .meter {
   display: block;
-  width: 30px;
-  height: 9px;
-  /* pontinhos: o preenchimento é a mesma textura, só que clara */
-  background: radial-gradient(circle, var(--control) 1px, transparent 1.2px) 0 0 / 3px 3px;
+  width: 35px;
+  height: 11px;
+  background: var(--control);
+  /* pontinhos quadrados de 2px a cada 3px */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3' height='3'%3E%3Crect width='2' height='2'/%3E%3C/svg%3E")
+    0 0 / 3px 3px;
 }
 
 .meter > span {
   display: block;
   height: 100%;
-  background: radial-gradient(circle, var(--text) 1px, transparent 1.2px) 0 0 / 3px 3px;
-}
-
-.meter[data-tone='warning'] > span {
-  background-image: radial-gradient(circle, var(--warning) 1px, transparent 1.2px);
+  background: var(--text);
 }
 
 .meter[data-tone='negative'] > span {
-  background-image: radial-gradient(circle, var(--negative) 1px, transparent 1.2px);
+  background: var(--negative);
 }
 
 /* ── Dock: scripts e terminais ─────────────────────────────────────────────────────── */
@@ -2822,13 +2913,6 @@ a.btn {
   background: var(--surface);
   border: 1px solid var(--control);
   border-radius: var(--radius-card);
-}
-
-.field-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0;
 }
 
 /* ── Tablet e telefone ─────────────────────────────────────────────────────────────── */
@@ -2971,28 +3055,9 @@ a.btn {
     text-align: left;
   }
 
-  .ws-head {
-    padding-top: 12px;
-  }
-
   h1.title {
     font-size: 22px;
     line-height: 28px;
-  }
-
-  .ws-head-top {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .ws-head-actions {
-    width: 100%;
-  }
-
-  .ws-head-actions .btn,
-  .ws-head-actions .status-select {
-    flex: 1;
-    height: 44px;
   }
 
   .session-bar .meta {
@@ -3752,4 +3817,215 @@ button.history-row:hover {
   font-family: var(--mono);
   font-size: var(--fs-small);
   text-align: right;
+}
+
+/* ── Barra de título ───────────────────────────────────────────────────────────────── */
+:root {
+  --titlebar-h: 44px;
+  /* onde terminam os botões da janela do macOS */
+  --window-buttons: 84px;
+}
+
+.titlebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: var(--titlebar-h);
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.titlebar.plain {
+  border-bottom: 0;
+}
+
+.titlebar.window-only {
+  display: none;
+}
+
+:root[data-titlebar] .titlebar.window-only {
+  display: flex;
+}
+
+/* Só a coluna mais à esquerda desvia dos botões da janela. */
+:root[data-titlebar='inset'] .sidebar .titlebar,
+:root[data-titlebar='inset'] .app[data-left='false'] .main > .titlebar,
+:root[data-titlebar='inset'] .app[data-left='false'] .ws-head > .titlebar {
+  padding-left: var(--window-buttons);
+}
+
+.sidebar .titlebar {
+  border-bottom: 0;
+  padding-left: 12px;
+}
+
+.nav-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.sidebar .nav-controls {
+  flex: 1;
+  justify-content: space-between;
+}
+
+.nav-arrows {
+  display: flex;
+  gap: 2px;
+}
+
+.bar-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.bar-btn:hover:not(:disabled) {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.bar-btn:disabled {
+  opacity: 0.35;
+}
+
+/* A faixa do pull request mora na barra do painel direito. */
+.titlebar.rp-title {
+  gap: 0;
+  padding: 0;
+}
+
+.rp-title > .rp-top,
+.rp-title > .pr-banner {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  border-bottom: 0;
+}
+
+.rp-title > .rp-top {
+  padding: 0 12px;
+}
+
+.rp-title > .rp-top:empty {
+  display: block;
+}
+
+.rp-title .split .btn,
+.rp-title .pr-action {
+  height: 28px;
+}
+
+/* Segunda linha, alinhada entre o centro e a direita. */
+.session-bar,
+.upper-tabs {
+  min-height: 41px;
+}
+
+.session-bar {
+  padding-left: 16px;
+  padding-right: 10px;
+}
+
+.session-bar .tab,
+.upper-tabs .tab {
+  height: 40px;
+}
+
+.upper-tabs {
+  padding-left: 12px;
+}
+
+.upper-tabs .tabs {
+  gap: 4px;
+}
+
+.upper-tabs .tab {
+  align-self: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+
+.upper-tabs .tab[aria-selected='true'] {
+  background: var(--raised);
+}
+
+.upper-tabs .tab[aria-selected='true']::after {
+  display: none;
+}
+
+.ws-head > .pane-switch {
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.drag-strip {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--titlebar-h);
+}
+
+.main > .titlebar + .canvas {
+  padding-top: 0;
+}
+
+/* ── Painéis recolhidos ────────────────────────────────────────────────────────────── */
+@media (min-width: 861px) {
+  .app[data-left='false'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app[data-left='false'] > .sidebar {
+    display: none;
+  }
+}
+
+@media (min-width: 1101px) {
+  .ws[data-ready='true'][data-right='false'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Escondido, não desmontado: os terminais continuam ligados. */
+  .ws[data-right='false'] > .right-pane {
+    display: none;
+  }
+}
+
+/* Estreito, quem troca de painel é o "Chat / Changes & files" e o menu. */
+@media (max-width: 1100px) {
+  .panel-right-btn,
+  .titlebar.rp-title:empty {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .nav-controls {
+    display: none;
+  }
+
+  .sidebar .titlebar,
+  .main > .titlebar.plain {
+    display: none;
+  }
+
+  .ws-meta {
+    display: none;
+  }
+
+  .ws-title {
+    flex: 1;
+  }
 }

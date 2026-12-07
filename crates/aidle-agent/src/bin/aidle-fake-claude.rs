@@ -9,6 +9,8 @@
 //! | `crash`           | escreve em stderr e sai com código 2                               |
 //! | `args`            | responde com a linha de comando recebida                           |
 //! | `controls`        | responde com os `control_request` recebidos                        |
+//! | `/compact`        | avisa que compactou a conversa                                     |
+//! | `/clear`          | recomeça a conversa, com outro `session_id`                        |
 //!
 //! Cada turno custa 0,01 USD e o `total_cost_usd` é acumulado por processo, como no real.
 
@@ -40,7 +42,7 @@ fn main() {
         std::process::exit(1);
     }
 
-    let session_id = resume.unwrap_or_else(|| {
+    let mut session_id = resume.unwrap_or_else(|| {
         let n = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -144,6 +146,18 @@ fn main() {
             say(&format!("respostas: {}", reply["updatedInput"]["answers"]));
         } else if text == "controls" {
             say(&controls.join("\n"));
+        } else if text == "/compact" {
+            emit(
+                json!({"type":"system","subtype":"compact_boundary","session_id":session_id,
+                "compact_metadata":{"trigger":"manual","pre_tokens":1000,"post_tokens":200}}),
+            );
+        } else if text == "/clear" {
+            emit(json!({"type":"conversation_reset","trigger":"clear","session_id":session_id}));
+            session_id = format!("{session_id}-cleared");
+            emit(
+                json!({"type":"system","subtype":"init","session_id":session_id,"model":"fake-model",
+                    "tools":[],"mcp_servers":[]}),
+            );
         } else if text == "args" {
             say(&args.join(" "));
         } else if let Some(cmd) = text.strip_prefix("tool ") {

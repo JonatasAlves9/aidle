@@ -30,12 +30,19 @@ const usageEvents = (events: SessionEventDto[]) => events.filter((e) => e.type =
 
 export function usageOf(sessionId: string | undefined, all: Record<string, SessionEventDto[]>): Usage {
   const usage: Usage = { context: null, totalTokens: 0, limits: null, auth: null }
-  for (const event of usageEvents((sessionId && all[sessionId]) || [])) {
+  for (const event of (sessionId && all[sessionId]) || []) {
+    // Compactar ou limpar muda o que ocupa a janela antes do próximo turno.
+    if (event.type === 'context') {
+      const { kind, postTokens } = event.payload as { kind?: string; postTokens?: number | null }
+      const left = kind === 'cleared' ? 0 : postTokens
+      if (usage.context && left != null) usage.context = { ...usage.context, tokens: left }
+    }
+    if (event.type !== 'usage') continue
     const p = event.payload as Payload
     usage.totalTokens +=
       (p.inputTokens ?? 0) + (p.outputTokens ?? 0) + (p.cacheReadTokens ?? 0) + (p.cacheCreationTokens ?? 0)
     if (p.contextTokens && p.contextWindow) usage.context = { tokens: p.contextTokens, window: p.contextWindow }
-    if (p.apiKeySource) usage.auth = p.apiKeySource === 'none' ? 'Subscription' : 'API key'
+    if (p.apiKeySource) usage.auth = p.apiKeySource === 'none' ? 'Subscription' : 'Anthropic API'
   }
   const latest = Object.values(all)
     .flatMap(usageEvents)

@@ -145,8 +145,22 @@ impl Normalizer {
                 .map(|mode| AgentEvent::PermissionModeChanged { mode })
                 .into_iter()
                 .collect(),
+                "compact_boundary" => {
+                    let meta = &v["compact_metadata"];
+                    let post_tokens = meta["post_tokens"].as_u64();
+                    self.context_tokens = post_tokens;
+                    vec![AgentEvent::ContextCompacted {
+                        automatic: meta["trigger"] == "auto",
+                        pre_tokens: meta["pre_tokens"].as_u64(),
+                        post_tokens,
+                    }]
+                }
                 _ => vec![],
             },
+            "conversation_reset" => {
+                self.context_tokens = None;
+                vec![AgentEvent::ContextCleared]
+            }
             "rate_limit_event" => {
                 let windows = &v["rate_limit_info"]["unifiedWindows"];
                 let used = |k: &str| windows[k]["utilization"].as_f64();
@@ -159,8 +173,11 @@ impl Normalizer {
                 }
                 vec![]
             }
+            // `<synthetic>` é resposta escrita pela própria CLI, com o uso zerado.
             "assistant"
-                if v["parent_tool_use_id"].is_null() && v["message"]["usage"].is_object() =>
+                if v["parent_tool_use_id"].is_null()
+                    && v["message"]["usage"].is_object()
+                    && v["message"]["model"] != "<synthetic>" =>
             {
                 let u = usage(&v["message"]["usage"]);
                 self.context_tokens = Some(
@@ -482,5 +499,45 @@ mod tests {
         };
         assert!(!ok);
         assert_eq!(error.as_deref(), Some("API Error: 529"));
+    }
+
+    #[test]
+    fn compactar_e_limpar_mudam_o_contexto() {
+        let mut n = Normalizer::default();
+        let assistant = |model: &str, input: u64| {
+            json!({"type":"assistant","message":{"id":"m","model":model,"content":[],
+                "usage":{"input_tokens":input}}})
+        };
+        let context =
+            |n: &mut Normalizer| match one(n, json!({"type":"result","subtype":"success"})) {
+                AgentEvent::TurnFinished { context, .. } => context.tokens,
+                other => panic!("{other:?}"),
+            };
+        n.feed(&assistant("claude-haiku-5-5", 900).to_string());
+        n.feed(&assistant("<synthetic>", 0).to_string());
+        assert_eq!(context(&mut n), Some(900));
+
+        assert_eq!(
+            one(
+                &mut n,
+                json!({"type":"system","subtype":"compact_boundary",
+                    "compact_metadata":{"trigger":"manual","pre_tokens":900,"post_tokens":300}})
+            ),
+            AgentEvent::ContextCompacted {
+                automatic: false,
+                pre_tokens: Some(900),
+                post_tokens: Some(300)
+            }
+        );
+        assert_eq!(context(&mut n), Some(300));
+
+        assert_eq!(
+            one(
+                &mut n,
+                json!({"type":"conversation_reset","trigger":"clear"})
+            ),
+            AgentEvent::ContextCleared
+        );
+        assert_eq!(context(&mut n), None);
     }
 }

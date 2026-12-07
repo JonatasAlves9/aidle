@@ -209,7 +209,7 @@ pub struct SessionEventDto {
     pub session_id: String,
     #[serde(rename = "type")]
     #[ts(
-        type = "\"user_message\" | \"assistant_message\" | \"tool_use\" | \"tool_result\" | \"permission_request\" | \"permission_resolved\" | \"usage\" | \"status\" | \"error\""
+        type = "\"user_message\" | \"assistant_message\" | \"tool_use\" | \"tool_result\" | \"permission_request\" | \"permission_resolved\" | \"usage\" | \"status\" | \"context\" | \"error\""
     )]
     pub event_type: EventType,
     pub payload: Value,

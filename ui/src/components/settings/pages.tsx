@@ -114,6 +114,10 @@ export function Shortcuts() {
     ['New line in message', ['⇧', '↵']],
     ['Close dialog', ['Esc']],
     ['Open settings', ['⌘', ',']],
+    ['Show or hide the sidebar', ['⌘', 'B']],
+    ['Show or hide the right panel', ['⌥', '⌘', 'B']],
+    ['Back', ['⌘', '[']],
+    ['Forward', ['⌘', ']']],
   ]
   return (
     <>

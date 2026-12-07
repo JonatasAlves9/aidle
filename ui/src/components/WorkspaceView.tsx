@@ -1,15 +1,29 @@
 import { useEffect } from 'react'
-import { Archive, Check, CircleAlert, FileText, GitBranch, GitPullRequest, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react'
+import {
+  Archive,
+  Check,
+  CircleAlert,
+  FileText,
+  GitBranch,
+  GitPullRequest,
+  LoaderCircle,
+  PanelRight,
+  Plus,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
 import { displayState, repoName, sessionsOf, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import { PR_TAB } from '../state/store'
 import { NEW_SESSION } from '../state/format'
+import { shortcut } from '../state/platform'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Transcript } from './Chat'
 import { Composer } from './Composer'
 import { FileView } from './FileView'
 import { PrView } from './PrView'
 import { ReviewSidebar } from './ReviewSidebar'
+import { NavControls, TitleBar } from './TitleBar'
 import { UsageBar } from './UsageBar'
 
 function SetupView({ workspace }: { workspace: Workspace }) {
@@ -92,25 +106,28 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
   const tone = ds === 'waiting' ? 'warning' : ds === 'failed' || ds === 'error' ? 'negative' : undefined
 
   return (
-    <div className="ws" data-ready={ready} data-pane={state.pane}>
+    <div className="ws" data-ready={ready} data-pane={state.pane} data-right={state.panels.right}>
       <div className="ws-main">
         <header className="ws-head">
-          <div className="ws-head-top">
-            <div style={{ minWidth: 0 }}>
-              <h1 className="title">{workspace.name}</h1>
-              <div className="ws-meta">
-                <span>{repoName(state.repositories, workspace.repositoryId)}</span>
-                <span className="branch" title={workspace.path}>
-                  <GitBranch size={14} className="icon" style={{ verticalAlign: -2, marginRight: 6 }} aria-hidden="true" />
+          <TitleBar>
+            {!state.panels.left && <NavControls />}
+            <h1 className="ws-title" title={workspace.name}>
+              {workspace.name}
+            </h1>
+            <span className="ws-meta">
+              {repoName(state.repositories, workspace.repositoryId)}
+              <span className="branch" title={workspace.path}>
+                <GitBranch size={14} className="icon" aria-hidden="true" />
+                <span>
                   {workspace.branch} → {workspace.baseBranch}
                 </span>
-                {stateText[ds] && (
-                  <span className="pill" data-tone={tone}>
-                    {stateText[ds]}
-                  </span>
-                )}
-              </div>
-            </div>
+              </span>
+            </span>
+            {stateText[ds] && (
+              <span className="pill" data-tone={tone}>
+                {stateText[ds]}
+              </span>
+            )}
             <div className="ws-head-actions">
               <label>
                 <span className="sr-only">Workspace status</span>
@@ -127,7 +144,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                 </select>
               </label>
               <button
-                className="icon-btn"
+                className="bar-btn"
                 aria-label="Archive workspace"
                 title="Archive workspace"
                 disabled={workspace.state === 'creating'}
@@ -135,10 +152,21 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
               >
                 <Archive size={16} className="icon" aria-hidden="true" />
               </button>
+              {ready && (
+                <button
+                  className="bar-btn panel-right-btn"
+                  aria-label={state.panels.right ? 'Hide right panel' : 'Show right panel'}
+                  aria-pressed={state.panels.right}
+                  title={`${state.panels.right ? 'Hide' : 'Show'} right panel (${shortcut('B', true)})`}
+                  onClick={() => actions.togglePanel('right')}
+                >
+                  <PanelRight size={16} className="icon" aria-hidden="true" />
+                </button>
+              )}
             </div>
-          </div>
+          </TitleBar>
           {ready && (
-            <div className="tabs pane-switch" role="tablist" aria-label="Panels" style={{ marginTop: 8 }}>
+            <div className="tabs pane-switch" role="tablist" aria-label="Panels">
               {(['chat', 'review'] as const).map((p) => (
                 <button key={p} role="tab" className="tab" aria-selected={state.pane === p} onClick={() => actions.setPane(p)}>
                   {p === 'chat' ? 'Chat' : 'Changes & files'}

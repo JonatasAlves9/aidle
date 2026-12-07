@@ -12,6 +12,7 @@ import { Dock } from './Dock'
 import { ArtifactsPanel } from './ArtifactsPanel'
 import { FilesPanel } from './FilesPanel'
 import { PrBar } from './PrBar'
+import { TitleBar } from './TitleBar'
 
 type Tab = 'artifacts' | 'files' | 'changes'
 
@@ -66,7 +67,9 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
 
   return (
     <aside className="right-pane" aria-label="Workspace files and changes">
-      <PrBar workspace={workspace} />
+      <TitleBar className="rp-title">
+        <PrBar workspace={workspace} />
+      </TitleBar>
       <section className="upper">
         <div className="upper-tabs">
           <div className="tabs" role="tablist" aria-label="Workspace views">

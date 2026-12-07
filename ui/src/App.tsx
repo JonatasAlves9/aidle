@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Menu, X } from 'lucide-react'
 import { daemonOutdated, desktop } from './api/connection'
 import { Dialogs } from './components/Dialogs'
@@ -7,8 +8,10 @@ import { Overview } from './components/Overview'
 import { BrandMark } from './components/parts'
 import { SettingsView } from './components/SettingsView'
 import { Sidebar } from './components/Sidebar'
+import { NavControls, TitleBar } from './components/TitleBar'
 import { WorkspaceView } from './components/WorkspaceView'
 import { useStore } from './state/ctx'
+import { mac } from './state/platform'
 import { StoreProvider } from './state/store'
 
 /** Os agentes que seguram a troca do daemon; sem nenhum, só falta reabrir o app. */
@@ -73,17 +76,47 @@ function Notices() {
   )
 }
 
+/** No app do macOS os botões da janela ficam sobre a UI; em tela cheia eles somem. */
+function useWindowButtons() {
+  useEffect(() => {
+    if (!desktop || !mac) return
+    const win = getCurrentWindow()
+    const update = () =>
+      void win.isFullscreen().then((full) => {
+        document.documentElement.dataset.titlebar = full ? 'full' : 'inset'
+      })
+    document.documentElement.dataset.titlebar = 'inset'
+    const listening = win.onResized(update)
+    update()
+    return () => void listening.then((stop) => stop())
+  }, [])
+}
+
 function Shell() {
   const { state, actions } = useStore()
   const { route, workspaces } = state
   const workspace = route.name === 'workspace' ? workspaces.find((w) => w.id === route.id) : undefined
 
+  useWindowButtons()
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-        e.preventDefault()
-        actions.go({ name: 'settings', section: 'general' })
-      }
+      if (!(mac ? e.metaKey : e.ctrlKey)) return
+      // Fora do macOS, Ctrl+B e companhia são do shell quando o foco está no terminal.
+      if (!mac && (e.target as Element).closest?.('.xterm')) return
+      const run =
+        e.key === ','
+          ? () => actions.go({ name: 'settings', section: 'general' })
+          : e.code === 'KeyB'
+            ? () => actions.togglePanel(e.altKey ? 'right' : 'left')
+            : e.key === '['
+              ? () => actions.travel(-1)
+              : e.key === ']'
+                ? () => actions.travel(1)
+                : null
+      if (!run) return
+      e.preventDefault()
+      run()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -99,7 +132,7 @@ function Shell() {
     )
 
   return (
-    <div className="app">
+    <div className="app" data-left={state.panels.left}>
       <Sidebar />
       {state.sidebarOpen && <div className="scrim-nav" onClick={() => actions.openSidebar(false)} />}
       <div className="main">
@@ -110,6 +143,8 @@ function Shell() {
           <BrandMark size={20} />
           <strong>Aidle</strong>
         </div>
+        {/* A tela do workspace tem a própria barra, com título e controles. */}
+        {!workspace && <TitleBar className="plain">{!state.panels.left && <NavControls />}</TitleBar>}
         {!state.loaded ? (
           <div className="canvas">
             <p className="muted">Connecting to the daemon…</p>

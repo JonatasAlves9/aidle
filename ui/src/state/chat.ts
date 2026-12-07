@@ -1,5 +1,6 @@
 // Transforma os eventos gravados de uma sessão (mais o texto em streaming) nas linhas do chat.
 import type { Session, SessionEvent } from '../types'
+import { tokens } from './format'
 
 export type PermissionItem = {
   kind: 'permission'
@@ -71,6 +72,14 @@ export function permissionItem(event: SessionEvent): PermissionItem {
     rule: ruleFrom(p.suggestions),
     status: 'pending',
   }
+}
+
+function contextNote(p: Payload): string {
+  if (p.kind === 'cleared') return 'Context cleared. Claude no longer remembers the messages above.'
+  const how = p.automatic ? 'Context compacted automatically' : 'Context compacted'
+  return typeof p.preTokens === 'number' && typeof p.postTokens === 'number'
+    ? `${how}: ${tokens(p.preTokens)} → ${tokens(p.postTokens)} tokens.`
+    : `${how}.`
 }
 
 export function buildChat(events: SessionEvent[], state: Session['state'], liveText: string, root: string): ChatItem[] {
@@ -145,6 +154,9 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
                 ? 'Interrupted: the daemon restarted.'
                 : 'Interrupted.',
         })
+        break
+      case 'context':
+        items.push({ kind: 'note', id, text: contextNote(p) })
         break
       case 'error':
         items.push({ kind: 'note', id, text: asString(p.message), tone: 'negative' })

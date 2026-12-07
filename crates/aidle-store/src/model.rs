@@ -94,6 +94,7 @@ string_enum! {
         PermissionResolved => "permission_resolved",
         Usage => "usage",
         Status => "status",
+        Context => "context",
         Error => "error",
     }
 }

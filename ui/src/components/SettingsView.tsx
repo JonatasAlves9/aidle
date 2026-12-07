@@ -4,6 +4,7 @@ import { useStore } from '../state/ctx'
 import { groups } from './settings/meta'
 import { About, Appearance, General, Models, Repository, Shortcuts, Usage } from './settings/pages'
 import { BrandMark } from './parts'
+import { TitleBar } from './TitleBar'
 
 const pages: Record<string, () => ReactNode> = {
   general: General,
@@ -45,6 +46,7 @@ export function SettingsView({ section }: { section: string }) {
   return (
     <div className="settings">
       <nav className="settings-nav" aria-label="Settings">
+        <TitleBar className="plain window-only" />
         <div className="settings-top">
           <button className="btn btn--text back" onClick={actions.goBack}>
             <ArrowLeft size={16} className="icon" aria-hidden="true" />
@@ -92,6 +94,7 @@ export function SettingsView({ section }: { section: string }) {
       </nav>
 
       <main className="settings-main">
+        <TitleBar className="plain window-only" />
         <div className="settings-page">
           <h1 className="title">{meta?.label ?? (current.startsWith('repo:') ? 'Repository' : 'General')}</h1>
           {current.startsWith('repo:') ? <Repository id={current.slice(5)} /> : Page && <Page />}

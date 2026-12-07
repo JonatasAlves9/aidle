@@ -23,6 +23,7 @@ const start = () =>
     (error: unknown) =>
       root.render(
         <div className="boot-error">
+          <div className="drag-strip" data-tauri-drag-region />
           <h1>Couldn't start the daemon</h1>
           <pre>{String(error)}</pre>
           <button className="btn btn--primary" onClick={() => void start()}>
