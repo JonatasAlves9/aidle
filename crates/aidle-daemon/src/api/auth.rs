@@ -6,7 +6,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use axum::extract::{Request, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -74,11 +74,46 @@ fn is_loopback_authority(authority: &str) -> bool {
 /// lista configurada. Outra página em `localhost` (um servidor de desenvolvimento qualquer) não
 /// entra: a API roda comandos na máquina.
 fn origin_allowed(origin: &str, host: &str, extra: &[String]) -> bool {
-    extra.iter().any(|o| o == origin)
+    is_app_origin(origin, extra)
         || origin
             .strip_prefix("http://")
             .or_else(|| origin.strip_prefix("https://"))
             .is_some_and(|authority| authority == host)
+}
+
+/// Origens de uma WebView: a do app desktop (macOS/Linux e Windows) e as configuradas. Elas
+/// ficam em outro endereço que o daemon, então precisam de CORS. O token continua obrigatório.
+const DESKTOP_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
+
+fn is_app_origin(origin: &str, extra: &[String]) -> bool {
+    DESKTOP_ORIGINS.contains(&origin) || extra.iter().any(|o| o == origin)
+}
+
+fn with_cors(mut response: Response, origin: HeaderValue) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+    headers.insert(header::VARY, HeaderValue::from_static("origin"));
+    response
+}
+
+/// Resposta ao `OPTIONS` que o navegador manda antes de um pedido entre origens (sem token).
+fn preflight() -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            "GET, POST, PATCH, DELETE",
+        ),
+        (
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            "authorization, content-type",
+        ),
+        (header::ACCESS_CONTROL_MAX_AGE, "600"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
 }
 
 /// Só os WebSockets aceitam o token na URL.
@@ -119,22 +154,38 @@ pub async fn guard(State(st): State<AppState>, req: Request, next: Next) -> Resp
     let Some(host) = host.filter(|h| is_loopback_authority(h)) else {
         return deny(StatusCode::FORBIDDEN, "forbidden", "Host not allowed");
     };
+    let extra = &st.core.config.allowed_origins;
+    let mut cors = None;
     if let Some(origin) = req.headers().get(header::ORIGIN) {
-        let ok = origin
-            .to_str()
-            .is_ok_and(|o| origin_allowed(o, &host, &st.core.config.allowed_origins));
-        if !ok {
+        let text = origin.to_str().unwrap_or_default();
+        if !origin_allowed(text, &host, extra) {
             return deny(StatusCode::FORBIDDEN, "forbidden", "Origin not allowed");
         }
+        if is_app_origin(text, extra) {
+            cors = Some(origin.clone());
+        }
+    }
+    if let Some(origin) = &cors
+        && req.method() == Method::OPTIONS
+    {
+        return with_cors(preflight(), origin.clone());
     }
     if req.uri().path() != "/health" && !presented_token(&req).is_some_and(|t| same(t, &st.token)) {
-        return deny(
+        let refused = deny(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
             "missing or invalid token",
         );
+        return match cors {
+            Some(origin) => with_cors(refused, origin),
+            None => refused,
+        };
     }
-    next.run(req).await
+    let response = next.run(req).await;
+    match cors {
+        Some(origin) => with_cors(response, origin),
+        None => response,
+    }
 }
 
 #[cfg(test)]
@@ -162,12 +213,9 @@ mod tests {
         assert!(!origin_allowed("http://127.0.0.1:5173", host, &[]));
         assert!(!origin_allowed("http://evil.com", host, &[]));
         assert!(!origin_allowed("null", host, &[]));
-        assert!(!origin_allowed("tauri://localhost", host, &[]));
-        assert!(origin_allowed(
-            "tauri://localhost",
-            host,
-            &["tauri://localhost".into()]
-        ));
+        assert!(origin_allowed("tauri://localhost", host, &[]));
+        assert!(!origin_allowed("app://outro", host, &[]));
+        assert!(origin_allowed("app://outro", host, &["app://outro".into()]));
     }
 
     #[test]

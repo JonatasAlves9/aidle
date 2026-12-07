@@ -7,7 +7,7 @@ Implementação em `crates/aidle-daemon/src/api/`. Os formatos (corpos e respost
 - O daemon escuta só em `127.0.0.1` (porta 7433, ou `AIDLE_PORT`).
 - Na primeira execução grava um token em `<dados>/token` (`~/.aidle/token`, 0600 em Unix; no Windows herda a ACL da pasta do usuário).
 - Tudo, menos `GET /health`, exige `Authorization: Bearer <token>`. No WebSocket o navegador não manda cabeçalhos, então vale também `?token=`.
-- `Host` precisa ser de loopback (contra DNS rebinding). `Origin`, quando presente, precisa ser **a do próprio endereço chamado** (`http(s)://<Host>`; a UI chega assim pelo proxy do Vite) ou estar em `AIDLE_ALLOWED_ORIGINS` (lista separada por vírgulas). Outra página em `localhost` é recusada: a API roda comandos na máquina.
+- `Host` precisa ser de loopback (contra DNS rebinding). `Origin`, quando presente, precisa ser **a do próprio endereço chamado** (`http(s)://<Host>`; a UI chega assim pelo proxy do Vite) ser a do app desktop (`tauri://localhost`, ou `http://tauri.localhost` no Windows), ou estar em `AIDLE_ALLOWED_ORIGINS` (lista separada por vírgulas). As duas últimas recebem CORS, e o token continua obrigatório. Outra página em `localhost` é recusada: a API roda comandos na máquina.
 - Em desenvolvimento, o proxy do Vite lê o token do arquivo e injeta o cabeçalho: a UI chama `/api/...` sem conhecer o token. Quem alcançar o servidor do Vite usa a API, então não o exponha na rede.
 
 Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `403 forbidden`, `404 not_found`, `409 conflict`, `500 git|internal` e `503 agent_unavailable`.

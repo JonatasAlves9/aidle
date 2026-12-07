@@ -546,3 +546,49 @@ async fn mudancas_arquivos_e_artifacts_do_workspace() {
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 }
+
+#[tokio::test]
+async fn o_app_desktop_usa_cors_e_ainda_precisa_do_token() {
+    let api = serve().await;
+    let preflight = api
+        .http
+        .request(Method::OPTIONS, api.url("/snapshot"))
+        .header("origin", "tauri://localhost")
+        .header("access-control-request-method", "GET")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        preflight.headers()["access-control-allow-origin"],
+        "tauri://localhost"
+    );
+
+    let get = |token: &str| {
+        api.http
+            .get(api.url("/snapshot"))
+            .header("origin", "tauri://localhost")
+            .bearer_auth(token)
+            .send()
+    };
+    let ok = get(TOKEN).await.unwrap();
+    assert_eq!(ok.status(), StatusCode::OK);
+    assert_eq!(
+        ok.headers()["access-control-allow-origin"],
+        "tauri://localhost"
+    );
+    assert_eq!(
+        get("errado").await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    // outras origens não ganham nem o preflight
+    let other = api
+        .http
+        .request(Method::OPTIONS, api.url("/snapshot"))
+        .header("origin", "http://localhost:3000")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(other.status(), StatusCode::FORBIDDEN);
+}
