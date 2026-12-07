@@ -402,6 +402,7 @@ async fn trocar_modelo_so_entre_turnos_e_vale_no_processo_novo() {
     e.core.send_message(&s.id, "tool x").await.unwrap();
     until_state(&mut rx, &s.id, SessionState::WaitingForUser).await;
     let patch = |model: &str| SessionPatch {
+        effort: None,
         model: Some(Some(model.into())),
         ..Default::default()
     };
@@ -650,4 +651,37 @@ async fn excluir_sessao_apaga_a_conversa_e_encerra_o_agente() {
         e.core.delete_session(&gone.id).await,
         Err(CoreError::NotFound(_))
     ));
+}
+
+#[tokio::test]
+async fn uso_do_turno_traz_contexto_e_limites_e_o_esforco_e_validado() {
+    let e = env();
+    let ws = ready_workspace(&e, "contexto").await;
+    let bad = e
+        .core
+        .create_session(NewSessionRequest {
+            workspace_id: ws.id.clone(),
+            effort: Some("turbo".into()),
+            ..Default::default()
+        })
+        .await;
+    assert!(matches!(bad, Err(CoreError::Invalid(_))), "{bad:?}");
+
+    let session = e
+        .core
+        .create_session(NewSessionRequest {
+            workspace_id: ws.id.clone(),
+            effort: Some("high".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(session.effort.as_deref(), Some("high"));
+    let mut rx = e.core.bus.subscribe();
+    e.core.send_message(&session.id, "echo oi").await.unwrap();
+    let seen = until_state(&mut rx, &session.id, SessionState::Idle).await;
+    let usage = find_event(&seen, &session.id, Usage).unwrap();
+    assert_eq!(usage.payload["contextWindow"], 200_000);
+    assert_eq!(usage.payload["limits"]["fiveHour"], 0.25);
+    assert_eq!(usage.payload["limits"]["sevenDay"], 0.5);
 }

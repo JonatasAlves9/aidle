@@ -6,7 +6,7 @@ use crate::{
 };
 
 const COLS: &str = "id, workspace_id, agent, model, permission_mode, agent_session_id, title, \
-                    state, created_at, updated_at";
+                    state, created_at, updated_at, effort";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -20,6 +20,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Session> {
         state: parse_col(7, &r.get::<_, String>(7)?)?,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
+        effort: r.get(10)?,
     })
 }
 
@@ -43,7 +44,7 @@ impl Store {
         let conn = self.lock();
         conn.execute(
             "INSERT INTO sessions (id, workspace_id, agent, model, permission_mode, title, \
-             created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+             created_at, updated_at, effort) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8)",
             params![
                 id,
                 new.workspace_id,
@@ -51,7 +52,8 @@ impl Store {
                 new.model,
                 new.permission_mode.as_str(),
                 new.title,
-                now
+                now,
+                new.effort
             ],
         )?;
         fetch(&conn, &id)
@@ -85,6 +87,9 @@ impl Store {
         if let Some(v) = patch.model {
             s.model = v;
         }
+        if let Some(v) = patch.effort {
+            s.effort = v;
+        }
         if let Some(v) = patch.permission_mode {
             s.permission_mode = v;
         }
@@ -93,14 +98,15 @@ impl Store {
         }
         s.updated_at = now_ms();
         conn.execute(
-            "UPDATE sessions SET model = ?2, permission_mode = ?3, title = ?4, updated_at = ?5 \
-             WHERE id = ?1",
+            "UPDATE sessions SET model = ?2, permission_mode = ?3, title = ?4, updated_at = ?5, \
+             effort = ?6 WHERE id = ?1",
             params![
                 id,
                 s.model,
                 s.permission_mode.as_str(),
                 s.title,
-                s.updated_at
+                s.updated_at,
+                s.effort
             ],
         )?;
         Ok(s)

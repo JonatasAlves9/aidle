@@ -23,6 +23,7 @@ async fn until(p: &mut AgentProcess, pred: impl Fn(&AgentEvent) -> bool) -> Vec<
 fn opts(cwd: &std::path::Path, resume: Option<String>) -> StartOpts {
     StartOpts {
         cwd: cwd.to_path_buf(),
+        effort: None,
         model: None,
         permission_mode: AgentPermissionMode::Ask,
         resume,

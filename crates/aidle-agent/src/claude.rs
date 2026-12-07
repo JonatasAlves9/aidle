@@ -67,6 +67,9 @@ impl ClaudeAdapter {
         if let Some(m) = &opts.model {
             args.extend(["--model".into(), safe_arg(m)?]);
         }
+        if let Some(e) = &opts.effort {
+            args.extend(["--effort".into(), safe_arg(e)?]);
+        }
         if let Some(r) = &opts.resume {
             args.extend(["--resume".into(), safe_arg(r)?]);
         }

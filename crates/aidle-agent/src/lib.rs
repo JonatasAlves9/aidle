@@ -11,7 +11,7 @@ mod process;
 pub mod testing;
 
 pub use claude::ClaudeAdapter;
-pub use event::{AgentEvent, TurnUsage};
+pub use event::{AgentEvent, ContextUsage, RateLimits, TurnUsage};
 pub use normalize::Normalizer;
 pub use process::{AgentError, AgentPermissionMode, AgentProcess, PermissionDecision, StartOpts};
 

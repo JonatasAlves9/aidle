@@ -1,16 +1,21 @@
 use serde_json::Value;
 
-use crate::event::{AgentEvent, TurnUsage};
+use crate::event::{AgentEvent, ContextUsage, RateLimits, TurnUsage};
 use crate::process::AgentPermissionMode;
 
 /// Converte as linhas do stdout do Claude Code em [`AgentEvent`]s.
 ///
-/// Tem estado só para o custo: `total_cost_usd` é acumulado por processo (spike M1), então o
-/// custo do turno é a diferença para o `result` anterior. Um processo novo (inclusive com
-/// `--resume`) começa do zero, e por isso cada processo tem o seu `Normalizer`.
+/// Guarda o que precisa para fechar um turno. `total_cost_usd` é acumulado por processo (spike
+/// M1), então o custo do turno é a diferença para o `result` anterior. Um processo novo
+/// (inclusive com `--resume`) começa do zero, e por isso cada processo tem o seu `Normalizer`.
+/// O tamanho do contexto vem da última resposta da conversa principal (não de subagentes).
 #[derive(Debug, Default)]
 pub struct Normalizer {
     last_total_cost: f64,
+    context_tokens: Option<u64>,
+    model: String,
+    limits: Option<RateLimits>,
+    api_key_source: Option<String>,
 }
 
 fn s(v: &Value) -> String {
@@ -19,6 +24,13 @@ fn s(v: &Value) -> String {
 
 fn opt(v: &Value) -> Option<String> {
     v.as_str().filter(|x| !x.is_empty()).map(String::from)
+}
+
+/// A janela do modelo da conversa principal; sem ele na lista, a maior.
+fn context_window(model_usage: &Value, model: &str) -> Option<u64> {
+    let window = |v: &Value| v["contextWindow"].as_u64();
+    window(&model_usage[model])
+        .or_else(|| model_usage.as_object()?.values().filter_map(window).max())
 }
 
 /// `content` de um `tool_result` é texto ou uma lista de blocos `{type: "text", text}`.
@@ -45,8 +57,29 @@ fn usage(v: &Value) -> TurnUsage {
 }
 
 impl Normalizer {
+    /// Os blocos de uma mensagem do agente.
+    fn content(v: &Value) -> Vec<AgentEvent> {
+        v["message"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|b| match b["type"].as_str() {
+                Some("text") => Some(AgentEvent::AssistantMessage {
+                    message_id: s(&v["message"]["id"]),
+                    text: s(&b["text"]),
+                }),
+                Some("tool_use") => Some(AgentEvent::ToolUse {
+                    tool_use_id: s(&b["id"]),
+                    name: s(&b["name"]),
+                    input: b["input"].clone(),
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Uma linha pode virar zero, um ou vários eventos. Linhas que não são JSON, e tipos que o
-    /// daemon não usa (hooks, rate limit, lista de comandos), viram lista vazia.
+    /// daemon não usa (hooks, lista de comandos), viram lista vazia.
     pub fn feed(&mut self, line: &str) -> Vec<AgentEvent> {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             return vec![];
@@ -54,10 +87,13 @@ impl Normalizer {
         let sub = v["subtype"].as_str().unwrap_or_default();
         match v["type"].as_str().unwrap_or_default() {
             "system" => match sub {
-                "init" => vec![AgentEvent::Started {
-                    agent_session_id: s(&v["session_id"]),
-                    model: s(&v["model"]),
-                }],
+                "init" => {
+                    self.api_key_source = opt(&v["apiKeySource"]);
+                    vec![AgentEvent::Started {
+                        agent_session_id: s(&v["session_id"]),
+                        model: s(&v["model"]),
+                    }]
+                }
                 "session_state_changed" => vec![AgentEvent::StateChanged {
                     state: s(&v["state"]),
                 }],
@@ -73,23 +109,32 @@ impl Normalizer {
                 .collect(),
                 _ => vec![],
             },
-            "assistant" => v["message"]["content"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|b| match b["type"].as_str() {
-                    Some("text") => Some(AgentEvent::AssistantMessage {
-                        message_id: s(&v["message"]["id"]),
-                        text: s(&b["text"]),
-                    }),
-                    Some("tool_use") => Some(AgentEvent::ToolUse {
-                        tool_use_id: s(&b["id"]),
-                        name: s(&b["name"]),
-                        input: b["input"].clone(),
-                    }),
-                    _ => None,
-                })
-                .collect(),
+            "rate_limit_event" => {
+                let windows = &v["rate_limit_info"]["unifiedWindows"];
+                let used = |k: &str| windows[k]["utilization"].as_f64();
+                let limits = RateLimits {
+                    five_hour: used("five_hour"),
+                    seven_day: used("seven_day"),
+                };
+                if limits != RateLimits::default() {
+                    self.limits = Some(limits);
+                }
+                vec![]
+            }
+            "assistant"
+                if v["parent_tool_use_id"].is_null() && v["message"]["usage"].is_object() =>
+            {
+                let u = usage(&v["message"]["usage"]);
+                self.context_tokens = Some(
+                    u.input_tokens
+                        + u.output_tokens
+                        + u.cache_read_tokens
+                        + u.cache_creation_tokens,
+                );
+                self.model = s(&v["message"]["model"]);
+                Self::content(&v)
+            }
+            "assistant" => Self::content(&v),
             "user" => v["message"]["content"]
                 .as_array()
                 .into_iter()
@@ -148,6 +193,12 @@ impl Normalizer {
                     error,
                     turn_cost_usd,
                     usage: usage(&v["usage"]),
+                    context: ContextUsage {
+                        tokens: self.context_tokens,
+                        window: context_window(&v["modelUsage"], &self.model),
+                    },
+                    limits: self.limits,
+                    api_key_source: self.api_key_source.clone(),
                 }]
             }
             _ => vec![],

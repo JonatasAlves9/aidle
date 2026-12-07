@@ -11,6 +11,7 @@ fn adapter() -> ClaudeAdapter {
 fn opts(cwd: &std::path::Path) -> StartOpts {
     StartOpts {
         cwd: cwd.to_path_buf(),
+        effort: None,
         model: None,
         permission_mode: AgentPermissionMode::Ask,
         resume: None,

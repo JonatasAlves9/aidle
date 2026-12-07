@@ -11,6 +11,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_delete_sessions",
         include_str!("../migrations/0002_delete_sessions.sql"),
     ),
+    (
+        "0003_session_effort",
+        include_str!("../migrations/0003_session_effort.sql"),
+    ),
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;

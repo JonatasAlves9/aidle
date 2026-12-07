@@ -232,6 +232,7 @@ pub async fn create_session(
         .create_session(NewSessionRequest {
             workspace_id,
             model: b.model,
+            effort: b.effort,
             permission_mode: b.permission_mode,
             title: b.title,
         })
@@ -259,6 +260,7 @@ pub async fn update_session(
             &id,
             SessionPatch {
                 model: b.model,
+                effort: b.effort,
                 permission_mode: b.permission_mode,
                 title: b.title,
             },

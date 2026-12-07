@@ -22,10 +22,23 @@ use crate::error::{CoreError, Result};
 /// Quanto esperar um processo morrer ao cancelar, arquivar ou desligar.
 const KILL_TIMEOUT: Duration = Duration::from_secs(10);
 
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+/// Vazio é "o padrão do agente"; o resto precisa ser um nível conhecido.
+fn valid_effort(effort: Option<String>) -> Result<Option<String>> {
+    match effort.filter(|e| !e.trim().is_empty()) {
+        Some(e) if !EFFORTS.contains(&e.as_str()) => {
+            Err(CoreError::Invalid(format!("unknown effort level: {e}")))
+        }
+        other => Ok(other),
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct NewSessionRequest {
     pub workspace_id: String,
     pub model: Option<String>,
+    pub effort: Option<String>,
     /// Vazio usa `ask`.
     pub permission_mode: Option<PermissionMode>,
     pub title: Option<String>,
@@ -136,6 +149,7 @@ impl Core {
             workspace_id: ws.id,
             agent: self.agent.id().into(),
             model: req.model.filter(|m| !m.trim().is_empty()),
+            effort: valid_effort(req.effort)?,
             permission_mode: req.permission_mode.unwrap_or(PermissionMode::Ask),
             title: req.title.filter(|t| !t.trim().is_empty()),
         };
@@ -152,14 +166,19 @@ impl Core {
         if session.state == SessionState::Archived {
             return Err(CoreError::Conflict("the session is archived".into()));
         }
-        let changes_process = patch.model.is_some() || patch.permission_mode.is_some();
+        let mut patch = patch;
+        if let Some(effort) = patch.effort.take() {
+            patch.effort = Some(valid_effort(effort)?);
+        }
+        let changes_process =
+            patch.model.is_some() || patch.effort.is_some() || patch.permission_mode.is_some();
         if changes_process {
             if matches!(
                 session.state,
                 SessionState::Running | SessionState::WaitingForUser
             ) {
                 return Err(CoreError::Conflict(
-                    "wait for the turn to finish before changing model or mode".into(),
+                    "wait for the turn to finish before changing model, effort or mode".into(),
                 ));
             }
             self.kill_live(id, false).await;
@@ -212,6 +231,7 @@ impl Core {
             let process = self.agent.start(StartOpts {
                 cwd: PathBuf::from(&ws.path),
                 model: session.model.clone(),
+                effort: session.effort.clone(),
                 permission_mode: agent_mode(session.permission_mode),
                 resume: session.agent_session_id.clone(),
                 partial_messages: true,
@@ -568,6 +588,9 @@ impl Actor {
                 error,
                 turn_cost_usd,
                 usage,
+                context,
+                limits,
+                api_key_source,
             } => {
                 self.turn_open = false;
                 self.save_partial().await;
@@ -575,7 +598,10 @@ impl Actor {
                 self.set_busy(false);
                 let p = json!({"ok": ok, "turnCostUsd": turn_cost_usd, "inputTokens": usage.input_tokens,
                     "outputTokens": usage.output_tokens, "cacheReadTokens": usage.cache_read_tokens,
-                    "cacheCreationTokens": usage.cache_creation_tokens});
+                    "cacheCreationTokens": usage.cache_creation_tokens,
+                    "contextTokens": context.tokens, "contextWindow": context.window,
+                    "limits": limits.map(|l| json!({"fiveHour": l.five_hour, "sevenDay": l.seven_day})),
+                    "apiKeySource": api_key_source});
                 self.log(self.core.emit(&id, EventType::Usage, p).await);
                 if let Some(msg) = error {
                     self.log(

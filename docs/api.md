@@ -36,10 +36,10 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /workspaces/{id}/file?path=` | | `FileContentDto`: texto, imagem em base64, ou só o tamanho se binário |
 | `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: o que está em `.context/`, do mais recente ao mais antigo |
 | `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
-| `POST /workspaces/{id}/sessions` | `{model?, permissionMode?, title?}` | `201 SessionDto` |
+| `POST /workspaces/{id}/sessions` | `{model?, effort?, permissionMode?, title?}` | `201 SessionDto` |
 | `DELETE /sessions/{id}` | | `204`; encerra o agente e apaga a conversa |
 | `GET /sessions/{id}` | | `SessionDto` (com `costUsd` e `pendingPermissions`) |
-| `PATCH /sessions/{id}` | `{model?, permissionMode?, title?}` | `SessionDto`; modelo e modo só entre turnos |
+| `PATCH /sessions/{id}` | `{model?, effort?, permissionMode?, title?}` | `SessionDto`; modelo, esforço e modo só entre turnos |
 | `POST /sessions/{id}/messages` | `{text}` | `202`; `409` se há um turno em andamento |
 | `POST /sessions/{id}/cancel` | | `204` (idempotente) |
 | `POST /sessions/{id}/permissions/{requestId}` | `{decision: allow\|deny\|always, message?, answers?}` | `204`; `404` se o pedido não está mais ativo |
@@ -50,6 +50,8 @@ Arquivar remove o worktree e **mantém a branch**.
 **Leitura do worktree:** as cinco rotas são somente leitura e respondem `409` se o workspace não tem worktree. `path` é relativo à raiz; caminhos que saem dela (inclusive por link simbólico) são recusados com `400`. A comparação é com o ponto onde a branch saiu da base (`merge-base`), e `.context/` não conta como mudança. Diffs e textos são cortados em 400 KB (`truncated`), imagens acima de 5 MB não são enviadas, e a lista de artifacts para em 200.
 
 **Perguntas do agente** (`AskUserQuestion`) chegam como `permission_request`; responda com `allow` e `answers`, um objeto `texto da pergunta → resposta` (várias opções separadas por `", "`). **Planos** (`ExitPlanMode`) também: `allow` aprova, e o agente sai do modo `plan`, o que a sessão passa a refletir (`session.updated`).
+
+**Esforço** (`effort`) é `low`, `medium`, `high`, `xhigh` ou `max`; vazio usa o padrão do Claude Code.
 
 As mensagens de erro são em inglês, porque a UI as mostra como vêm.
 

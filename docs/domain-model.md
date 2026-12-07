@@ -75,6 +75,7 @@ CREATE TABLE sessions (
   workspace_id  TEXT NOT NULL REFERENCES workspaces(id),
   agent         TEXT NOT NULL,              -- 'claude-code'
   model         TEXT,
+  effort        TEXT,                       -- low|medium|high|xhigh|max; NULL = padrão
   permission_mode TEXT NOT NULL DEFAULT 'ask',
   agent_session_id TEXT,                    -- id interno do agente p/ retomar
   title         TEXT,
@@ -136,7 +137,7 @@ CREATE TABLE pull_request_links (
 | `tool_result` | `toolUseId`, `isError`, `content` |
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
 | `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (só ao responder uma pergunta) |
-| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens` |
+| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: de 0 a 1), `apiKeySource` (`none` numa assinatura). Os quatro últimos podem vir `null` |
 | `status` | `state` (`cancelled`, `interrupted`) |
 | `error` | `message` |
 

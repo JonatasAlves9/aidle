@@ -28,6 +28,7 @@ fn workspace(store: &Store, repo: &Repository, name: &str) -> Workspace {
 fn session(store: &Store, ws: &Workspace) -> Session {
     store
         .create_session(NewSession {
+            effort: None,
             workspace_id: ws.id.clone(),
             agent: "claude-code".into(),
             model: None,
@@ -252,6 +253,7 @@ fn varias_sessoes_por_workspace_e_patch() {
         .update_session(
             &s1.id,
             SessionPatch {
+                effort: Some(Some("high".into())),
                 model: Some(Some("opus".into())),
                 permission_mode: Some(PermissionMode::AcceptEdits),
                 title: Some(Some("Refactor".into())),

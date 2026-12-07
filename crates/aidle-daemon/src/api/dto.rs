@@ -150,6 +150,7 @@ pub struct SessionDto {
     pub workspace_id: String,
     pub agent: String,
     pub model: Option<String>,
+    pub effort: Option<String>,
     #[ts(type = "\"ask\" | \"plan\" | \"accept-edits\"")]
     pub permission_mode: PermissionMode,
     pub title: Option<String>,
@@ -170,6 +171,7 @@ impl SessionDto {
             workspace_id: s.workspace_id,
             agent: s.agent,
             model: s.model,
+            effort: s.effort,
             permission_mode: s.permission_mode,
             title: s.title,
             state: s.state,
@@ -295,6 +297,8 @@ pub struct ArchiveBody {
 #[ts(export, optional_fields)]
 pub struct CreateSessionBody {
     pub model: Option<String>,
+    /// `low`, `medium`, `high`, `xhigh` ou `max`.
+    pub effort: Option<String>,
     #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\"")]
     pub permission_mode: Option<PermissionMode>,
     pub title: Option<String>,
@@ -307,6 +311,9 @@ pub struct SessionPatchBody {
     #[serde(deserialize_with = "nullable")]
     #[ts(optional, type = "string | null")]
     pub model: Option<Option<String>>,
+    #[serde(deserialize_with = "nullable")]
+    #[ts(optional, type = "string | null")]
+    pub effort: Option<Option<String>>,
     #[ts(optional, type = "\"ask\" | \"plan\" | \"accept-edits\"")]
     pub permission_mode: Option<PermissionMode>,
     #[serde(deserialize_with = "nullable")]

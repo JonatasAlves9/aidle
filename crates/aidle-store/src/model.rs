@@ -181,6 +181,8 @@ pub struct Session {
     pub workspace_id: String,
     pub agent: String,
     pub model: Option<String>,
+    /// Esforço de raciocínio; `None` é o padrão do agente.
+    pub effort: Option<String>,
     pub permission_mode: PermissionMode,
     /// Id do agente (`session_id` do Claude Code), usado em `--resume`.
     pub agent_session_id: Option<String>,
@@ -195,6 +197,7 @@ pub struct NewSession {
     pub workspace_id: String,
     pub agent: String,
     pub model: Option<String>,
+    pub effort: Option<String>,
     pub permission_mode: PermissionMode,
     pub title: Option<String>,
 }
@@ -202,6 +205,7 @@ pub struct NewSession {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionPatch {
     pub model: Option<Option<String>>,
+    pub effort: Option<Option<String>>,
     pub permission_mode: Option<PermissionMode>,
     pub title: Option<Option<String>>,
 }

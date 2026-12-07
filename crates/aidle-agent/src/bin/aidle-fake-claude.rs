@@ -196,7 +196,12 @@ fn main() {
             ));
         }
 
+        emit(
+            json!({"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{
+            "five_hour":{"utilization":0.25},"seven_day":{"utilization":0.5}}}}),
+        );
         emit(json!({"type":"result","subtype":"success","is_error":false,
+            "modelUsage":{"fake-model":{"contextWindow":200000}},
             "total_cost_usd": 0.01 * f64::from(turns),"session_id":session_id,
             "usage":{"input_tokens":3,"output_tokens":7,"cache_read_input_tokens":100,"cache_creation_input_tokens":50}}));
         emit(

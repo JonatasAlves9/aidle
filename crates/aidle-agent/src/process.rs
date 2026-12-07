@@ -38,6 +38,8 @@ pub struct StartOpts {
     /// Diretório de trabalho: o worktree do workspace.
     pub cwd: PathBuf,
     pub model: Option<String>,
+    /// `low`, `medium`, `high`, `xhigh` ou `max`; sem isso, o padrão do agente.
+    pub effort: Option<String>,
     pub permission_mode: AgentPermissionMode,
     /// `agent_session_id` de uma sessão anterior (`--resume`).
     pub resume: Option<String>,
