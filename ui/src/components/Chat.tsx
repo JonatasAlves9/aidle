@@ -3,7 +3,7 @@ import { ArrowUp, Check, CircleAlert, LoaderCircle, Square, X } from 'lucide-rea
 import { buildChat, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
 import type { PermissionBody } from '../api/generated/PermissionBody'
 import { useStore } from '../state/ctx'
-import { MODELS, MODES } from '../state/format'
+import { EFFORTS, MODELS, MODES } from '../state/format'
 import type { Draft } from '../state/store'
 import type { Session, Workspace } from '../types'
 import { Markdown } from './Markdown'
@@ -284,10 +284,12 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   const [draft, setDraft] = useState<Draft>(() => ({
     model: state.settings.defaultModel,
     permissionMode: state.settings.defaultMode,
+    effort: state.settings.defaultEffort,
   }))
   const busy = session?.state === 'running' || session?.state === 'waiting_for_user'
   const model = session ? (session.model ?? '') : draft.model
   const mode = session?.permissionMode ?? draft.permissionMode
+  const effort = session ? (session.effort ?? '') : draft.effort
   const models = MODELS.some((m) => m.value === model) ? MODELS : [...MODELS, { value: model, label: model }]
 
   const submit = () => {
@@ -336,6 +338,22 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
               {models.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Effort</span>
+            <select
+              value={effort}
+              disabled={busy}
+              onChange={(e) =>
+                session ? actions.setEffort(session.id, e.target.value) : setDraft({ ...draft, effort: e.target.value })
+              }
+            >
+              {EFFORTS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
                 </option>
               ))}
             </select>

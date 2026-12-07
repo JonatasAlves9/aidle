@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react'
 import { worktree } from '../api/client'
-import type { ArtifactDto } from '../api/generated/ArtifactDto'
 import type { ChangeDto } from '../api/generated/ChangeDto'
-import { plural } from '../state/format'
 import { useLoad } from '../state/useWorktree'
 
 type TreeNode = { name: string; path: string; children: TreeNode[]; file: boolean }
@@ -106,47 +104,3 @@ export function FilesPanel({
   return <ul className="tree">{render(tree, 0)}</ul>
 }
 
-const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`)
-
-export function ArtifactsPanel({
-  artifacts,
-  changes,
-  onOpen,
-  onOpenChanges,
-}: {
-  artifacts: ArtifactDto[]
-  changes: ChangeDto[]
-  onOpen: (path: string) => void
-  onOpenChanges: () => void
-}) {
-  const add = changes.reduce((n, f) => n + f.additions, 0)
-  if (!changes.length && !artifacts.length)
-    return (
-      <div className="empty-block">
-        No artifacts yet. Files Claude saves to <span className="mono">.context/</span> in this workspace (reports,
-        screenshots, pages) show up here.
-      </div>
-    )
-  return (
-    <ul className="artifact-list">
-      {changes.length > 0 && (
-        <li>
-          <button onClick={onOpenChanges}>
-            <span>Code changes</span>
-            <span className="mono faint">
-              {plural(changes.length, 'file')} · +{add}
-            </span>
-          </button>
-        </li>
-      )}
-      {artifacts.map((a) => (
-        <li key={a.path}>
-          <button onClick={() => onOpen(a.path)}>
-            <span>{a.path.slice('.context/'.length)}</span>
-            <span className="mono faint">{size(a.size)}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  )
-}

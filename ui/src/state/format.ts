@@ -23,6 +23,20 @@ export const MODELS = [
 export const modelLabel = (model: string | null): string =>
   MODELS.find((m) => m.value === (model ?? ''))?.label ?? model ?? ''
 
+/** `value` vai para `claude --effort`; vazio usa o padrão do Claude Code. */
+export const EFFORTS = [
+  { value: '', label: 'Default effort' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
+  { value: 'max', label: 'Max' },
+]
+
+/** 950, 141.9k, 26.4M */
+export const tokens = (n: number): string =>
+  n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`
+
 export const MODES = [
   { value: 'ask', label: 'Ask' },
   { value: 'plan', label: 'Plan' },

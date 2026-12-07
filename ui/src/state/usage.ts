@@ -1,0 +1,44 @@
+// O que a barra acima do campo de mensagem mostra, tirado dos eventos `usage` gravados.
+import type { SessionEventDto } from '../api/generated/SessionEventDto'
+
+type Limits = { fiveHour: number | null; sevenDay: number | null }
+
+type Payload = {
+  inputTokens?: number
+  outputTokens?: number
+  cacheReadTokens?: number
+  cacheCreationTokens?: number
+  contextTokens?: number | null
+  contextWindow?: number | null
+  limits?: Limits | null
+  apiKeySource?: string | null
+}
+
+export type Usage = {
+  context: { tokens: number; window: number } | null
+  /** Tokens somados de todos os turnos desta sessão. */
+  totalTokens: number
+  /** Da conta, não da sessão: vale o aviso mais recente que a UI viu. */
+  limits: Limits | null
+  auth: string | null
+}
+
+const usageEvents = (events: SessionEventDto[]) => events.filter((e) => e.type === 'usage')
+
+export function usageOf(sessionId: string | undefined, all: Record<string, SessionEventDto[]>): Usage {
+  const usage: Usage = { context: null, totalTokens: 0, limits: null, auth: null }
+  for (const event of usageEvents((sessionId && all[sessionId]) || [])) {
+    const p = event.payload as Payload
+    usage.totalTokens +=
+      (p.inputTokens ?? 0) + (p.outputTokens ?? 0) + (p.cacheReadTokens ?? 0) + (p.cacheCreationTokens ?? 0)
+    if (p.contextTokens && p.contextWindow) usage.context = { tokens: p.contextTokens, window: p.contextWindow }
+    if (p.apiKeySource) usage.auth = p.apiKeySource === 'none' ? 'Subscription' : 'API key'
+  }
+  const latest = Object.values(all)
+    .flatMap(usageEvents)
+    .filter((e) => (e.payload as Payload).limits)
+    .sort((a, b) => a.id - b.id)
+    .at(-1)
+  usage.limits = latest ? ((latest.payload as Payload).limits ?? null) : null
+  return usage
+}

@@ -28,7 +28,7 @@ export type Dialog =
   | { type: 'repository' }
   | { type: 'archive'; workspaceId: string }
   | { type: 'delete-session'; sessionId: string; messages: number }
-export type Draft = { model: string; permissionMode: PermissionMode }
+export type Draft = { model: string; effort: string; permissionMode: PermissionMode }
 
 export type State = ServerData & {
   theme: Theme
@@ -149,6 +149,7 @@ export type Actions = {
   respond: (sessionId: string, requestId: string, body: PermissionBody) => Promise<void>
   setMode: (sessionId: string, mode: PermissionMode) => void
   setModel: (sessionId: string, model: string) => void
+  setEffort: (sessionId: string, effort: string) => void
   setStatus: (workspaceId: string, status: WorkspaceStatus) => void
   retrySetup: (workspaceId: string) => void
   // As próximas rejeitam em caso de erro: o formulário que chamou mostra a mensagem.
@@ -223,6 +224,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const createSession = async (workspaceId: string, draft: Draft, title?: string) => {
       const session = await api.createSession(workspaceId, {
         model: draft.model || undefined,
+        effort: draft.effort || undefined,
         permissionMode: draft.permissionMode,
         title,
       })
@@ -235,6 +237,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const defaults = (): Draft => ({
       model: stateRef.current.settings.defaultModel,
       permissionMode: stateRef.current.settings.defaultMode,
+      effort: stateRef.current.settings.defaultEffort,
     })
     const patchSession = (sessionId: string, patch: SessionPatchBody) =>
       void api.updateSession(sessionId, patch).then((s) => data((d) => upsertSession(d, s)), fail)
@@ -324,6 +327,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       respond: (sessionId, requestId, body) => api.respond(sessionId, requestId, body).catch(fail),
       setMode: (sessionId, permissionMode) => patchSession(sessionId, { permissionMode }),
       setModel: (sessionId, model) => patchSession(sessionId, { model: model || null }),
+      setEffort: (sessionId, effort) => patchSession(sessionId, { effort: effort || null }),
       setStatus: (workspaceId, status) =>
         void api.setStatus(workspaceId, status).then((w) => data((d) => upsertWorkspace(d, w)), fail),
       retrySetup: (workspaceId) =>

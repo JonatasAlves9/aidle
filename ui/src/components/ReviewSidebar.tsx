@@ -7,7 +7,8 @@ import { sessionsOf } from '../state/derive'
 import { useLoad, useWorktreeVersion } from '../state/useWorktree'
 import type { Session, Workspace } from '../types'
 import { ChangesPanel } from './ChangesPanel'
-import { ArtifactsPanel, FilesPanel } from './FilesPanel'
+import { ArtifactsPanel } from './ArtifactsPanel'
+import { FilesPanel } from './FilesPanel'
 
 type Tab = 'artifacts' | 'files' | 'changes'
 

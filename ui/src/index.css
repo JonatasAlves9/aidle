@@ -2191,28 +2191,6 @@ button.lane:hover .lane-name {
 }
 
 /* ── Arquivos e artifacts ──────────────────────────────────────────────────────────── */
-.artifact-list {
-  list-style: none;
-  margin: 0;
-  padding: 8px 12px;
-}
-
-.artifact-list button {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  width: 100%;
-  padding: 8px;
-  text-align: left;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
-
-.artifact-list button:hover {
-  background: var(--raised);
-}
-
 .preview-image {
   display: block;
   max-width: 100%;
@@ -2326,6 +2304,64 @@ button.lane:hover .lane-name {
 
 .source-code {
   padding-right: var(--pad);
+}
+
+/* ── Contexto, uso e limites ───────────────────────────────────────────────────────── */
+.usage-bar {
+  flex: none;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 8px var(--pad) -8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.usage-bar > div {
+  flex: 1 0 auto;
+  padding: 6px 10px;
+}
+
+.usage-bar > div + div {
+  border-left: 1px solid var(--border);
+}
+
+.usage-bar dt {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.usage-bar dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--mono);
+}
+
+.meter {
+  display: block;
+  width: 30px;
+  height: 9px;
+  /* pontinhos: o preenchimento é a mesma textura, só que clara */
+  background: radial-gradient(circle, var(--control) 1px, transparent 1.2px) 0 0 / 3px 3px;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  background: radial-gradient(circle, var(--text) 1px, transparent 1.2px) 0 0 / 3px 3px;
+}
+
+.meter[data-tone='warning'] > span {
+  background-image: radial-gradient(circle, var(--warning) 1px, transparent 1.2px);
+}
+
+.meter[data-tone='negative'] > span {
+  background-image: radial-gradient(circle, var(--negative) 1px, transparent 1.2px);
 }
 
 /* ── Tablet e telefone ─────────────────────────────────────────────────────────────── */

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { useStore } from '../../state/ctx'
 import { sessionsOf, totalCost } from '../../state/derive'
-import { message, MODELS, MODES, modelLabel, money } from '../../state/format'
+import { EFFORTS, message, MODELS, MODES, modelLabel, money } from '../../state/format'
 import { useBranches } from '../../state/useBranches'
 import type { Repository as Repo } from '../../types'
 import { Row, Segmented, Select, TextArea, Toggle } from './parts'
@@ -80,6 +80,9 @@ export function Models() {
     <>
       <Row title="New sessions" desc="Model used when you start a session. Default follows your Claude Code settings.">
         <Select label="Default model" value={s.defaultModel} options={MODELS} onChange={(v) => set({ defaultModel: v })} />
+      </Row>
+      <Row title="Effort" desc="How hard Claude thinks in a new session. Higher costs more.">
+        <Select label="Default effort" value={s.defaultEffort} options={EFFORTS} onChange={(v) => set({ defaultEffort: v })} />
       </Row>
       <Row title="Permission mode" desc="How a new session handles tool permissions.">
         <Segmented label="Permission mode" value={s.defaultMode} options={[...MODES]} onChange={(v) => set({ defaultMode: v })} />

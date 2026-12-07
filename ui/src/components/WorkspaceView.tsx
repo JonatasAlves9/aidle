@@ -2,11 +2,12 @@ import { useEffect } from 'react'
 import { Archive, Check, CircleAlert, FileText, GitBranch, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react'
 import { displayState, repoName, sessionsOf, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
-import { modelLabel, money, NEW_SESSION } from '../state/format'
+import { NEW_SESSION } from '../state/format'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Composer, Transcript } from './Chat'
 import { FileView } from './FileView'
 import { ReviewSidebar } from './ReviewSidebar'
+import { UsageBar } from './UsageBar'
 
 function SetupView({ workspace }: { workspace: Workspace }) {
   const { actions } = useStore()
@@ -213,17 +214,12 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
               >
                 <Plus size={16} className="icon" aria-hidden="true" />
               </button>
-              {session && !file && (
-                <div className="meta" aria-label="Session usage">
-                  <span>{modelLabel(session.model)}</span>
-                  <span>{money(session.costUsd)}</span>
-                </div>
-              )}
             </div>
             {file && <FileView key={file} workspaceId={workspace.id} path={file} />}
             {/* Escondido, não desmontado: o rascunho e a rolagem continuam lá. */}
             <div className="chat-body" hidden={!!file}>
               <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />
+              <UsageBar session={session} />
               <Composer key={`c-${workspace.id}`} workspaceId={workspace.id} session={session} />
             </div>
           </section>

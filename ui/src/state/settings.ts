@@ -7,6 +7,7 @@ export type Settings = {
   /** Vazio: o padrão do Claude Code. */
   defaultModel: string
   defaultMode: PermissionMode
+  defaultEffort: string
 }
 
 export const defaultSettings = (): Settings => ({
@@ -14,6 +15,7 @@ export const defaultSettings = (): Settings => ({
   reduceMotion: false,
   defaultModel: '',
   defaultMode: 'ask',
+  defaultEffort: '',
 })
 
 // "v2": o protótipo guardava nomes de modelo que o daemon não aceita.

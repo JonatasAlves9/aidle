@@ -17,6 +17,8 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Criar workspace (nome e branch opcionais, base escolhida numa lista) e acompanhar o setup; retomar o que falhou | "New workspace" |
 | Conversar, com resposta em streaming e tool calls (saída recolhida) | workspace |
 | Parar o agente | botão Stop |
+| Escolher modelo, esforço e modo de permissão | campo de mensagem |
+| Ver o contexto ocupado, tokens e custo da sessão, limites de 5h e 7d da conta e o tipo de login | barra acima do campo de mensagem (atualiza ao fim de cada turno) |
 | Permitir uma vez, negar, ou permitir a regra sugerida até o fim da sessão | cartão no chat, ou Overview → "Needs you" |
 | Aprovar um plano (a sessão sai do modo Plan) ou mandar continuar planejando | cartão no chat |
 | Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
