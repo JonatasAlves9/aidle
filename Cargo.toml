@@ -2,7 +2,8 @@
 resolver = "3"
 members = ["crates/*"]
 # Spikes são experimentos descartáveis, com Cargo.lock próprio.
-exclude = ["spikes/claude-stream"]
+# O shell desktop também é um workspace à parte (ver desktop/README.md).
+exclude = ["spikes/claude-stream", "desktop/src-tauri"]
 
 [workspace.package]
 version = "0.0.1"

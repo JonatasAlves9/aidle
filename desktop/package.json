@@ -1,0 +1,15 @@
+{
+  "name": "aidle-desktop",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "prepare:bundle": "node scripts/prepare.mjs"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

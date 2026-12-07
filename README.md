@@ -23,7 +23,7 @@ Orquestrador open source para rodar vários agentes de código em paralelo, cada
 |---|---|
 | `crates/aidle-daemon` | Daemon headless (Rust) |
 | `ui/` | UI web (Vite + React + TS) |
-| `desktop/` | Shell Tauri (a fazer, M4) |
+| `desktop/` | App desktop, um shell Tauri ([como gerar](desktop/README.md)) |
 | `spikes/` | Experimentos descartáveis |
 | `docs/` | Design, roadmap e ADRs |
 
