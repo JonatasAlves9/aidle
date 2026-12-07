@@ -7,7 +7,7 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - CONTRIBUTING. Licença e cabeçalhos SPDX ficam para quando a licença for definida (ADR 0004/0005).
 - Definir nome e domínio.
 - **Pronto quando:** CI verde em macOS, Linux e Windows com "hello world" do daemon.
-- **Estado:** monorepo, daemon com `/health` (teste de integração), UI com checagem do daemon e workflow de CI criados. Fmt, clippy, testes, lint e build passam **no macOS**. O CI em si ainda **não rodou**: falta repositório remoto. Linux e Windows continuam sem validação. Shell Tauri e nome/domínio ficam pendentes (Tauri entra no M4).
+- **Estado:** monorepo, daemon com `/health` (teste de integração), UI com checagem do daemon e workflow de CI criados. Fmt, clippy, testes, lint e build passam **no macOS**. O CI passa em macOS, Linux e Windows (PR #2). Shell Tauri e nome/domínio ficam pendentes (Tauri entra no M4).
 
 ## M1: Spike de agente (reduz o maior risco)
 - Rodar Claude Code por `stream-json` e comparar com o Agent SDK.
@@ -22,7 +22,7 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 - API REST + WS, token local. *(feito: [api.md](api.md))*
 - UI mínima: sidebar, chat, criar workspace. *(feito: [ui.md](ui.md); inclui o cartão de permissão, que estava previsto para o M3)*
 - **Pronto quando:** dá para abrir dois workspaces, rodar dois agentes em paralelo e ver o progresso ao vivo.
-- **Estado:** pronto e verificado no macOS com o `claude` real, pela UI. CI ainda não validou Linux e Windows para o código do M2.
+- **Estado:** pronto e verificado no macOS com o `claude` real, pela UI. O CI passa em Linux e Windows, mas com o agente falso e sem os testes de terminal no Windows.
 
 ## M3: Fluxo de trabalho completo
 - Terminal por workspace (PTY, xterm.js) e script `run` com porta alocada. *(feito; no Windows, falta validar)*
@@ -58,6 +58,6 @@ Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri c
 | Risco | Mitigação |
 |---|---|
 | Mudanças na CLI do Claude Code | Adapter fino, testes de contrato, travar versões testadas |
-| Windows (PTY, caminhos longos, sandbox) | CI no Windows desde M0, sandbox por container primeiro |
+| Windows (PTY, caminhos longos, sandbox) | CI no Windows (no push ao `main`), sandbox por container primeiro |
 | Estado entre worktrees (portas, node_modules, DB) | Porta por workspace, scripts de setup, docs de boas práticas |
 | UI lenta com muitas sessões em streaming | Virtualização, throttling de eventos, só renderizar sessão visível |
