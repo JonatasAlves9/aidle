@@ -69,6 +69,11 @@ pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>
     }))
 }
 
+pub async fn history(State(st): State<AppState>) -> ApiResult<Json<Vec<WorkspaceHistoryDto>>> {
+    let v = st.core.workspace_history().await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
 // ── repositórios ────────────────────────────────────────────────────────────────────────
 
 pub async fn list_repositories(State(st): State<AppState>) -> ApiResult<Json<Vec<RepositoryDto>>> {

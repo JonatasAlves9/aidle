@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Menu, X } from 'lucide-react'
 import { desktop } from './api/connection'
 import { Dialogs } from './components/Dialogs'
+import { FinishedView } from './components/FinishedView'
 import { Overview } from './components/Overview'
 import { BrandMark } from './components/parts'
 import { SettingsView } from './components/SettingsView'
@@ -80,6 +81,8 @@ function Shell() {
           <div className="canvas">
             <p className="muted">Connecting to the daemon…</p>
           </div>
+        ) : route.name === 'finished' ? (
+          <FinishedView id={route.id} celebrate={route.celebrate} />
         ) : workspace ? (
           <WorkspaceView key={workspace.id} workspace={workspace} />
         ) : (

@@ -1,6 +1,7 @@
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, httpUrl, socketUrl } from './connection'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
+import type { WorkspaceHistoryDto } from './generated/WorkspaceHistoryDto'
 import type { AttachmentDto } from './generated/AttachmentDto'
 import type { ContinueResponse } from './generated/ContinueResponse'
 import type { ArtifactDto } from './generated/ArtifactDto'
@@ -73,6 +74,8 @@ const PAGE = 2000
 export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
+
+  finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
 
   addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),
   updateRepository: (repo: string, patch: RepositoryPatchBody) =>

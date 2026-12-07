@@ -26,7 +26,12 @@ import {
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { startSync } from './sync'
 
-export type Route = { name: 'overview' } | { name: 'workspace'; id: string } | { name: 'settings'; section: string }
+export type Route =
+  | { name: 'overview' }
+  | { name: 'workspace'; id: string }
+  | { name: 'settings'; section: string }
+  /** Sem `id`, a lista. `celebrate` só vale logo depois de finalizar: não vai para o endereço. */
+  | { name: 'finished'; id?: string; celebrate?: boolean }
 export type Dialog =
   | { type: 'workspace' }
   | { type: 'repository' }
@@ -118,7 +123,9 @@ function readRoute(): Route {
   const sec = /^#\/settings\/([\w:-]+)$/.exec(window.location.hash)
   if (sec) return { name: 'settings', section: sec[1] }
   const m = /^#\/workspace\/([\w-]+)$/.exec(window.location.hash)
-  return m ? { name: 'workspace', id: m[1] } : { name: 'overview' }
+  if (m) return { name: 'workspace', id: m[1] }
+  const done = /^#\/finished(?:\/([\w-]+))?$/.exec(window.location.hash)
+  return done ? { name: 'finished', id: done[1] } : { name: 'overview' }
 }
 
 const init = (): State => ({
@@ -228,7 +235,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const r = state.route
-    const hash = r.name === 'workspace' ? `#/workspace/${r.id}` : r.name === 'settings' ? `#/settings/${r.section}` : '#/'
+    const hash =
+      r.name === 'workspace'
+        ? `#/workspace/${r.id}`
+        : r.name === 'settings'
+          ? `#/settings/${r.section}`
+          : r.name === 'finished'
+            ? `#/finished${r.id ? `/${r.id}` : ''}`
+            : '#/'
     if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
   }, [state.route])
 
@@ -417,7 +431,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const { workspace, warning } = await api.archive(workspaceId, force)
         data((d) => upsertWorkspace(d, workspace))
         dispatch({ type: 'set', patch: { dialog: null, error: warning } })
-        dispatch({ type: 'route', route: { name: 'overview' } })
+        // Com o PR mergeado, a atividade foi finalizada: mostra o resumo dela.
+        dispatch({
+          type: 'route',
+          route:
+            workspace.pullRequest?.state === 'merged'
+              ? { name: 'finished', id: workspace.id, celebrate: true }
+              : { name: 'overview' },
+        })
       },
 
       // Repositórios não geram eventos no WebSocket: o estado vem da resposta.

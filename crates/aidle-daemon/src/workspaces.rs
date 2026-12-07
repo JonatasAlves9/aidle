@@ -9,7 +9,7 @@ use aidle_git::{
 };
 use aidle_store::{
     NewRepository, NewWorkspace, Repository, RepositoryPatch, Workspace, WorkspaceFilter,
-    WorkspaceState, WorkspaceStatus,
+    WorkspaceHistory, WorkspaceState, WorkspaceStatus,
 };
 
 use crate::bus::ServerEvent;
@@ -216,6 +216,10 @@ impl Core {
 
     pub async fn list_workspaces(&self, filter: WorkspaceFilter) -> Result<Vec<Workspace>> {
         self.db(move |s| s.list_workspaces(&filter)).await
+    }
+
+    pub async fn workspace_history(&self) -> Result<Vec<WorkspaceHistory>> {
+        self.db(|s| s.workspace_history()).await
     }
 
     /// Muda a coluna do quadro (`backlog`, `in_progress`, `review`, `done`).

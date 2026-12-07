@@ -3653,3 +3653,98 @@ kbd {
   white-space: pre-wrap;
   color: var(--negative);
 }
+
+/* ── Finalizadas ─────────────────────────────────────────────────────────────────────── */
+
+.finish-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0 8px;
+  text-align: center;
+}
+
+.fireworks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.finish-hero > :not(.fireworks) {
+  position: relative;
+}
+
+.finish-mark {
+  display: flex;
+  color: var(--positive);
+}
+
+.finish-hero[data-celebrate='true'] .finish-mark {
+  animation: finish-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes finish-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finish-hero .finish-mark {
+    animation: none !important;
+  }
+}
+
+.finish-hero .subline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+}
+
+.finish-hero .subline a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--merged);
+}
+
+.finish-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 10px 20px;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+}
+
+button.history-row:hover {
+  background: var(--hover);
+}
+
+.history-row .sub {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-num {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  text-align: right;
+}

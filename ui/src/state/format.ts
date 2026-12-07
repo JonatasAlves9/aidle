@@ -8,6 +8,10 @@ export function duration(min: number): string {
   return m ? `${h} h ${String(m).padStart(2, '0')} min` : `${h} h`
 }
 
+/** "Dec 7, 2026" */
+export const date = (ms: number): string =>
+  new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+
 export const money = (usd: number): string => `$${usd.toFixed(2)}`
 
 export const NEW_SESSION = 'New session'

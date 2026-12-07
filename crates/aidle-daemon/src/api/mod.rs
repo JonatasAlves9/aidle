@@ -48,6 +48,7 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/health", get(health))
         .route("/snapshot", get(r::snapshot))
         .route("/ws", get(ws::handler))
+        .route("/history", get(r::history))
         .route(
             "/repositories",
             get(r::list_repositories).post(r::register_repository),

@@ -1,7 +1,7 @@
 // Topo do painel direito: criar o pull request, ou uma faixa na cor da situação do que já existe.
-// Depois do merge, o próximo passo é seguir numa branch nova (Continue) ou arquivar.
+// Depois do merge, o próximo passo é seguir numa branch nova (Continue) ou finalizar.
 import { useEffect, useRef, useState } from 'react'
-import { Archive, ArrowUp, ArrowUpRight, ChevronDown, FastForward, GitPullRequest, GitPullRequestArrow } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, ChevronDown, CircleCheckBig, FastForward, GitPullRequest, GitPullRequestArrow } from 'lucide-react'
 import { useStore } from '../state/ctx'
 import { summary } from '../state/pr'
 import type { PullRequestDto } from '../api/generated/PullRequestDto'
@@ -126,11 +126,11 @@ function Banner({ workspace, pr, pending }: { workspace: Workspace; pr: PullRequ
           </button>
           <button
             className="pr-action pr-action--solid"
-            title="Remove the worktree and its sessions; the branch is kept"
+            title="Remove the worktree and keep its metrics in Finished; the branch is kept"
             onClick={() => actions.openDialog({ type: 'archive', workspaceId: workspace.id })}
           >
-            <Archive size={16} className="icon" aria-hidden="true" />
-            Archive
+            <CircleCheckBig size={16} className="icon" aria-hidden="true" />
+            Finish
           </button>
         </>
       )}

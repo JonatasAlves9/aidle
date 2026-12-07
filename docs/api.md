@@ -24,6 +24,7 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `PATCH /repositories/{id}` | `RepositoryPatchBody` (ausente mantém, `null` apaga o script) | `RepositoryDto` |
 | `DELETE /repositories/{id}` | | `204`; `409` se houver workspaces, mesmo arquivados |
 | `GET /repositories/{id}/branches` | | `string[]`: branches locais e remotas |
+| `GET /history` | | `WorkspaceHistoryDto[]`: workspaces arquivados, o mais recente primeiro, com PRs e uso por sessão |
 | `GET /workspaces?repositoryId=&includeArchived=` | | `WorkspaceDto[]` |
 | `POST /workspaces` | `{repositoryId, name?, baseBranch?, branch?}` | `202 WorkspaceDto` (`creating`) |
 | `GET /workspaces/{id}` | | `WorkspaceDto` |

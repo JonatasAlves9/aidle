@@ -159,20 +159,22 @@ function Archive({ workspaceId }: { workspaceId: string }) {
   // O daemon recusa (409) quando há alterações não commitadas: só então oferecemos descartar.
   const dirty = error?.status === 409
   if (!workspace) return null
+  const verb = workspace.pullRequest?.state === 'merged' ? 'Finish' : 'Archive'
+  const doing = verb === 'Finish' ? 'Finishing…' : 'Archiving…'
   return (
-    <Modal title={`Archive ${workspace.name}?`} onSubmit={() => run(() => actions.archiveWorkspace(workspaceId, dirty))}>
+    <Modal title={`${verb} ${workspace.name}?`} onSubmit={() => run(() => actions.archiveWorkspace(workspaceId, dirty))}>
       <p className="muted" style={{ marginTop: 4 }}>
-        Removes the worktree and its sessions from Aidle. The branch <code>{workspace.branch}</code> is kept, with its
-        commits.
+        Removes the worktree and the conversations from Aidle. Session names, tokens and cost stay in Finished. The
+        branch <code>{workspace.branch}</code> is kept, with its commits.
       </p>
       <p className="muted mono" style={{ marginTop: 8, wordBreak: 'break-all' }}>
         {workspace.path}
       </p>
       {error && <p className="form-error">{error.text}</p>}
-      {dirty && <p className="form-error">Archiving anyway deletes those uncommitted changes for good.</p>}
+      {dirty && <p className="form-error">Going ahead deletes those uncommitted changes for good.</p>}
       <Actions>
         <button type="submit" className="btn btn--primary" disabled={busy}>
-          {busy ? 'Archiving…' : dirty ? 'Discard changes and archive' : 'Archive'}
+          {busy ? doing : dirty ? `Discard changes and ${verb.toLowerCase()}` : verb}
         </button>
       </Actions>
     </Modal>

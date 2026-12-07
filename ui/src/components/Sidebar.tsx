@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
+import { ChevronDown, CircleCheckBig, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import type { Workspace } from '../types'
@@ -82,6 +82,15 @@ export function Sidebar() {
               {needs} need you
             </span>
           )}
+        </button>
+
+        <button
+          className="nav-item"
+          aria-current={route.name === 'finished' ? 'page' : undefined}
+          onClick={() => actions.go({ name: 'finished' })}
+        >
+          <CircleCheckBig size={16} className="icon" aria-hidden="true" />
+          Finished
         </button>
 
         {statusOrder.map((status) => {

@@ -6,6 +6,7 @@
 
 mod error;
 mod events;
+mod history;
 mod migrate;
 mod model;
 mod repositories;

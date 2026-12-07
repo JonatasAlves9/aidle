@@ -9,7 +9,7 @@ const SELECT: &str = "SELECT w.id, repository_id, name, branch, base_branch, pat
      w.state, port_base, setup_step, failed_step, failure_reason, created_at, archived_at, \
      p.number, p.url, p.state \
      FROM workspaces w LEFT JOIN pull_request_links p ON p.id = \
-     (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id)";
+     (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id AND NOT unlinked)";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
     Ok(Workspace {
@@ -126,7 +126,7 @@ impl Store {
             params![id, branch, base, WorkspaceStatus::InProgress.as_str()],
         )?;
         tx.execute(
-            "DELETE FROM pull_request_links WHERE workspace_id = ?1",
+            "UPDATE pull_request_links SET unlinked = 1 WHERE workspace_id = ?1",
             params![id],
         )?;
         tx.commit()?;

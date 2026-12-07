@@ -470,3 +470,48 @@ fn json_dos_modelos_usa_camel_case_e_textos_do_dominio() {
         "accept-edits"
     );
 }
+
+#[test]
+fn historico_guarda_uso_pr_solto_e_sessao_excluida() {
+    let store = Store::open_in_memory().unwrap();
+    let repo = repo(&store, "app");
+    let ws = workspace(&store, &repo, "kyoto");
+    let usage = |s: &Session, n: i64| {
+        let p = serde_json::json!({"inputTokens": n, "outputTokens": 2 * n,
+            "cacheReadTokens": 3 * n, "cacheCreationTokens": 4 * n, "turnCostUsd": 0.5});
+        store.append_event(&s.id, EventType::Usage, &p).unwrap();
+    };
+    let kept = session(&store, &ws);
+    usage(&kept, 10);
+    usage(&kept, 1);
+    let gone = session(&store, &ws);
+    usage(&gone, 5);
+    store.delete_session(&gone.id).unwrap();
+    let link = PullRequestLink {
+        number: 7,
+        url: "https://example.test/pr/7".into(),
+        state: "merged".into(),
+    };
+    store.link_pull_request(&ws.id, &link).unwrap();
+    let continued = store.continue_workspace(&ws.id, "next", "main").unwrap();
+    assert_eq!(continued.pull_request, None);
+    assert!(store.workspace_history().unwrap().is_empty());
+
+    store.archive_workspace(&ws.id).unwrap();
+    let history = store.workspace_history().unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].repository_name, "app");
+    assert_eq!(history[0].pull_requests, vec![link]);
+    let got: Vec<_> = history[0]
+        .sessions
+        .iter()
+        .map(|s| (s.session_id.as_str(), s.turns, s.input_tokens, s.cost_usd))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (kept.id.as_str(), 2, 11, 1.0),
+            (gone.id.as_str(), 1, 5, 0.5)
+        ]
+    );
+}

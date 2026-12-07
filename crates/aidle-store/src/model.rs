@@ -232,3 +232,34 @@ pub struct SessionEvent {
     pub payload: serde_json::Value,
     pub created_at: i64,
 }
+
+/// O que uma sessão gastou, somado de todos os turnos.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionMetrics {
+    pub session_id: String,
+    pub title: Option<String>,
+    pub model: Option<String>,
+    pub created_at: i64,
+    pub turns: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_creation_tokens: i64,
+    pub cost_usd: f64,
+}
+
+/// Um workspace que saiu, com o que ficou registrado dele.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceHistory {
+    pub workspace_id: String,
+    pub repository_name: String,
+    pub name: String,
+    pub branch: String,
+    pub base_branch: String,
+    pub created_at: i64,
+    pub finished_at: i64,
+    pub pull_requests: Vec<PullRequestLink>,
+    pub sessions: Vec<SessionMetrics>,
+}
