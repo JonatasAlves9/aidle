@@ -21,6 +21,7 @@
   --positive: #5fc39c;
   --negative: #e5566f;
   --warning: #d9a441;
+  --merged: #b48bf7;
   --chart-work: #f2f2f3;
   --pill-positive-bg: #1b2828;
   --pill-positive-ink: #5fc39c;
@@ -72,6 +73,7 @@
   --positive: #247b50;
   --negative: #c4242a;
   --warning: #92400e;
+  --merged: #6d28d9;
   --chart-work: #1d1f20;
   --pill-positive-bg: #dcfae5;
   --pill-positive-ink: #04250e;
@@ -1573,6 +1575,152 @@ button.lane:hover .lane-name {
   display: none;
 }
 
+/* Faixa do pull request: a cor diz a situação antes do texto. */
+.pr-banner {
+  --tone-bg: var(--raised);
+  --tone-ink: var(--text);
+  --tone-line: var(--control);
+  --tone-solid: var(--primary);
+  --tone-on-solid: var(--on-primary);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 12px 0 16px;
+  background: var(--tone-bg);
+  border-bottom: 1px solid var(--tone-line);
+  color: var(--tone-ink);
+  font-size: 14px;
+}
+
+.pr-banner[data-tone] {
+  --tone-on-solid: #ffffff;
+}
+
+.pr-banner[data-tone='positive'] {
+  --tone-bg: #1e3324;
+  --tone-ink: #74d78b;
+  --tone-line: #34583d;
+  --tone-solid: #469a4f;
+}
+
+.pr-banner[data-tone='merged'] {
+  --tone-bg: #2d2840;
+  --tone-ink: #b48bf7;
+  --tone-line: #4f4275;
+  --tone-solid: #8b22e8;
+}
+
+.pr-banner[data-tone='warning'] {
+  --tone-bg: #372e1d;
+  --tone-ink: #ecd9a8;
+  --tone-line: #6d5827;
+  --tone-solid: #9a7120;
+}
+
+.pr-banner[data-tone='negative'] {
+  --tone-bg: #382026;
+  --tone-ink: #f2909f;
+  --tone-line: #6c3541;
+  --tone-solid: #b83a52;
+}
+
+:root[data-theme='light'] .pr-banner[data-tone='positive'] {
+  --tone-bg: #e4f6e8;
+  --tone-ink: #1c6b2c;
+  --tone-line: #b7dfc0;
+  --tone-solid: #2c7d3a;
+}
+
+:root[data-theme='light'] .pr-banner[data-tone='merged'] {
+  --tone-bg: #f0e9fd;
+  --tone-ink: #5b21b6;
+  --tone-line: #d6c5f7;
+  --tone-solid: #7c22d6;
+}
+
+:root[data-theme='light'] .pr-banner[data-tone='warning'] {
+  --tone-bg: #fdf3da;
+  --tone-ink: #7a4b05;
+  --tone-line: #ecd699;
+}
+
+:root[data-theme='light'] .pr-banner[data-tone='negative'] {
+  --tone-bg: #fdeaec;
+  --tone-ink: #9b1c31;
+  --tone-line: #f2c2c9;
+}
+
+.pr-ref {
+  flex: none;
+  display: flex;
+  border: 1px solid var(--tone-line);
+  border-radius: var(--radius-card);
+  font-weight: 500;
+}
+
+.pr-ref > * {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0 10px;
+  color: inherit;
+}
+
+.pr-ref > a {
+  border-left: 1px solid var(--tone-line);
+  padding: 0 8px;
+}
+
+.pr-ref > *:hover {
+  background: var(--hover);
+}
+
+.pr-banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.pr-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pr-action--solid {
+  background: var(--tone-solid);
+  color: var(--tone-on-solid);
+}
+
+.pr-action--solid:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.pr-action--dashed {
+  border: 1px dashed color-mix(in srgb, var(--tone-ink) 55%, transparent);
+  color: var(--tone-ink);
+}
+
+.pr-action--dashed:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.pr-action:disabled {
+  opacity: 0.6;
+}
+
 .split {
   position: relative;
   display: flex;
@@ -2647,10 +2795,6 @@ button.lane:hover .lane-name {
   border-bottom: 1px solid var(--border);
 }
 
-.rp-top .pr-bar {
-  margin-right: auto;
-}
-
 .pr-view {
   padding: 16px var(--pad) 32px;
 }
@@ -2883,29 +3027,8 @@ a.btn {
 }
 
 /* ── Pull request ─────────────────────────────────────────────────────────────────── */
-.pr-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-right: auto;
-  min-width: 0;
-}
-
-.pr-status {
-  font-weight: 500;
-}
-
-.pr-status[data-tone='positive'],
 .pr-badges .pill[data-tone='positive'] {
   color: var(--positive);
-}
-
-.pr-status[data-tone='negative'] {
-  color: var(--negative);
-}
-
-.pr-status[data-tone='warning'] {
-  color: var(--warning);
 }
 
 .session-bar .tab .icon {

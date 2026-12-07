@@ -126,6 +126,83 @@ async fn sem_remoto_explica_o_motivo() {
     assert!(matches!(r, Err(CoreError::Conflict(_))), "{r:?}");
 }
 
+/// Um commit que chega ao `origin` por outra cópia: a do teste só o vê depois de um `fetch`.
+fn commit_elsewhere(repo: &Path, file: &str) {
+    let root = repo.parent().unwrap();
+    git(root, &["clone", "origin.git", "outra"]);
+    let other = root.join("outra");
+    std::fs::write(other.join(file), "de fora\n").unwrap();
+    git(&other, &["add", "."]);
+    git(&other, &["commit", "-m", "de fora"]);
+    git(&other, &["push", "origin", "main"]);
+}
+
+#[tokio::test]
+async fn continue_segue_numa_branch_nova_da_base_atualizada() {
+    let e = env();
+    add_remote(&e.repo_path);
+    let ws = with_open_pr(&e, "segue").await;
+    let tree = PathBuf::from(&ws.path);
+
+    let cedo = e.core.continue_workspace(&ws.id).await;
+    assert!(
+        matches!(cedo, Err(CoreError::Conflict(_))),
+        "PR ainda aberto"
+    );
+
+    let status = e.core.pull_request_status(&ws.id).await.unwrap();
+    let head = status.pr.unwrap().head_oid;
+    e.core
+        .merge_pull_request(&ws.id, MergeMethod::Squash, &head)
+        .await
+        .unwrap();
+    commit_elsewhere(&e.repo_path, "depois.txt");
+
+    std::fs::write(tree.join("solto.txt"), "x\n").unwrap();
+    let sujo = e.core.continue_workspace(&ws.id).await;
+    assert!(matches!(sujo, Err(CoreError::Conflict(_))), "há mudanças");
+    std::fs::remove_file(tree.join("solto.txt")).unwrap();
+
+    let out = e.core.continue_workspace(&ws.id).await.unwrap();
+    assert_eq!(out.previous_branch, "aidle/segue");
+    assert_eq!(out.warning, None);
+    let now = out.workspace;
+    assert_eq!(
+        (now.branch.as_str(), now.base_branch.as_str()),
+        ("aidle/segue-v1", "origin/main")
+    );
+    assert_eq!(now.status, WorkspaceStatus::InProgress);
+    assert!(now.pull_request.is_none());
+    assert!(tree.join("depois.txt").exists(), "a base foi buscada");
+    assert!(tracked(&e.repo_path, "aidle/segue").contains("segue.txt"));
+
+    let status = e.core.pull_request_status(&ws.id).await.unwrap();
+    assert!(status.pr.is_none());
+    assert_eq!((status.ahead, status.uncommitted), (0, false));
+    assert!(e.core.workspace_changes(&ws.id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn continue_avisa_sobre_commits_que_ficaram_de_fora() {
+    let e = env();
+    add_remote(&e.repo_path);
+    let ws = with_open_pr(&e, "sobra").await;
+    let tree = PathBuf::from(&ws.path);
+    let status = e.core.pull_request_status(&ws.id).await.unwrap();
+    let head = status.pr.unwrap().head_oid;
+    e.core
+        .merge_pull_request(&ws.id, MergeMethod::Squash, &head)
+        .await
+        .unwrap();
+    std::fs::write(tree.join("tarde.txt"), "x\n").unwrap();
+    git(&tree, &["add", "."]);
+    git(&tree, &["commit", "-m", "depois do merge"]);
+
+    let out = e.core.continue_workspace(&ws.id).await.unwrap();
+    assert!(out.warning.unwrap().contains("aidle/sobra"));
+    assert!(tracked(&e.repo_path, "aidle/sobra").contains("tarde.txt"));
+}
+
 // --- conferência em segundo plano ---
 
 /// Workspace com um PR aberto pelo Aidle.

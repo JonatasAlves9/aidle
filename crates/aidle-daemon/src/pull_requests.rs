@@ -109,6 +109,23 @@ pub struct NewPullRequestRequest {
     pub draft: bool,
 }
 
+pub struct ContinueOutcome {
+    pub workspace: Workspace,
+    pub previous_branch: String,
+    /// Algo ficou na branch antiga e merece atenção.
+    pub warning: Option<String>,
+}
+
+/// `x` → `x-v1`, `x-v1` → `x-v2`.
+fn next_branch(branch: &str) -> String {
+    if let Some((stem, n)) = branch.rsplit_once("-v")
+        && let Ok(n) = n.parse::<u32>()
+    {
+        return format!("{stem}-v{}", n.saturating_add(1));
+    }
+    format!("{branch}-v1")
+}
+
 /// A base como o GitHub a conhece: sem o prefixo do remoto.
 fn remote_name(base: &str) -> &str {
     base.strip_prefix("origin/").unwrap_or(base)
@@ -226,9 +243,9 @@ impl Core {
         Ok(true)
     }
 
-    /// O worktree pronto para publicar: na branch do workspace e sem o agente no meio de um
-    /// turno (commitar agora pegaria arquivos pela metade).
-    async fn publishable(&self, id: &str) -> Result<(Workspace, PathBuf)> {
+    /// O worktree em repouso: na branch do workspace e sem o agente no meio de um turno
+    /// (commitar ou trocar de branch agora pegaria arquivos pela metade).
+    async fn quiet_tree(&self, id: &str) -> Result<(Workspace, PathBuf)> {
         let (ws, path) = self.workspace_tree(id).await?;
         let busy = self.list_sessions(id).await?.iter().any(|s| {
             matches!(
@@ -238,21 +255,87 @@ impl Core {
         });
         if busy {
             return Err(CoreError::Conflict(
-                "wait for the agent to finish before publishing".into(),
+                "wait for the agent to finish first".into(),
             ));
         }
         match self.git.current_branch(&path).await {
             Some(branch) if branch == ws.branch => {}
             other => {
                 return Err(CoreError::Conflict(format!(
-                    "the worktree is on {}, not on {}; switch back before publishing",
+                    "the worktree is on {}, not on {}; switch back first",
                     other.as_deref().unwrap_or("a detached commit"),
                     ws.branch
                 )));
             }
         }
+        Ok((ws, path))
+    }
+
+    /// [`Self::quiet_tree`] com o GitHub ao alcance.
+    async fn publishable(&self, id: &str) -> Result<(Workspace, PathBuf)> {
+        let (ws, path) = self.quiet_tree(id).await?;
         self.require_github(&path).await?;
         Ok((ws, path))
+    }
+
+    /// Depois do merge, segue no mesmo worktree numa branch nova a partir da base atualizada.
+    /// A branch antiga fica. Recusa com alterações não commitadas.
+    pub async fn continue_workspace(&self, id: &str) -> Result<ContinueOutcome> {
+        let (ws, path) = self.quiet_tree(id).await?;
+        let Some(link) = ws.pull_request.as_ref().filter(|l| l.state == "merged") else {
+            return Err(CoreError::Conflict(
+                "continue is for a workspace whose pull request is merged".into(),
+            ));
+        };
+        if self.git.has_uncommitted(&path).await? {
+            return Err(CoreError::Conflict(
+                "commit or discard the uncommitted changes first".into(),
+            ));
+        }
+
+        // A base local pode estar atrasada: com ela, o diff mostraria de novo o que já entrou.
+        let base = if self.git.has_remote(&path).await {
+            let name = remote_name(&ws.base_branch);
+            self.git.fetch(&path, name).await?;
+            format!("origin/{name}")
+        } else {
+            ws.base_branch.clone()
+        };
+        let mut branch = next_branch(&ws.branch);
+        while self.git.branch_exists(&path, &branch).await?
+            || self
+                .git
+                .ref_exists(&path, &format!("origin/{branch}"))
+                .await?
+        {
+            branch = next_branch(&branch);
+        }
+
+        // Só um aviso: sem conseguir perguntar ao GitHub, segue sem ele.
+        let number = u64::try_from(link.number).unwrap_or_default();
+        let left_behind = match self.host.view(&path, number).await {
+            Ok(pr) => !self.git.head_is_in(&path, &pr.head_oid).await,
+            Err(_) => false,
+        };
+        let warning = left_behind.then(|| {
+            format!(
+                "Some commits on {} are not in the merged pull request. They stay on that branch.",
+                ws.branch
+            )
+        });
+
+        self.git.switch_new(&path, &branch, &base).await?;
+        let (wid, new_branch) = (ws.id.clone(), branch.clone());
+        let updated = self
+            .db(move |s| s.continue_workspace(&wid, &new_branch, &base))
+            .await?;
+        self.bus
+            .publish(crate::bus::ServerEvent::WorkspaceUpdated(updated.clone()));
+        Ok(ContinueOutcome {
+            workspace: updated,
+            previous_branch: ws.branch,
+            warning,
+        })
     }
 
     /// Commita o que estiver pendente, envia a branch e abre o PR.
@@ -324,5 +407,17 @@ impl Core {
         let number = u64::try_from(link.number).unwrap_or_default();
         self.host.merge(&path, number, method, head_oid).await?;
         self.pull_request_status(id).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_branch;
+
+    #[test]
+    fn nome_da_branch_seguinte() {
+        assert_eq!(next_branch("aidle/lisbon"), "aidle/lisbon-v1");
+        assert_eq!(next_branch("aidle/lisbon-v1"), "aidle/lisbon-v2");
+        assert_eq!(next_branch("aidle/dev-vm"), "aidle/dev-vm-v1");
     }
 }

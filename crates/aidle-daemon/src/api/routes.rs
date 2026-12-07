@@ -226,6 +226,18 @@ pub async fn retry_setup(
     Ok((StatusCode::ACCEPTED, Json(ws.into())))
 }
 
+pub async fn continue_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ContinueResponse>> {
+    let out = st.core.continue_workspace(&id).await?;
+    Ok(Json(ContinueResponse {
+        workspace: out.workspace.into(),
+        previous_branch: out.previous_branch,
+        warning: out.warning,
+    }))
+}
+
 pub async fn archive_workspace(
     State(st): State<AppState>,
     Path(id): Path<String>,

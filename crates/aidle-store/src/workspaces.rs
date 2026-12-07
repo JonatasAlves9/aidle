@@ -116,6 +116,23 @@ impl Store {
         fetch(&conn, id)
     }
 
+    /// Segue o trabalho numa branch nova: troca branch e base, solta o PR e volta para
+    /// `in_progress`, numa transação.
+    pub fn continue_workspace(&self, id: &str, branch: &str, base: &str) -> Result<Workspace> {
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE workspaces SET branch = ?2, base_branch = ?3, status = ?4 WHERE id = ?1",
+            params![id, branch, base, WorkspaceStatus::InProgress.as_str()],
+        )?;
+        tx.execute(
+            "DELETE FROM pull_request_links WHERE workspace_id = ?1",
+            params![id],
+        )?;
+        tx.commit()?;
+        fetch(&conn, id)
+    }
+
     pub fn set_workspace_status(&self, id: &str, status: WorkspaceStatus) -> Result<Workspace> {
         let conn = self.lock();
         update(

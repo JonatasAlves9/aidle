@@ -34,7 +34,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
     .map((s) => s.state)
     .join()
   const pr = state.pulls[workspace.id]?.pr
-  useEffect(() => actions.refreshPull(workspace.id), [actions, workspace.id, turns, asked, state.connection])
+  useEffect(() => actions.refreshPull(workspace.id), [actions, workspace.id, workspace.branch, turns, asked, state.connection])
   const waiting = pr?.state === 'open'
   useEffect(() => {
     if (!waiting) return

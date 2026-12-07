@@ -78,6 +78,7 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         )
         .route("/workspaces/{id}/retry-setup", post(r::retry_setup))
         .route("/workspaces/{id}/archive", post(r::archive_workspace))
+        .route("/workspaces/{id}/continue", post(r::continue_workspace))
         .route(
             "/workspaces/{id}/pr",
             get(r::pull_request).post(r::create_pull_request),

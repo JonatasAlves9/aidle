@@ -33,7 +33,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Terminal de verdade no worktree (vários), com o seu shell | dock embaixo do painel direito |
 | Rodar o script `run` (com `$PORT` do workspace) e parar; rodar o setup de novo e ver a saída | dock → Run e Setup |
 | Criar o pull request (ou rascunho), enviar mudanças novas, ver checks, revisores e commits, e fazer o merge | topo do painel direito e aba "PR #n" |
-| Arquivar o workspace depois do merge (o mesmo diálogo do cabeçalho) | topo do painel direito, botão "Archive" com o PR mergeado |
+| Depois do merge, seguir no mesmo worktree numa branch nova (o campo de mensagem ganha um anexo avisando o agente) ou arquivar | faixa do PR → Continue e Archive |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
 

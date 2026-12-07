@@ -29,6 +29,7 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `GET /workspaces/{id}` | | `WorkspaceDto` |
 | `PATCH /workspaces/{id}` | `{status}` | `WorkspaceDto` |
 | `POST /workspaces/{id}/retry-setup` | | `202 WorkspaceDto`; só se `failed` |
+| `POST /workspaces/{id}/continue` | | `ContinueResponse`: depois do merge, branch nova no mesmo worktree |
 | `POST /workspaces/{id}/archive` | `{force?}` (opcional) | `{workspace, warning}`; `409` com alterações não commitadas e sem `force` |
 | `GET /workspaces/{id}/changes` | | `ChangeDto[]`: tudo que difere da base, commitado ou não, mais os arquivos novos |
 | `GET /workspaces/{id}/diff?path=` | | `FileDiffDto`: diff unificado de um arquivo |
@@ -95,6 +96,8 @@ Publicar é recusado (`409`) enquanto o agente está no meio de um turno ou se o
 O status do workspace acompanha **mudanças** de estado do PR: um PR aberto (mesmo um criado pelo agente) move `backlog`/`in_progress` para `review`; um merge move para `done`. O daemon descobre mudanças quando alguém consulta `GET .../pr` e, em segundo plano, a cada 5 minutos (`AIDLE_PR_CHECK_SECS`; `0` desliga, e o mínimo é 60 s), o que chega à UI como `workspace.updated`.
 
 A conferência em segundo plano é econômica com o `gh`: só entram workspaces prontos, não arquivados, com PR ligado e ainda `open` (sem nenhum, nada é chamado); cada rodada faz um `gh auth status` e um `gh pr view <n> --json state` por PR, um de cada vez, com 2 s entre eles. Ela não descobre PRs novos (isso continua com `GET .../pr`). A falha num PR não impede os outros; se nada der certo (sem `gh`, sem login, sem rede), a espera dobra até 8x o intervalo, e o log só avisa quando o problema muda e quando volta a funcionar.
+
+**Continue:** só com o PR do workspace `merged`, sem agente trabalhando e sem alterações não commitadas (`409`). Busca a base no `origin`, cria `<branch>-v1` (depois `-v2`, …) a partir de `origin/<base>`, que passa a ser a base do workspace, desvincula o PR e volta o status para `in_progress`. A branch antiga fica; se ela tiver commits que não entraram no PR, `warning` avisa.
 
 ## Terminais
 

@@ -24,7 +24,8 @@ pub use error::{CoreError, Result};
 pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
 pub use pr_watcher::PrCheckReport;
 pub use pull_requests::{
-    CheckDto, CommitDto, NewPullRequestRequest, PullRequestDto, PullRequestStatusDto,
+    CheckDto, CommitDto, ContinueOutcome, NewPullRequestRequest, PullRequestDto,
+    PullRequestStatusDto,
 };
 pub use sessions::NewSessionRequest;
 pub use terminals::{NewTerminalRequest, Terminal, TerminalEvent, TerminalKind};

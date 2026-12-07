@@ -275,6 +275,17 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   })
   useEffect(() => () => release(attached.current), [])
 
+  // Um aviso que o app deixou para a próxima mensagem (ex.: depois do Continue).
+  const handoff = state.handoff[workspaceId]
+  const [received, setReceived] = useState<File[]>()
+  if (handoff && handoff !== received) {
+    setReceived(handoff)
+    setFiles([...files, ...handoff.map(attach)])
+  }
+  useEffect(() => {
+    if (handoff) actions.takeHandoff(workspaceId)
+  }, [handoff, workspaceId, actions])
+
   const add = (list: File[]) => {
     const big = list.filter((f) => f.size > MAX_ATTACHMENT)
     setRejected(big.length ? `${big.map((f) => f.name).join(', ')}: larger than 10 MB, not attached.` : null)

@@ -219,6 +219,16 @@ pub struct ArchiveResponse {
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ContinueResponse {
+    pub workspace: WorkspaceDto,
+    pub previous_branch: String,
+    /// Algo ficou na branch antiga.
+    pub warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct ErrorDetail {
     pub code: String,
