@@ -24,8 +24,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?them
 | Excluir uma sessão (com confirmação se tiver conversa) | "×" na aba |
 | Ver o diff contra a branch base, filtrar arquivos | painel direito → Changes |
 | Comentar linhas do diff e mandar os comentários ao agente, ou pedir uma revisão | painel direito → Changes e "Review" |
-| Navegar pelos arquivos do worktree | painel direito → All files |
-| Abrir o que o agente guardou em `.context/` (markdown, imagem, HTML) | painel direito → Artifacts |
+| Navegar pelos arquivos do worktree; abrir um arquivo numa aba ao lado das sessões (markdown e HTML com alternância para o código) | painel direito → All files e Artifacts |
 | Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
 | Scripts de setup e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
 
@@ -44,7 +43,7 @@ Preferências (tecla de envio, modelo e modo padrão, tema, movimento) ficam no 
 - **O comando de um pedido de permissão nunca é truncado.** Quem aprova precisa ler tudo.
 - **Tool calls são linhas simples**, sem moldura. Só o pedido de permissão ganha card.
 - **O texto do agente é markdown** (`react-markdown`, sem HTML embutido). Imagens viram links: carregadas sozinhas, poderiam vazar dados pela URL.
-- **HTML do agente não é confiável:** abre num `iframe` sem scripts e com uma CSP que não deixa carregar nada de fora.
+- **HTML do agente não é confiável:** é mostrado num `iframe` sem scripts e com uma CSP que não deixa carregar nada de fora.
 - **O painel direito se atualiza sozinho** quando uma ferramenta termina, o turno muda ou a janela ganha foco; há também o botão de atualizar. Comentários ainda não enviados ficam só na memória da aba.
 - **Telas estreitas** (até 1100 px) mostram um alternador entre Chat e "Changes & files".
 - **Nada falso na tela:** o que o daemon ainda não faz não aparece.

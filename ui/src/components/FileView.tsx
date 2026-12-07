@@ -1,0 +1,61 @@
+// Um arquivo do worktree numa aba, ao lado das sessões.
+import { useState } from 'react'
+import { worktree } from '../api/client'
+import { useLoad, useWorktreeVersion } from '../state/useWorktree'
+import { Markdown } from './Markdown'
+
+/** HTML do agente: sem scripts (sandbox) e sem carregar nada de fora (CSP). */
+const sandboxed = (html: string) =>
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">${html}`
+
+function Source({ text }: { text: string }) {
+  const lines = text.replace(/\n$/, '').split('\n')
+  return (
+    <div className="source">
+      <pre className="source-numbers" aria-hidden="true">
+        {lines.map((_, i) => i + 1).join('\n')}
+      </pre>
+      <pre className="source-code">{lines.join('\n')}</pre>
+    </div>
+  )
+}
+
+export function FileView({ workspaceId, path }: { workspaceId: string; path: string }) {
+  const [version] = useWorktreeVersion(workspaceId)
+  const { data, error } = useLoad(`${workspaceId}/${path}`, version, () => worktree.file(workspaceId, path))
+  const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
+  const renders = extension === 'md' || extension === 'html' || extension === 'htm'
+  const [source, setSource] = useState(false)
+
+  const body = () => {
+    if (error) return <p className="file-note">{error}</p>
+    if (!data) return <p className="file-note">Loading…</p>
+    if (data.encoding === 'binary') return <p className="file-note">Binary or very large file: no preview.</p>
+    if (data.encoding === 'base64')
+      return <img className="preview-image" src={`data:${data.mime};base64,${data.content}`} alt={path} />
+    if (renders && !source)
+      return extension === 'md' ? (
+        <div className="file-doc md">
+          <Markdown text={data.content} />
+        </div>
+      ) : (
+        <iframe className="preview-frame" sandbox="" srcDoc={sandboxed(data.content)} title={path} />
+      )
+    return <Source text={data.content} />
+  }
+
+  return (
+    <div className="file-view">
+      <div className="file-bar">
+        <span className="mono faint">{path}</span>
+        {renders && data?.encoding === 'utf8' && (
+          <button className="btn btn--sm btn--text" aria-pressed={source} onClick={() => setSource(!source)}>
+            {source ? 'Preview' : 'Source'}
+          </button>
+        )}
+      </div>
+      <div className="file-scroll">{body()}</div>
+      {data?.truncated && data.encoding === 'utf8' && <p className="file-note">Showing only the first 400 KB.</p>}
+    </div>
+  )
+}

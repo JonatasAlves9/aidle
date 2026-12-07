@@ -42,6 +42,8 @@ export type State = ServerData & {
   /** Sessões com o histórico completo. */
   history: Record<string, boolean>
   activeSession: Record<string, string>
+  /** Arquivos abertos em abas, por workspace. `active` nulo mostra o chat. */
+  files: Record<string, { open: string[]; active: string | null }>
   dialog: Dialog | null
   /** Em telas estreitas, qual metade do workspace aparece. */
   pane: 'chat' | 'review'
@@ -75,7 +77,11 @@ function reducer(state: State, a: Action): State {
     case 'history':
       return { ...state, history: { ...state.history, [a.sessionId]: true } }
     case 'select':
-      return { ...state, activeSession: { ...state.activeSession, [a.workspaceId]: a.sessionId } }
+      return {
+        ...state,
+        activeSession: { ...state.activeSession, [a.workspaceId]: a.sessionId },
+        files: { ...state.files, [a.workspaceId]: { open: state.files[a.workspaceId]?.open ?? [], active: null } },
+      }
   }
 }
 
@@ -108,6 +114,7 @@ const init = (): State => ({
   loaded: false,
   history: {},
   activeSession: {},
+  files: {},
   dialog: null,
   pane: 'chat',
   comments: [],
@@ -125,6 +132,11 @@ export type Actions = {
   dismissError: () => void
   selectSession: (workspaceId: string, sessionId: string) => void
   setPane: (pane: State['pane']) => void
+  /** Abre o arquivo numa aba (ou volta para a que já existe). */
+  openFile: (workspaceId: string, path: string) => void
+  closeFile: (workspaceId: string, path: string) => void
+  /** Volta da aba de arquivo para a conversa. */
+  showChat: (workspaceId: string) => void
   addComment: (comment: Omit<DiffComment, 'id'>) => void
   removeComment: (id: string) => void
   loadHistory: (sessionId: string) => void
@@ -202,6 +214,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const actions = useMemo<Actions>(() => {
     const data = (update: (d: ServerData) => ServerData) => dispatch({ type: 'data', update })
     const fail = (e: unknown) => dispatch({ type: 'set', patch: { error: message(e) } })
+    const setFiles = (workspaceId: string, tabs: State['files'][string], pane?: State['pane']) =>
+      dispatch({
+        type: 'set',
+        patch: { files: { ...stateRef.current.files, [workspaceId]: tabs }, ...(pane && { pane }) },
+      })
 
     const createSession = async (workspaceId: string, draft: Draft, title?: string) => {
       const session = await api.createSession(workspaceId, {
@@ -242,6 +259,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           .catch(fail),
 
       setPane: (pane) => dispatch({ type: 'set', patch: { pane } }),
+      openFile: (workspaceId, path) => {
+        const open = stateRef.current.files[workspaceId]?.open ?? []
+        setFiles(workspaceId, { open: open.includes(path) ? open : [...open, path], active: path }, 'chat')
+      },
+      closeFile: (workspaceId, path) => {
+        const tabs = stateRef.current.files[workspaceId]
+        if (!tabs) return
+        const open = tabs.open.filter((p) => p !== path)
+        // Fechar a aba ativa mostra a vizinha; sem vizinha, a conversa.
+        const next = open[Math.min(tabs.open.indexOf(path), open.length - 1)] ?? null
+        setFiles(workspaceId, { open, active: tabs.active === path ? next : tabs.active })
+      },
+      showChat: (workspaceId) =>
+        setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: null }, 'chat'),
       addComment: (comment) =>
         dispatch({
           type: 'set',

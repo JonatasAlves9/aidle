@@ -165,15 +165,12 @@ export function ChangesPanel({
   changes,
   version,
   query,
-  focus,
   onSendComments,
 }: {
   workspace: Workspace
   changes: ChangeDto[]
   version: string
   query: string
-  /** Arquivo a abrir, vindo da árvore. */
-  focus: string | null
   onSendComments: () => void
 }) {
   const { state } = useStore()
@@ -194,7 +191,7 @@ export function ChangesPanel({
   const add = files.reduce((n, f) => n + f.additions, 0)
   const del = files.reduce((n, f) => n + f.deletions, 0)
   // Poucos arquivos abrem sozinhos; muitos ficam recolhidos para não buscar tudo de uma vez.
-  const isOpen = (path: string) => toggled[path] ?? (path === focus || files.length <= 5)
+  const isOpen = (path: string) => toggled[path] ?? files.length <= 5
 
   return (
     <>

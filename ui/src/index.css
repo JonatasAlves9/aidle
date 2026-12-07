@@ -1522,8 +1522,8 @@ button.lane:hover .lane-name {
   color: var(--warning);
 }
 
-.dialog.dialog--wide {
-  width: min(860px, 100%);
+.dialog--wide {
+  width: min(640px, 100%);
 }
 
 .dialog-head {
@@ -2213,40 +2213,119 @@ button.lane:hover .lane-name {
   background: var(--raised);
 }
 
-.dialog--wide .dialog-head h2 {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.preview-text {
-  max-height: 70vh;
-  margin: 0;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
-pre.preview-text {
-  padding: 12px;
-  background: var(--raised);
-  border-radius: var(--radius-card);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: pre-wrap;
-}
-
 .preview-image {
   display: block;
   max-width: 100%;
-  max-height: 70vh;
   margin: 0 auto;
+  padding: 16px;
 }
 
 .preview-frame {
+  display: block;
   width: 100%;
-  height: 70vh;
-  border: 1px solid var(--border);
+  height: 100%;
+  border: 0;
   background: #fff;
+}
+
+/* ── Abas de sessão e de arquivo ───────────────────────────────────────────────────── */
+.session-bar {
+  justify-content: flex-start;
+}
+
+.session-bar .tabs {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.session-bar .tab-wrap,
+.session-bar .tab {
+  flex: none;
+  white-space: nowrap;
+}
+
+.session-bar .meta {
+  margin-left: auto;
+}
+
+.tab-title {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-body[hidden] {
+  display: none;
+}
+
+.file-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 var(--pad);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.file-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.file-doc {
+  padding: 8px var(--pad) 32px;
+  overflow-wrap: anywhere;
+}
+
+.file-note {
+  padding: 16px var(--pad);
+  color: var(--muted);
+}
+
+.source {
+  display: flex;
+  min-width: max-content;
+  padding-bottom: 24px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.source pre {
+  margin: 0;
+  font-family: var(--mono);
+}
+
+.source-numbers {
+  position: sticky;
+  left: 0;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--faint);
+  text-align: right;
+  user-select: none;
+}
+
+.source-code {
+  padding-right: var(--pad);
 }
 
 /* ── Tablet e telefone ─────────────────────────────────────────────────────────────── */

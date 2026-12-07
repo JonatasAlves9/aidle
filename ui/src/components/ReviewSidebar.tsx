@@ -7,7 +7,6 @@ import { sessionsOf } from '../state/derive'
 import { useLoad, useWorktreeVersion } from '../state/useWorktree'
 import type { Session, Workspace } from '../types'
 import { ChangesPanel } from './ChangesPanel'
-import { FilePreview } from './FilePreview'
 import { ArtifactsPanel, FilesPanel } from './FilesPanel'
 
 type Tab = 'artifacts' | 'files' | 'changes'
@@ -20,8 +19,6 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
   const [tab, setTab] = useState<Tab>('changes')
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
-  const [preview, setPreview] = useState<string | null>(null)
-  const [focus, setFocus] = useState<string | null>(null)
   const [version, refresh] = useWorktreeVersion(workspace.id)
   const changes = useLoad(workspace.id, version, () => worktree.changes(workspace.id))
   const artifacts = useLoad(workspace.id, version, () => worktree.artifacts(workspace.id))
@@ -31,7 +28,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
     (s) => s.id === session?.id && (s.state === 'running' || s.state === 'waiting_for_user'),
   )
   const tell = async (text: string) => {
-    actions.setPane('chat')
+    actions.showChat(workspace.id)
     return actions.send(workspace.id, session?.id, text)
   }
   const sendComments = () => {
@@ -39,12 +36,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
     const text = `Review comments on the diff:\n${pending.map((c) => `- ${c.path}:${c.line} — ${c.body}`).join('\n')}`
     void tell(text).then((sent) => sent && pending.forEach((c) => actions.removeComment(c.id)))
   }
-  const openFile = (path: string) => {
-    if (files.some((c) => c.path === path)) {
-      setFocus(path)
-      setTab('changes')
-    } else setPreview(path)
-  }
+  const openFile = (path: string) => actions.openFile(workspace.id, path)
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'artifacts', label: 'Artifacts', count: artifacts.data?.length || undefined },
@@ -101,7 +93,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
             <ArtifactsPanel
               artifacts={artifacts.data ?? []}
               changes={files}
-              onOpen={setPreview}
+              onOpen={openFile}
               onOpenChanges={() => setTab('changes')}
             />
           )}
@@ -110,18 +102,15 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
           )}
           {tab === 'changes' && changes.data && (
             <ChangesPanel
-              key={focus}
               workspace={workspace}
               changes={changes.data}
               version={version}
               query={query}
-              focus={focus}
               onSendComments={sendComments}
             />
           )}
         </div>
       </section>
-      {preview && <FilePreview workspaceId={workspace.id} path={preview} onClose={() => setPreview(null)} />}
     </aside>
   )
 }

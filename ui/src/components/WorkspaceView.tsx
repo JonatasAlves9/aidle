@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
-import { Archive, Check, CircleAlert, GitBranch, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react'
+import { Archive, Check, CircleAlert, FileText, GitBranch, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react'
 import { displayState, repoName, sessionsOf, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import { modelLabel, money, NEW_SESSION } from '../state/format'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Composer, Transcript } from './Chat'
+import { FileView } from './FileView'
 import { ReviewSidebar } from './ReviewSidebar'
 
 function SetupView({ workspace }: { workspace: Workspace }) {
@@ -71,7 +72,13 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
   const ready = workspace.state === 'ready'
   const empty = !!session && !!state.history[session.id] && !state.events[session.id]?.length
 
+  const tabs = state.files[workspace.id]
+  const file = tabs?.active ?? null
   const sessionId = session?.id
+  // A aba escolhida fica visível mesmo quando há muitas.
+  useEffect(() => {
+    document.querySelector('.session-bar [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [file, sessionId, workspace.id])
   const { connection } = state
   // `connection` nas dependências: um histórico que falhou com o daemon fora é buscado de novo.
   useEffect(() => {
@@ -148,14 +155,16 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                     <button
                       role="tab"
                       className="tab"
-                      aria-selected={session?.id === s.id}
+                      aria-selected={!file && session?.id === s.id}
                       onClick={() => actions.selectSession(workspace.id, s.id)}
                     >
                       {s.state === 'waiting_for_user' && (
                         <CircleAlert size={14} className="icon" stroke="var(--warning)" aria-label="Waiting for you" role="img" />
                       )}
                       {s.state === 'running' && <LoaderCircle size={14} className="icon spin" aria-label="Working" role="img" />}
-                      {s.title ?? NEW_SESSION}
+                      <span className="tab-title" title={s.title ?? undefined}>
+                        {s.title ?? NEW_SESSION}
+                      </span>
                     </button>
                     <button
                       className="tab-close"
@@ -168,10 +177,32 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                   </span>
                 ))}
                 {!list.length && (
-                  <span className="tab" aria-selected="true">
+                  <button role="tab" className="tab" aria-selected={!file} onClick={() => actions.showChat(workspace.id)}>
                     {NEW_SESSION}
-                  </span>
+                  </button>
                 )}
+                {tabs?.open.map((path) => (
+                  <span key={path} className="tab-wrap">
+                    <button
+                      role="tab"
+                      className="tab"
+                      aria-selected={file === path}
+                      title={path}
+                      onClick={() => actions.openFile(workspace.id, path)}
+                    >
+                      <FileText size={14} className="icon" aria-hidden="true" />
+                      <span className="tab-title">{path.split('/').pop()}</span>
+                    </button>
+                    <button
+                      className="tab-close"
+                      aria-label={`Close ${path}`}
+                      title="Close"
+                      onClick={() => actions.closeFile(workspace.id, path)}
+                    >
+                      <X size={12} className="icon" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
               </div>
               <button
                 className="icon-btn session-add"
@@ -182,15 +213,19 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
               >
                 <Plus size={16} className="icon" aria-hidden="true" />
               </button>
-              {session && (
+              {session && !file && (
                 <div className="meta" aria-label="Session usage">
                   <span>{modelLabel(session.model)}</span>
                   <span>{money(session.costUsd)}</span>
                 </div>
               )}
             </div>
-            <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />
-            <Composer key={`c-${workspace.id}`} workspaceId={workspace.id} session={session} />
+            {file && <FileView key={file} workspaceId={workspace.id} path={file} />}
+            {/* Escondido, não desmontado: o rascunho e a rolagem continuam lá. */}
+            <div className="chat-body" hidden={!!file}>
+              <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />
+              <Composer key={`c-${workspace.id}`} workspaceId={workspace.id} session={session} />
+            </div>
           </section>
         )}
       </div>
