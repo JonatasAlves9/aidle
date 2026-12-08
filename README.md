@@ -15,7 +15,7 @@
 
 Aidle is a local orchestrator for [Claude Code](https://claude.com/claude-code). A headless Rust daemon manages worktrees, agent processes and terminals; a React UI (in the browser or in a Tauri desktop app) is where you follow the agents, approve what they want to run, review their diffs and open pull requests.
 
-> **Status:** early, usable on macOS. CI also builds and tests on Linux and Windows with a fake agent, but real sessions have only been verified on macOS. There are no packaged releases yet. See the [roadmap](docs/roadmap.md).
+> **Status:** early, usable on macOS. CI also builds and tests on Linux and Windows with a fake agent, but real sessions have only been verified on macOS. See the [roadmap](docs/roadmap.md) and the [changelog](CHANGELOG.md).
 
 ## Features
 
@@ -52,7 +52,15 @@ Some choices worth a look:
 - **Tests without spending tokens.** Fake `claude` and `gh` binaries cover sessions, permissions and pull requests end to end.
 - **Typed contract.** TypeScript types are generated from the Rust DTOs, and CI fails if they drift.
 
-## Getting started
+## Download
+
+Get the macOS app (Apple Silicon) from the [releases page](https://github.com/JonatasAlves9/aidle/releases). It is not notarized, so after moving it to `/Applications` run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Aidle.app
+```
+
+## Running from source
 
 You need [Rust](https://rustup.rs), Node 22+, [pnpm](https://pnpm.io), `git`, and an authenticated `claude` on your PATH. `gh` is optional, for pull requests.
 
@@ -67,7 +75,7 @@ cargo run -p aidle-daemon
 cd ui && pnpm install && pnpm dev
 ```
 
-To build the macOS app, see [`desktop/`](desktop/README.md).
+To build the macOS app yourself, see [`desktop/`](desktop/README.md).
 
 ## Repository layout
 
