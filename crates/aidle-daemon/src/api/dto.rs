@@ -3,11 +3,12 @@
 //! Formatos de entrada e saída da API. Os testes geram os tipos TypeScript correspondentes em
 //! `ui/src/api/generated/` (ts-rs): ao mudar algo aqui, rode `cargo test` e versione o resultado.
 
+use crate::repo_config::RepoConfig;
 use std::collections::BTreeMap;
 
 use aidle_store::{
     EventType, PermissionMode, PullRequestLink, Repository, Routine, RoutineMode, RoutineRun,
-    Session, SessionEvent, SessionMetrics, SessionState, Workspace, WorkspaceHistory,
+    Section, Session, SessionEvent, SessionMetrics, SessionState, Workspace, WorkspaceHistory,
     WorkspaceState, WorkspaceStatus,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -59,6 +60,61 @@ impl From<Repository> for RepositoryDto {
             created_at: r.created_at,
         }
     }
+}
+
+/// A configuração que vale num workspace e o estado do `aidle.json` dele.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RepoConfigDto {
+    pub file: Option<String>,
+    pub trusted: bool,
+    pub error: Option<String>,
+    pub setup_script: Option<String>,
+    pub run_script: Option<String>,
+}
+
+impl From<RepoConfig> for RepoConfigDto {
+    fn from(c: RepoConfig) -> Self {
+        Self {
+            file: c.file,
+            trusted: c.trusted,
+            error: c.error,
+            setup_script: c.repository.setup_script,
+            run_script: c.repository.run_script,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct TrustConfigBody {
+    /// O conteúdo que o usuário revisou.
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SectionDto {
+    pub id: String,
+    pub name: String,
+}
+
+impl From<Section> for SectionDto {
+    fn from(s: Section) -> Self {
+        Self {
+            id: s.id,
+            name: s.name,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SectionBody {
+    pub name: String,
 }
 
 /// Progresso da criação do workspace.
@@ -169,6 +225,7 @@ pub struct WorkspaceDto {
     pub path: String,
     #[ts(type = "\"backlog\" | \"in_progress\" | \"review\" | \"done\"")]
     pub status: WorkspaceStatus,
+    pub section_id: Option<String>,
     #[ts(type = "\"creating\" | \"ready\" | \"failed\" | \"archived\"")]
     pub state: WorkspaceState,
     /// Início da faixa de portas do workspace (`PORT` nos scripts).
@@ -189,6 +246,7 @@ impl From<Workspace> for WorkspaceDto {
             base_branch: w.base_branch,
             path: w.path,
             status: w.status,
+            section_id: w.section_id,
             state: w.state,
             port_base: w.port_base,
             setup: SetupDto {
@@ -288,6 +346,7 @@ impl SessionDto {
 pub struct SnapshotDto {
     pub last_event_id: i64,
     pub repositories: Vec<RepositoryDto>,
+    pub sections: Vec<SectionDto>,
     pub workspaces: Vec<WorkspaceDto>,
     pub sessions: Vec<SessionDto>,
 }
@@ -346,6 +405,8 @@ pub enum ServerMessage {
     Resync,
     #[serde(rename = "routines.changed")]
     RoutinesChanged,
+    #[serde(rename = "sections.changed")]
+    SectionsChanged { sections: Vec<SectionDto> },
 }
 
 // ── pedidos ─────────────────────────────────────────────────────────────────────────────
@@ -386,12 +447,19 @@ pub struct CreateWorkspaceBody {
     pub branch: Option<String>,
 }
 
-#[derive(Debug, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-#[ts(export)]
+#[derive(Debug, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+#[ts(export, optional_fields)]
 pub struct WorkspacePatchBody {
-    #[ts(type = "\"backlog\" | \"in_progress\" | \"review\" | \"done\"")]
-    pub status: WorkspaceStatus,
+    #[ts(
+        optional,
+        type = "\"backlog\" | \"in_progress\" | \"review\" | \"done\""
+    )]
+    pub status: Option<WorkspaceStatus>,
+    /// `null` tira o workspace da seção.
+    #[serde(deserialize_with = "nullable")]
+    #[ts(optional, type = "string | null")]
+    pub section_id: Option<Option<String>>,
 }
 
 #[derive(Debug, Default, Deserialize, TS)]

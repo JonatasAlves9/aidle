@@ -2,6 +2,15 @@
 
 Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.org); before 1.0, anything may change.
 
+## [Unreleased]
+
+### Added
+- Sidebar sections to group workspaces, with drag and drop and collapsible groups
+- `aidle.json` in the repository overrides scripts and copied files, after you approve it
+
+### Changed
+- A turn in progress now survives a daemon restart
+
 ## [0.0.1] - 2026-12-08
 
 First packaged build (macOS, Apple Silicon).

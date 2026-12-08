@@ -37,6 +37,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0008_auto_mode",
         include_str!("../migrations/0008_auto_mode.sql"),
     ),
+    (
+        "0009_trusted_configs",
+        include_str!("../migrations/0009_trusted_configs.sql"),
+    ),
+    (
+        "0010_sections",
+        include_str!("../migrations/0010_sections.sql"),
+    ),
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;

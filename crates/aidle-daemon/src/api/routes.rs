@@ -58,6 +58,7 @@ pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>
     let last_event_id = core.last_event_id().await?;
     let repositories = core.list_repositories().await?;
     let workspaces = core.list_workspaces(WorkspaceFilter::default()).await?;
+    let sections = core.list_sections().await?;
     let sessions = core
         .list_all_sessions()
         .await?
@@ -67,6 +68,7 @@ pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>
     Ok(Json(SnapshotDto {
         last_event_id,
         repositories: repositories.into_iter().map(Into::into).collect(),
+        sections: sections.into_iter().map(Into::into).collect(),
         workspaces: workspaces.into_iter().map(Into::into).collect(),
         sessions: session_views(core, sessions).await?,
     }))
@@ -75,6 +77,26 @@ pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>
 pub async fn history(State(st): State<AppState>) -> ApiResult<Json<Vec<WorkspaceHistoryDto>>> {
     let v = st.core.workspace_history().await?;
     Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+// ── aidle.json ──────────────────────────────────────────────────────────────────────────
+
+pub async fn workspace_config(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<RepoConfigDto>> {
+    Ok(Json(st.core.workspace_config(&id).await?.into()))
+}
+
+pub async fn trust_workspace_config(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<TrustConfigBody>,
+) -> ApiResult<Json<RepoConfigDto>> {
+    let content = body(b)?.content;
+    Ok(Json(
+        st.core.trust_workspace_config(&id, content).await?.into(),
+    ))
 }
 
 // ── rotinas ─────────────────────────────────────────────────────────────────────────────
@@ -273,10 +295,41 @@ pub async fn update_workspace(
     Path(id): Path<String>,
     b: Body<WorkspacePatchBody>,
 ) -> ApiResult<Json<WorkspaceDto>> {
-    let status = body(b)?.status;
-    Ok(Json(
-        st.core.set_workspace_status(&id, status).await?.into(),
-    ))
+    let patch = body(b)?;
+    // A seção primeiro: se ela não existir, nada muda.
+    if let Some(section) = patch.section_id {
+        st.core.set_workspace_section(&id, section).await?;
+    }
+    let ws = match patch.status {
+        Some(status) => st.core.set_workspace_status(&id, status).await?,
+        None => st.core.get_workspace(&id).await?,
+    };
+    Ok(Json(ws.into()))
+}
+
+pub async fn create_section(
+    State(st): State<AppState>,
+    b: Body<SectionBody>,
+) -> ApiResult<(StatusCode, Json<SectionDto>)> {
+    let section = st.core.create_section(&body(b)?.name).await?;
+    Ok((StatusCode::CREATED, Json(section.into())))
+}
+
+pub async fn rename_section(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<SectionBody>,
+) -> ApiResult<StatusCode> {
+    st.core.rename_section(&id, &body(b)?.name).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_section(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.delete_section(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn retry_setup(

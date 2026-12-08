@@ -27,10 +27,11 @@ Fixed initial scope: Claude Code as the only agent, daemon + web UI, Tauri as th
 ## M3: Complete workflow
 - Terminal per workspace (PTY, xterm.js) and a `run` script with an allocated port. *(done; Windows still to be validated)*
 - Diff against the target branch and inline comments sent to the agent. *(done, along with the file tree and the artifacts in `.context/`)*
-- Status and sections in the sidebar, notifications when the agent finishes or needs input.
-- Agents surviving a daemon restart (detached process or supervisor). In M2 a restart ends the agents, and the conversation continues with `--resume`.
-- A versioned `aidle.json` in the repository overriding the database configuration.
+- Status and sections in the sidebar, notifications when the agent finishes or needs input. *(done; notifications only fire while the UI is open)*
+- Agents surviving a daemon restart (detached process or supervisor). *(done: one supervisor per agent, [ADR 0008](adr/0008-agent-supervisor.md); on Windows and Linux only validated by CI)*
+- A versioned `aidle.json` in the repository overriding the database configuration. *(done: scripts and `copy`, only after approval; `baseBranch` and `shell` were left out)*
 - **Done when:** you can go from "create workspace" to "change reviewed" without leaving the app.
+- **State:** items done and tested on macOS. Real use still has to confirm the criterion above.
 
 ## M4: GitHub and packaging
 - Create PRs, see CI and link the PR to the workspace (via `gh`, behind the `GitHost` interface; see [ADR 0006](adr/0006-github-via-gh.md)). *(done, with merge from the UI, background merge detection and archiving from the merged PR)*

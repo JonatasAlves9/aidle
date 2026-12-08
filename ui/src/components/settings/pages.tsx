@@ -274,6 +274,9 @@ function RepositoryForm({ repo }: { repo: Repo }) {
       <Row title="Base branch" desc="What new workspaces in this repository branch from.">
         <Select label="Base branch" value={form.base} options={branches} onChange={(v) => patch({ base: v })} />
       </Row>
+      <p className="muted">
+        An <code>aidle.json</code> committed to the repository overrides the scripts and files below, once you approve it.
+      </p>
       <Row title="Setup script" desc="Runs once in every new workspace, before the agent starts." stacked>
         <TextArea label="Setup script" value={form.setup} onChange={(v) => patch({ setup: v })} />
       </Row>

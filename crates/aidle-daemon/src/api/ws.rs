@@ -126,6 +126,9 @@ async fn serve(core: Core, mut socket: WebSocket, from: Option<i64>) -> anyhow::
                             text: text.clone(),
                         },
                         ServerEvent::RoutinesChanged => ServerMessage::RoutinesChanged,
+                        ServerEvent::SectionsChanged(list) => ServerMessage::SectionsChanged {
+                            sections: list.iter().cloned().map(Into::into).collect(),
+                        },
                     },
                     Err(RecvError::Lagged(_)) => ServerMessage::Resync,
                     Err(RecvError::Closed) => break,

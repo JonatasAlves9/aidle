@@ -53,6 +53,9 @@ pub struct StartOpts {
     pub system_prompt: Option<String>,
     /// Ferramentas que não precisam de permissão (`Bash(gh pr list:*)`).
     pub allowed_tools: Vec<String>,
+    /// Pasta para rodar sob um supervisor, que sobrevive ao daemon. Só vale se o adapter
+    /// tiver um.
+    pub spool: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,26 +74,67 @@ pub enum PermissionDecision {
     },
 }
 
-/// Linha a escrever no stdin ou ordem de parar.
+/// Linha a escrever no stdin, ordem de parar ou de soltar.
 pub(crate) enum Command {
     Line(String),
     Kill,
+    /// Deixa o processo rodando para um próximo daemon reatar.
+    Detach,
 }
+
+/// Um evento e, quando é o último de uma linha da saída, até onde ela vai.
+pub(crate) type Emitted = (AgentEvent, Option<u64>);
 
 /// Pedidos de permissão ainda sem resposta: `request_id` → (input original, sugestões).
 pub(crate) type Pending = Arc<Mutex<HashMap<String, (Value, Vec<Value>)>>>;
 
 /// Handle de um processo de agente em execução.
 ///
-/// Soltar o handle mata o processo. O último evento de um processo é sempre
+/// Soltar o handle mata o processo, salvo depois de [`detach`](Self::detach). O último evento de um processo é sempre
 /// [`AgentEvent::Exited`]; depois dele [`next_event`](Self::next_event) devolve `None`.
 pub struct AgentProcess {
-    pub(crate) commands: mpsc::UnboundedSender<Command>,
-    pub(crate) events: mpsc::UnboundedReceiver<AgentEvent>,
-    pub(crate) pending: Pending,
+    commands: mpsc::UnboundedSender<Command>,
+    events: mpsc::UnboundedReceiver<Emitted>,
+    pending: Pending,
+    /// Onde anotar o que já foi tratado. Só com supervisor, que permite reatar.
+    cursor: Option<PathBuf>,
+    position: Option<u64>,
 }
 
 impl AgentProcess {
+    pub(crate) fn new(
+        commands: mpsc::UnboundedSender<Command>,
+        events: mpsc::UnboundedReceiver<Emitted>,
+        pending: Pending,
+        cursor: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            commands,
+            events,
+            pending,
+            cursor,
+            position: None,
+        }
+    }
+
+    /// O processo continua se o daemon sair?
+    pub fn detachable(&self) -> bool {
+        self.cursor.is_some()
+    }
+
+    /// Solta um processo [`detachable`](Self::detachable): os eventos acabam sem `Exited`.
+    pub fn detach(&self) {
+        let _ = self.commands.send(Command::Detach);
+    }
+
+    /// Anota que os eventos recebidos até aqui estão salvos: quem reatar não os recebe de novo.
+    pub fn commit(&self) {
+        if let (Some(path), Some(position)) = (&self.cursor, self.position) {
+            // se falhar, o pior caso é um evento repetido depois de um reinício
+            let _ = crate::spool::write_atomic(path, &position.to_string());
+        }
+    }
+
     /// Envia uma mensagem do usuário (um turno).
     pub fn send(&self, text: &str) -> Result<(), AgentError> {
         let msg = json!({"type": "user", "message": {"role": "user", "content": text}});
@@ -176,7 +220,11 @@ impl AgentProcess {
 
     /// Próximo evento, ou `None` depois de `Exited`.
     pub async fn next_event(&mut self) -> Option<AgentEvent> {
-        self.events.recv().await
+        let (event, position) = self.events.recv().await?;
+        if position.is_some() {
+            self.position = position;
+        }
+        Some(event)
     }
 
     fn write(&self, msg: Value) -> Result<(), AgentError> {

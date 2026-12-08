@@ -23,7 +23,7 @@ The result is in `src-tauri/target/release/bundle/macos/Aidle.app`; copy it to `
 - **Notifications:** the UI asks and the shell shows them (the WebView lacks the browser API). On the first one, macOS asks whether Aidle may notify you. Sounds come from the UI.
 - **System:** native folder picker when adding a repository, links in the default browser and a title bar that matches the UI theme.
 
-Daemon files: `~/.aidle/daemon.log` (output) and `~/.aidle/daemon.json` (PID and version the app started). To stop the daemon: `kill $(lsof -ti tcp:7433 -sTCP:LISTEN)`.
+Daemon files: `~/.aidle/daemon.log` (output) and `~/.aidle/daemon.json` (PID and version the app started). To stop the daemon: `kill $(lsof -ti tcp:7433 -sTCP:LISTEN)`; agents in the middle of a turn keep running, each in an `aidle-daemon __agent-host` process (`pkill -f __agent-host` ends them).
 
 `AIDLE_PORT`, `AIDLE_DATA_DIR` and `AIDLE_WORKSPACES_DIR` also apply to the app.
 

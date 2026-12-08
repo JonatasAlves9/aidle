@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
+import type { RepoConfigDto } from './generated/RepoConfigDto'
+import type { SectionDto } from './generated/SectionDto'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
 import type { WorkspaceHistoryDto } from './generated/WorkspaceHistoryDto'
 import type { AttachmentDto } from './generated/AttachmentDto'
@@ -101,6 +103,11 @@ export const api = {
   createWorkspace: (body: CreateWorkspaceBody) => request<WorkspaceDto>('POST', '/workspaces', body),
   setStatus: (ws: string, status: WorkspaceDto['status']) =>
     request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { status }),
+  setSection: (ws: string, sectionId: string | null) =>
+    request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { sectionId }),
+  createSection: (name: string) => request<SectionDto>('POST', '/sections', { name }),
+  renameSection: (section: string, name: string) => request<void>('PATCH', `/sections/${id(section)}`, { name }),
+  deleteSection: (section: string) => request<void>('DELETE', `/sections/${id(section)}`),
   retrySetup: (ws: string) => request<WorkspaceDto>('POST', `/workspaces/${id(ws)}/retry-setup`),
   continueWorkspace: (ws: string) => request<ContinueResponse>('POST', `/workspaces/${id(ws)}/continue`),
   archive: (ws: string, force: boolean) => request<ArchiveResponse>('POST', `/workspaces/${id(ws)}/archive`, { force }),
@@ -153,6 +160,9 @@ export const terminals = {
     request<TerminalDto>('POST', `${ws(workspace)}/terminals`, { kind }),
   remove: (terminal: string) => request<void>('DELETE', `/terminals/${id(terminal)}`),
   stop: (terminal: string) => request<void>('POST', `/terminals/${id(terminal)}/stop`),
+  config: (workspace: string) => request<RepoConfigDto>('GET', `${ws(workspace)}/config`),
+  trustConfig: (workspace: string, content: string) =>
+    request<RepoConfigDto>('POST', `${ws(workspace)}/config/trust`, { content }),
   setupLog: (workspace: string) => request<SetupLogDto>('GET', `${ws(workspace)}/setup-log`),
   socket: (terminal: string) => socketUrl(`/terminals/${id(terminal)}/ws`),
 }

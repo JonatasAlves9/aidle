@@ -13,6 +13,7 @@ mod migrate;
 mod model;
 mod repositories;
 mod routines;
+mod sections;
 mod sessions;
 mod workspaces;
 
