@@ -59,7 +59,7 @@ impl From<HostError> for CoreError {
 impl From<AgentError> for CoreError {
     fn from(e: AgentError) -> Self {
         match e {
-            AgentError::InvalidArgument(_) => Self::Invalid(e.to_string()),
+            AgentError::InvalidArgument(_) | AgentError::Command(_) => Self::Invalid(e.to_string()),
             AgentError::UnknownPermissionRequest(_) => Self::NotFound(e.to_string()),
             other => Self::Agent(other),
         }

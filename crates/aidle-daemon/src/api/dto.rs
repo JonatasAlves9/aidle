@@ -3,6 +3,7 @@
 //! Formatos de entrada e saída da API. Os testes geram os tipos TypeScript correspondentes em
 //! `ui/src/api/generated/` (ts-rs): ao mudar algo aqui, rode `cargo test` e versione o resultado.
 
+use crate::catalog::LimitsDto;
 use crate::repo_config::RepoConfig;
 use std::collections::BTreeMap;
 
@@ -400,6 +401,16 @@ pub enum ServerMessage {
     /// Texto parcial; não é gravado nem tem id.
     #[serde(rename = "session.delta", rename_all = "camelCase")]
     SessionDelta { session_id: String, text: String },
+    /// Uso no meio de um turno; não é gravado.
+    #[serde(rename = "session.usage", rename_all = "camelCase")]
+    SessionUsage {
+        session_id: String,
+        #[ts(type = "number | null")]
+        context_tokens: Option<u64>,
+        #[ts(type = "number | null")]
+        context_window: Option<u64>,
+        limits: Option<LimitsDto>,
+    },
     /// O cliente ficou para trás: refaça o snapshot por REST.
     #[serde(rename = "resync")]
     Resync,

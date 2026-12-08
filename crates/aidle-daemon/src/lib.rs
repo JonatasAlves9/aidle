@@ -5,6 +5,7 @@
 mod api;
 mod attachments;
 mod bus;
+mod catalog;
 mod config;
 mod core;
 mod editors;

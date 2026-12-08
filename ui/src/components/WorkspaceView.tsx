@@ -279,7 +279,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
             {/* Escondido, não desmontado: o rascunho e a rolagem continuam lá. */}
             <div className="chat-body" hidden={!!file}>
               <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />
-              {state.settings.showUsage && <UsageBar session={session} />}
+              {state.settings.showUsage && <UsageBar workspaceId={workspace.id} session={session} />}
               <Composer key={`c-${workspace.id}`} workspaceId={workspace.id} session={session} />
             </div>
           </section>

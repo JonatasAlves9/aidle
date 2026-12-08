@@ -40,6 +40,9 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `POST /workspaces/{id}/archive` | `{force?}` (optional) | `{workspace, warning}`; `409` with uncommitted changes and no `force` |
 | `GET /editors` | | `EditorDto[]`: editors installed on this machine, plus the file manager |
 | `POST /workspaces/{id}/open` | `OpenWorkspaceBody` | opens the worktree in the editor (only ids from `GET /editors`) |
+| `GET /workspaces/{id}/catalog?refresh=` | | `CatalogDto`: commands and skills, agents, MCP servers, account limits and login type |
+| `POST /workspaces/{id}/mcp` | `McpServerBody` | `204`; saves the server in Claude Code (`user` or `local` scope) |
+| `DELETE /workspaces/{id}/mcp/{name}?scope=` | | `204` |
 | `GET /workspaces/{id}/changes` | | `ChangeDto[]`: everything that differs from the base, committed or not, plus new files |
 | `GET /workspaces/{id}/diff?path=` | | `FileDiffDto`: unified diff of one file |
 | `GET /workspaces/{id}/files` | | `string[]`: worktree files (git-ignored ones are left out) |
@@ -75,6 +78,8 @@ Archiving removes the worktree and **keeps the branch**.
 
 **Effort** (`effort`) is `low`, `medium`, `high`, `xhigh` or `max`; empty uses the Claude Code default.
 
+**Catalog and MCP:** the daemon starts a `claude` just to ask (`initialize`, `mcp_status` and `get_usage`), sending nothing to the model, and keeps the answer for 60 s. It answers as soon as commands are known; while MCP servers are still connecting, `complete` is `false` and asking again returns the newer state. The user's session start hooks run during that query. The answer leaves out server configuration, which may hold secrets. Adding and removing go through `claude mcp`; the server JSON is passed as an argument, so headers and variables show in the process list while it runs. After a change, idle agents are stopped and resume with `--resume` on the next message.
+
 ## WebSocket
 
 `GET /ws?token=…&lastEventId=…`. Only the daemon sends (`ServerMessage`); commands go over REST.
@@ -94,6 +99,8 @@ Archiving removes the worktree and **keeps the branch**.
 **Reconnection:** open with `lastEventId=<last seen>`; session events stored after it are replayed (up to 5000, otherwise `resync`). Since `*.updated` is not stored, fetch `/snapshot` again.
 
 **Streaming:** build the text from `session.delta` and replace it with the `assistant_message` when it arrives.
+
+`session.usage` (`{sessionId, contextTokens, contextWindow, limits}`) is the usage of a turn in progress. Like `session.delta`, it is not stored; the final `usage` event replaces it.
 
 ## Pull requests
 

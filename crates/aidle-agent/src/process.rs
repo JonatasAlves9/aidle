@@ -20,6 +20,8 @@ pub enum AgentError {
     InvalidArgument(String),
     #[error("unknown or already answered permission request: {0}")]
     UnknownPermissionRequest(String),
+    #[error("{0}")]
+    Command(String),
     #[error("the agent process has already exited")]
     ProcessGone,
 }
@@ -72,6 +74,13 @@ pub enum PermissionDecision {
     Deny {
         message: Option<String>,
     },
+}
+
+/// Pergunta o tamanho da janela de contexto, que sem isso só viria no fim do turno.
+pub(crate) fn context_request() -> String {
+    let request = json!({"type": "control_request", "request_id": "aidle-context",
+        "request": {"subtype": "get_context_usage"}});
+    format!("{request}\n")
 }
 
 /// Linha a escrever no stdin, ordem de parar ou de soltar.

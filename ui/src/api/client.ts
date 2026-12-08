@@ -3,6 +3,9 @@
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { RepoConfigDto } from './generated/RepoConfigDto'
 import type { SectionDto } from './generated/SectionDto'
+import type { CatalogDto } from './generated/CatalogDto'
+import type { McpScopeDto } from './generated/McpScopeDto'
+import type { McpServerBody } from './generated/McpServerBody'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
 import type { WorkspaceHistoryDto } from './generated/WorkspaceHistoryDto'
 import type { AttachmentDto } from './generated/AttachmentDto'
@@ -152,6 +155,14 @@ export const worktree = {
   files: (workspace: string) => request<string[]>('GET', `${ws(workspace)}/files`),
   file: (workspace: string, path: string) => request<FileContentDto>('GET', `${ws(workspace)}/file${at(path)}`),
   artifacts: (workspace: string) => request<ArtifactDto[]>('GET', `${ws(workspace)}/artifacts`),
+}
+
+export const catalogs = {
+  get: (workspace: string, refresh: boolean) =>
+    request<CatalogDto>('GET', `${ws(workspace)}/catalog?refresh=${refresh}`),
+  addMcp: (workspace: string, body: McpServerBody) => request<void>('POST', `${ws(workspace)}/mcp`, body),
+  removeMcp: (workspace: string, name: string, scope: McpScopeDto) =>
+    request<void>('DELETE', `${ws(workspace)}/mcp/${id(name)}?scope=${scope}`),
 }
 
 export const terminals = {

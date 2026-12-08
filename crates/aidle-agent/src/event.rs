@@ -89,6 +89,11 @@ pub enum AgentEvent {
     },
     /// A conversa recomeçou do zero (`/clear`). O id para `--resume` muda no próximo `Started`.
     ContextCleared,
+    /// Uso no meio de um turno; os números finais vêm no `TurnFinished`.
+    Progress {
+        context: ContextUsage,
+        limits: Option<RateLimits>,
+    },
     /// Pedaço de texto em streaming; a mensagem completa chega depois em `AssistantMessage`.
     TextDelta {
         text: String,

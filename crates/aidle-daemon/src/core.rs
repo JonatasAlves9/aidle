@@ -8,6 +8,7 @@ use aidle_host::{GhCli, GitHost};
 use aidle_store::{Store, StoreError};
 
 use crate::bus::Bus;
+use crate::catalog::Catalogs;
 use crate::config::Config;
 use crate::error::{CoreError, Result};
 use crate::sessions::Live;
@@ -26,6 +27,8 @@ pub struct Inner {
     pub(crate) terminals: Terminals,
     /// Uma execução de rotina começa de cada vez.
     pub(crate) routine_start: tokio::sync::Mutex<()>,
+    /// Catálogo do agente por worktree.
+    pub(crate) catalogs: Catalogs,
 }
 
 /// O núcleo do daemon: store, git, agente e bus. Barato de clonar (é um `Arc`).
@@ -56,6 +59,7 @@ impl Core {
                 live: Live::default(),
                 terminals: Terminals::default(),
                 routine_start: Default::default(),
+                catalogs: Default::default(),
             }),
         }
     }

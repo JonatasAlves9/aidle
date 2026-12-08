@@ -28,7 +28,7 @@ use tokio::sync::mpsc;
 
 use crate::event::AgentEvent;
 use crate::normalize::Normalizer;
-use crate::process::{AgentError, AgentProcess, Command, Emitted, Pending};
+use crate::process::{AgentError, AgentProcess, Command, Emitted, Pending, context_request};
 
 /// Primeiro argumento que põe um executável no papel de supervisor.
 pub const HOST_ARG: &str = "__agent-host";
@@ -153,6 +153,7 @@ fn watch(
     let dir = dir.to_path_buf();
     let cursor = dir.join("consumed");
     let mut reader = Reader {
+        input: dir.join("in.jsonl"),
         output: dir.join("out.jsonl"),
         normalizer: Normalizer::default(),
         offset: 0,
@@ -217,6 +218,7 @@ fn watch(
 
 /// Transforma a saída do agente em eventos, uma vez cada linha.
 struct Reader {
+    input: PathBuf,
     output: PathBuf,
     normalizer: Normalizer,
     offset: u64,
@@ -251,6 +253,13 @@ impl Reader {
             }
             if seen {
                 continue;
+            }
+            // no começo do turno: o tamanho da janela
+            if events
+                .iter()
+                .any(|e| matches!(e, AgentEvent::Started { .. }))
+            {
+                let _ = append(&self.input, &context_request());
             }
             let last = events.pop();
             for ev in events {

@@ -15,6 +15,7 @@ use super::AppState;
 use super::dto::*;
 use super::error::{ApiError, ApiResult};
 use crate::attachments::AttachmentDto;
+use crate::catalog::{CatalogDto, McpScopeDto, McpServerBody};
 use crate::core::Core;
 use crate::editors::{EditorDto, OpenWorkspaceBody};
 use crate::error::CoreError;
@@ -364,6 +365,45 @@ pub async fn archive_workspace(
         workspace: out.workspace.into(),
         warning: out.warning,
     }))
+}
+
+// ── catálogo do agente ──────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct CatalogQuery {
+    #[serde(default)]
+    refresh: bool,
+}
+
+pub async fn workspace_catalog(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<CatalogQuery>, QueryRejection>,
+) -> ApiResult<Json<CatalogDto>> {
+    Ok(Json(st.core.workspace_catalog(&id, q?.0.refresh).await?))
+}
+
+pub async fn add_mcp_server(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<McpServerBody>,
+) -> ApiResult<StatusCode> {
+    st.core.add_mcp_server(&id, body(b)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct McpScopeQuery {
+    scope: McpScopeDto,
+}
+
+pub async fn remove_mcp_server(
+    State(st): State<AppState>,
+    Path((id, name)): Path<(String, String)>,
+    q: Result<Query<McpScopeQuery>, QueryRejection>,
+) -> ApiResult<StatusCode> {
+    st.core.remove_mcp_server(&id, &name, q?.0.scope).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ── sessões ─────────────────────────────────────────────────────────────────────────────

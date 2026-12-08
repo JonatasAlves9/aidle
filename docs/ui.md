@@ -20,8 +20,11 @@ Deep links: `#/` (Overview), `#/workspace/<id>` and `#/settings/<section>`. `?th
 | Pick model (with search) and effort | selector in the corner of the message field |
 | Turn on Plan mode (⇧Tab), Accept edits or Auto (Claude Code approves what it considers safe); with none, the agent asks before acting | "+" in the message field |
 | Attach files and images (up to 10 MB each): "+", ⌘U, paste or drag | message field |
-| See Claude Code's MCP servers, their status and tool count (as of the start of the last turn) | blocks icon in the message field |
-| See context used, session tokens and cost, the account's 5h and 7d limits and the login type | ring in the message field, which opens the panel above it (updates at the end of each turn) |
+| Use Claude Code's commands and skills: `/` at the start of the message opens the list (arrows, Enter or Tab) | message field, or "+" |
+| Mention a worktree file or an agent: `@` anywhere in the message | message field, or "+" |
+| Bring back messages already sent in the session: arrow up on an empty field | message field |
+| See MCP servers, their status and tool count; add (HTTP, SSE or local command) and remove `user` and `local` ones; copy the sign-in command for those that need it | blocks icon in the message field |
+| See context used, session tokens and cost, the account's 5h and 7d limits and the login type | ring in the message field, which opens the panel above it (limits and login show before the first turn; context and limits update during a turn; tokens and cost at its end) |
 | Free up context: summarize the conversation (`/compact`) or start over (`/clear`) | Context column of that panel |
 | Allow once, deny, or allow the suggested rule until the session ends | card in the chat, or Overview → "Needs you" |
 | Approve a plan (the session leaves Plan mode) or ask to keep planning | card in the chat |

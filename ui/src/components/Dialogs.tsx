@@ -8,6 +8,7 @@ import { NEW_SESSION, plural } from '../state/format'
 import { useBranches } from '../state/useBranches'
 import { useSubmit } from '../state/useSubmit'
 import { Actions, Modal } from './dialog'
+import { AddMcpServer } from './Mcp'
 import { MergePr } from './PrDialogs'
 import { RoutineDialog } from './RoutineDialog'
 
@@ -210,6 +211,7 @@ export function Dialogs() {
   const { state } = useStore()
   const { dialog } = state
   if (!dialog) return null
+  if (dialog.type === 'add-mcp') return <AddMcpServer workspaceId={dialog.workspaceId} />
   if (dialog.type === 'repository') return <AddRepository />
   if (dialog.type === 'routine') return <RoutineDialog routine={dialog.routine} />
   if (dialog.type === 'archive') return <Archive workspaceId={dialog.workspaceId} />
