@@ -24,6 +24,8 @@ import { FileIcon } from './FileIcon'
 import { FileView } from './FileView'
 import { OpenInEditor } from './OpenInEditor'
 import { PrView } from './PrView'
+import { needsApproval, useRepoConfig } from '../state/repoConfig'
+import { ApproveConfig } from './RepoConfig'
 import { ReviewSidebar } from './ReviewSidebar'
 import { NavControls, TitleBar } from './TitleBar'
 import { UsageBar } from './UsageBar'
@@ -32,6 +34,8 @@ function SetupView({ workspace }: { workspace: Workspace }) {
   const { actions } = useStore()
   const { setup } = workspace
   const failed = workspace.state === 'failed'
+  const { config, error, trust } = useRepoConfig(workspace.id, workspace.state)
+  const approval = failed && needsApproval(config) ? config : null
   return (
     <div className="canvas">
       <section className="card setup-card" aria-labelledby="setup-h">
@@ -64,7 +68,15 @@ function SetupView({ workspace }: { workspace: Workspace }) {
           })}
         </ol>
         {failed && setup.failureReason && <div className="setup-error">{setup.failureReason}</div>}
-        {failed && (
+        {approval && (
+          <ApproveConfig
+            file={approval.file}
+            label="Approve and retry"
+            onApprove={() => trust(approval.file, () => actions.retrySetup(workspace.id))}
+          />
+        )}
+        {error && <p className="form-error">{error}</p>}
+        {failed && !approval && (
           <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
             <button className="btn btn--primary" onClick={() => actions.retrySetup(workspace.id)}>
               Retry setup

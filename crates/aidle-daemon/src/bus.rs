@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use std::sync::Arc;
 
-use aidle_store::{Session, SessionEvent, Workspace};
+use aidle_store::{Section, Session, SessionEvent, Workspace};
 use tokio::sync::broadcast;
 
 /// Eventos internos, repassados a cada cliente WebSocket.
@@ -17,6 +17,8 @@ pub enum ServerEvent {
     SessionDelta { session_id: String, text: String },
     /// Rotinas ou execuções mudaram: o cliente busca a lista de novo.
     RoutinesChanged,
+    /// Seções criadas, renomeadas ou excluídas: a lista nova inteira.
+    SectionsChanged(Vec<Section>),
 }
 
 /// Fan-out em memória. Quem fica para trás perde eventos (`RecvError::Lagged`) e deve refazer

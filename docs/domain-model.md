@@ -13,7 +13,7 @@ Section 1─* Workspace
 
 - **Project** (optional, V2): groups several repositories.
 - **Repository**: local path, remote, default branch, scripts and files to copy.
-- **Workspace**: a worktree with its own branch. It has a `status` (board column: `backlog`, `in_progress`, `review`, `done`), chosen by the user, and a `state` (worktree lifecycle: `creating`, `ready`, `failed`, `archived`), controlled by the daemon. Archived is a `state`, not a `status`. Sidebar sections come in M3.
+- **Workspace**: a worktree with its own branch. It has a `status` (board column: `backlog`, `in_progress`, `review`, `done`), chosen by the user, and a `state` (worktree lifecycle: `creating`, `ready`, `failed`, `archived`), controlled by the daemon. Archived is a `state`, not a `status`. The sidebar section is a separate, optional grouping.
 - **Session**: an agent running in a workspace. State: `idle`, `running`, `waiting_for_user`, `failed`, `archived`.
 - **SessionEvent**: normalized append-only log (types below).
 - **Terminal**: a PTY attached to a workspace (kind: `shell`, `setup`, `run`).
@@ -26,7 +26,7 @@ Section 1─* Workspace
 
 The source of truth is `crates/aidle-store/migrations/`; the block below is the original draft. **Differences in what is implemented:**
 
-- `pull_request_links` arrived in migration `0004`; the current PR is the one linked last. `sections`, `terminals` and `diff_comments` do not exist yet (terminals live only in the daemon's memory, and diff comments only in the UI until sent). So `workspaces.section_id` does not exist either.
+- `pull_request_links` arrived in migration `0004`; the current PR is the one linked last. `terminals` and `diff_comments` do not exist yet (terminals live only in the daemon's memory, and diff comments only in the UI until sent). `sections` and `workspaces.section_id` arrived in `0010`, without `position`: they are ordered by creation.
 - `workspaces`: `UNIQUE (repository_id, name)` (the UI uses the name as a route); `CHECK` on `status` and `state`; new columns `setup_step` (creation steps already done, to resume where it failed) and `failed_step` (name of the failed step).
 - `sessions`: `CHECK` on `permission_mode` and `state`.
 - `routines` and `routine_runs` arrived in migration `0006` (see [api.md](api.md#routines)).
@@ -143,7 +143,7 @@ CREATE TABLE pull_request_links (
 | `status` | `state` (`cancelled`, `interrupted`) |
 | `error` | `message` |
 
-- `expired` marks a request left unanswered because the agent process died (cancel, crash or daemon restart): the agent resumed with `--resume` no longer sees it.
+- `expired` marks a request left unanswered because the agent process died (cancel, crash or machine restart): the agent resumed with `--resume` no longer sees it.
 - A permission decision is an event of its own, so the UI can rebuild "allowed/denied" after reloading.
 - Streaming text deltas are **not stored** one by one: they go over the WebSocket (`session.delta`), and the full message follows as `assistant_message`. If the turn is interrupted first (Stop or agent crash), the daemon stores what had arrived. A daemon restart loses the partial text.
 - History (`GET /history`) sums the `usage` events per session (`session_metrics` view). Deleting a session erases the conversation and keeps the numbers in `deleted_session_metrics`. Continuing in a workspace marks the old PR as `unlinked` without deleting it.
@@ -154,7 +154,7 @@ CREATE TABLE pull_request_links (
 
 **Workspace.state:** `creating → ready → archived`, plus `creating → failed` and `failed → creating` (retry). Creation runs in steps (worktree, copy, setup): `setup_step` counts the finished ones, and `failed_step` and `failure_reason` say where and why it stopped. Archiving a workspace archives its sessions.
 
-**Session.state:** `idle ⇄ running`, `running → waiting_for_user` (permission or question), `running → failed`, any `→ archived`. When the daemon starts, `running` and `waiting_for_user` go back to `idle` (no live process remains; the conversation continues with `--resume`).
+**Session.state:** `idle ⇄ running`, `running → waiting_for_user` (permission or question), `running → failed`, any `→ archived`. When the daemon starts, a `running` or `waiting_for_user` session is reattached to its agent's supervisor; without one it goes back to `idle` (the conversation continues with `--resume`).
 
 **Names in the UI:** the UI shows `waiting_for_user` as "Waiting for you", and the `accept-edits` permission mode maps to `acceptEdits` in the Claude Code CLI (`auto` is the same in both). The mapping happens at the edges (API and adapter).
 

@@ -40,6 +40,8 @@ Deep links: `#/` (Overview), `#/workspace/<id>` and `#/settings/<section>`. `?th
 | Change the workspace status; archive (with extra confirmation if there are uncommitted changes) | workspace header |
 | Hear a sound and get a notification when an agent finishes or needs you (different sounds; interrupting a turn does not notify) | Settings → General |
 | Setup, run and archive scripts, files to copy, base branch; remove a repository | Settings → repository |
+| Approve the branch's `aidle.json`, reading the whole file, before its scripts run | setup screen and dock → Run and Setup |
+| Group workspaces into your own sections: create, rename, delete, collapse, and drag workspaces in and out (or use the move menu on the item); without a section they are grouped by status, and dropping on a status group sets it | sidebar |
 | Collapse the sidebar (⌘B) and right panel (⌥⌘B); the choice is remembered | panel icons in the top bar |
 | Go back and forward between screens (⌘[ and ⌘]) | arrows in the top bar |
 

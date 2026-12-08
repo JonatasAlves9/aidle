@@ -51,6 +51,11 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/snapshot", get(r::snapshot))
         .route("/ws", get(ws::handler))
         .route("/history", get(r::history))
+        .route("/sections", post(r::create_section))
+        .route(
+            "/sections/{id}",
+            patch(r::rename_section).delete(r::delete_section),
+        )
         .route("/routines", get(r::list_routines).post(r::create_routine))
         .route(
             "/routines/{id}",
@@ -98,6 +103,11 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/workspaces/{id}/pr/push", post(r::push_pull_request))
         .route("/workspaces/{id}/pr/merge", post(r::merge_pull_request))
         .route("/workspaces/{id}/setup-log", get(r::setup_log))
+        .route("/workspaces/{id}/config", get(r::workspace_config))
+        .route(
+            "/workspaces/{id}/config/trust",
+            post(r::trust_workspace_config),
+        )
         .route(
             "/workspaces/{id}/terminals",
             get(r::list_terminals).post(r::create_terminal),

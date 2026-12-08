@@ -123,10 +123,27 @@ A prompt with a schedule (local `HH:MM` and weekdays, 0 = Monday). Each run crea
 
 Terminals live only in the daemon's memory: restarting it ends them all. At most 12 per workspace, and archiving the workspace closes its terminals.
 
+## Sections
+
+| Route | Body | Response |
+|---|---|---|
+| `POST /sections` | `{ name }` (1 to 60 characters, unique) | `201` `SectionDto` |
+| `PATCH /sections/{id}` | `{ name }` | `204` |
+| `DELETE /sections/{id}` | | `204`; its workspaces end up without a section |
+
+Moving is `PATCH /workspaces/{id}` with `sectionId` (`null` removes it). `/snapshot` includes `sections`, and every change sends `sections.changed` with the whole list.
+
+## `aidle.json`
+
+| Route | Body | Response |
+|---|---|---|
+| `GET /workspaces/{id}/config` | | `RepoConfigDto`: the file content, whether it is approved, the read error and the setup and run scripts in effect |
+| `POST /workspaces/{id}/config/trust` | `TrustConfigBody`: the reviewed content | `RepoConfigDto`; `409` if the file changed since the review |
+
 ## Known limitations
 
 - Terminals have only been tested on Unix; Windows ConPTY is not validated yet.
 - Permission requests have no timeout: the agent waits for a reply, a cancel or the end of the process.
-- Restarting the daemon ends the agents. The conversation continues with `--resume` on the next message.
+- A turn in progress survives a daemon restart ([ADR 0008](adr/0008-agent-supervisor.md)); idle agents exit, and the conversation continues with `--resume`. Terminals do not survive. A reattached routine run is not archived on its own when it ends with `[nothing-to-do]`.
 - A second instance on the **same port** fails to start. Two instances on different ports over the same data directory are not detected.
 - No limit on concurrent agents. One `claude` process stays alive per used session until it is cancelled, archived or the daemon exits.

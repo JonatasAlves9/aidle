@@ -243,6 +243,11 @@ export type Actions = {
   /** O campo de mensagem já pegou os anexos que o esperavam. */
   takeHandoff: (workspaceId: string) => void
   retrySetup: (workspaceId: string) => void
+  setSection: (workspaceId: string, sectionId: string | null) => void
+  /** Cria a seção; com um workspace, já o move para ela. */
+  addSection: (workspaceId: string | null, name: string) => Promise<void>
+  renameSection: (sectionId: string, name: string) => Promise<void>
+  deleteSection: (sectionId: string) => void
   // As próximas rejeitam em caso de erro: o formulário que chamou mostra a mensagem.
   createWorkspace: (body: CreateWorkspaceBody) => Promise<void>
   archiveWorkspace: (workspaceId: string, force: boolean) => Promise<void>
@@ -486,6 +491,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setEffort: (sessionId, effort) => patchSession(sessionId, { effort: effort || null }),
       setStatus: (workspaceId, status) =>
         void api.setStatus(workspaceId, status).then((w) => data((d) => upsertWorkspace(d, w)), fail),
+      setSection: (workspaceId, sectionId) =>
+        void api.setSection(workspaceId, sectionId).then((w) => data((d) => upsertWorkspace(d, w)), fail),
+      // A lista de seções chega pelo WebSocket (`sections.changed`).
+      addSection: async (workspaceId, name) => {
+        const section = await api.createSection(name)
+        if (!workspaceId) return
+        const w = await api.setSection(workspaceId, section.id)
+        data((d) => upsertWorkspace(d, w))
+      },
+      renameSection: (sectionId, name) => api.renameSection(sectionId, name),
+      deleteSection: (sectionId) => void api.deleteSection(sectionId).catch(fail),
       continueWorkspace: async (workspaceId) => {
         try {
           const number = stateRef.current.pulls[workspaceId]?.pr?.number

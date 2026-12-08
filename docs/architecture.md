@@ -115,9 +115,9 @@ This is what lets one agent delegate work to other workspaces.
 
 ## Per-repository configuration
 
-> **Today the configuration lives only in the database** (`repositories` table, edited through the API and the Settings screen). The versioned file below is planned as a layer that overrides the database; the daemon does not read it yet.
+The configuration lives in the database (`repositories` table, edited through the API and the Settings screen). A versioned `aidle.json` at the repository root overrides the fields it defines; the daemon reads it from the worktree, so the version of the branch in use applies.
 
-A versioned file at the repository root (tentative name `aidle.json`):
+**Approval:** the file defines commands and the branch may come from someone else, so the daemon only uses it after the user approves that exact content (`trusted_configs`, per repository). Without approval, or with an invalid file, workspace creation and the setup and run scripts stop; archiving still works, with the database script. Approval covers the text of `aidle.json`, not the scripts it calls.
 
 ```json
 {
@@ -126,8 +126,7 @@ A versioned file at the repository root (tentative name `aidle.json`):
     "run": "pnpm dev --port $PORT",
     "archive": ""
   },
-  "copy": [".env", ".env.local"],
-  "baseBranch": "main"
+  "copy": [".env", ".env.local"]
 }
 ```
 

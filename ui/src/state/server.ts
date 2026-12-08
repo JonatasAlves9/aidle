@@ -2,10 +2,11 @@
 // O que o daemon sabe, espelhado no cliente. Funções puras: snapshot + mensagens do WebSocket.
 import type { ServerMessage } from '../api/generated/ServerMessage'
 import type { SnapshotDto } from '../api/generated/SnapshotDto'
-import type { Repository, Session, SessionEvent, Workspace } from '../types'
+import type { Repository, Section, Session, SessionEvent, Workspace } from '../types'
 
 export type ServerData = {
   repositories: Repository[]
+  sections: Section[]
   workspaces: Workspace[]
   sessions: Record<string, Session>
   /** Eventos por sessão, em ordem de id. Incompletos até o histórico ser carregado. */
@@ -16,7 +17,7 @@ export type ServerData = {
   routinesRev: number
 }
 
-export const emptyData: ServerData = { repositories: [], workspaces: [], sessions: {}, events: {}, live: {}, routinesRev: 0 }
+export const emptyData: ServerData = { repositories: [], sections: [], workspaces: [], sessions: {}, events: {}, live: {}, routinesRev: 0 }
 
 /** Junta duas listas de eventos; o mesmo evento pode chegar por REST e pelo WebSocket. */
 function merge(current: SessionEvent[], incoming: SessionEvent[]): SessionEvent[] {
@@ -34,6 +35,7 @@ export function fromSnapshot(data: ServerData, snapshot: SnapshotDto): ServerDat
   return {
     ...data,
     repositories: snapshot.repositories,
+    sections: snapshot.sections,
     workspaces: snapshot.workspaces,
     sessions: Object.fromEntries(snapshot.sessions.map((s) => [s.id, s])),
     live: {},
@@ -89,6 +91,8 @@ export function upsertSession(data: ServerData, session: Session): ServerData {
 
 export function applyMessage(data: ServerData, message: ServerMessage): ServerData {
   switch (message.type) {
+    case 'sections.changed':
+      return { ...data, sections: message.sections }
     case 'routines.changed':
       return { ...data, routinesRev: data.routinesRev + 1 }
     case 'workspace.updated':

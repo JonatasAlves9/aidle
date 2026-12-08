@@ -60,6 +60,10 @@ enum SessionCmd {
         effort: Option<String>,
         mode: Option<AgentPermissionMode>,
     },
+    /// O daemon vai sair: solta o agente no meio de um turno, encerra o ocioso.
+    Shutdown {
+        ack: oneshot::Sender<()>,
+    },
     /// Mata o processo. `announce` grava o evento "cancelado" se havia um turno em andamento.
     Kill {
         announce: bool,
@@ -271,6 +275,7 @@ impl Core {
                 model: session.model.clone(),
                 effort: session.effort.clone(),
                 permission_mode: agent_mode(session.permission_mode),
+                spool: Some(self.spool_dir(id)),
                 resume: session.agent_session_id.clone(),
                 partial_messages: true,
                 system_prompt: routine.as_ref().map(|r| system_prompt(r.mode)),
@@ -298,6 +303,7 @@ impl Core {
                 registered: true,
                 saw_started: false,
                 known_agent_id: session.agent_session_id,
+                reattached: false,
             };
             tokio::spawn(actor.run());
         }
@@ -373,41 +379,130 @@ impl Core {
         Ok(())
     }
 
-    /// Desligamento: encerra todos os agentes. O estado no banco é acertado na próxima partida
-    /// (`reconcile_sessions`).
+    fn spool_dir(&self, session_id: &str) -> PathBuf {
+        self.config.data_dir.join("agents").join(session_id)
+    }
+
+    /// Desligamento: agentes no meio de um turno continuam, para o próximo daemon reatar
+    /// (`reconcile_sessions`); os ociosos saem, e a conversa volta com `--resume`.
     pub async fn shutdown_sessions(&self) {
-        let ids: Vec<String> = self
+        let senders: Vec<_> = self
             .live
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .keys()
-            .cloned()
+            .values()
+            .map(|l| l.tx.clone())
             .collect();
-        for id in ids {
-            self.kill_live(&id, false).await;
+        for tx in senders {
+            let (ack, rx) = oneshot::channel();
+            if tx.send(SessionCmd::Shutdown { ack }).is_ok() {
+                let _ = tokio::time::timeout(KILL_TIMEOUT, rx).await;
+            }
         }
     }
 
-    /// Partida do daemon: sessões `running` ou `waiting_for_user` não têm mais processo. Voltam
-    /// a `idle`, registram a interrupção e expiram os pedidos de permissão que ficaram abertos
-    /// (o agente retomado não os enxerga mais: ver `docs/spikes/m1-claude-stream.md`).
+    /// Partida do daemon. Uma sessão `running` ou `waiting_for_user` com supervisor é reatada.
+    /// Sem ele não há mais processo: volta a `idle`, registra a interrupção e expira os pedidos
+    /// de permissão que ficaram abertos (o agente retomado não os enxerga mais: ver
+    /// `docs/spikes/m1-claude-stream.md`). Devolve quantas sessões estavam no meio de um turno.
     pub async fn reconcile_sessions(&self) -> Result<usize> {
-        let affected = self.db(|s| s.reset_live_sessions()).await?;
-        for s in &affected {
-            for req in self.pending_permissions(&s.id).await? {
-                let payload = json!({"requestId": req.payload["requestId"], "decision": "expired"});
-                self.emit(&s.id, EventType::PermissionResolved, payload)
-                    .await?;
+        let busy: Vec<Session> = self
+            .list_all_sessions()
+            .await?
+            .into_iter()
+            .filter(|s| {
+                matches!(
+                    s.state,
+                    SessionState::Running | SessionState::WaitingForUser
+                )
+            })
+            .collect();
+        let total = busy.len();
+        for s in busy {
+            let open: Vec<String> = self
+                .pending_permissions(&s.id)
+                .await?
+                .iter()
+                .filter_map(|r| r.payload["requestId"].as_str().map(String::from))
+                .collect();
+            match self.agent.attach(&self.spool_dir(&s.id), &open) {
+                Some(process) => self.adopt(s, process, open),
+                None => self.interrupt(&s.id, open).await?,
             }
-            self.emit(
-                &s.id,
-                EventType::Status,
-                json!({"state": "interrupted", "reason": "daemon_restarted"}),
-            )
-            .await?;
-            self.bus.publish(ServerEvent::SessionUpdated(s.clone()));
         }
-        Ok(affected.len())
+        self.stop_leftover_agents().await;
+        Ok(total)
+    }
+
+    /// Volta a acompanhar um turno que um daemon anterior deixou rodando.
+    fn adopt(&self, session: Session, process: AgentProcess, open: Vec<String>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let entry = LiveSession {
+            tx,
+            busy: true,
+            stale: false,
+        };
+        self.live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(session.id.clone(), entry);
+        let actor = Actor {
+            core: self.clone(),
+            session_id: session.id,
+            resumed: None,
+            process,
+            rx,
+            turn_open: true,
+            pending: open.into_iter().collect(),
+            partial: String::new(),
+            kill: None,
+            acks: vec![],
+            registered: true,
+            saw_started: true,
+            known_agent_id: session.agent_session_id,
+            reattached: true,
+        };
+        tokio::spawn(actor.run());
+    }
+
+    async fn interrupt(&self, id: &str, open: Vec<String>) -> Result<()> {
+        self.expire(id, open).await?;
+        let payload = json!({"state": "interrupted", "reason": "daemon_restarted"});
+        self.emit(id, EventType::Status, payload).await?;
+        self.set_session_state(id, SessionState::Idle).await?;
+        Ok(())
+    }
+
+    async fn expire(&self, id: &str, requests: impl IntoIterator<Item = String>) -> Result<()> {
+        for request_id in requests {
+            let payload = json!({"requestId": request_id, "decision": "expired"});
+            self.emit(id, EventType::PermissionResolved, payload)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Supervisores sem turno a acompanhar (um daemon que caiu com o agente ocioso).
+    async fn stop_leftover_agents(&self) {
+        let Ok(entries) = std::fs::read_dir(self.config.data_dir.join("agents")) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let id = entry.file_name().to_string_lossy().into_owned();
+            let adopted = self
+                .live
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains_key(&id);
+            if adopted {
+                continue;
+            }
+            if let Some(mut process) = self.agent.attach(&entry.path(), &[]) {
+                process.cancel();
+                let drain = async { while process.next_event().await.is_some() {} };
+                let _ = tokio::time::timeout(KILL_TIMEOUT, drain).await;
+            }
+        }
     }
 
     // ── gravação e publicação ───────────────────────────────────────────────────────────
@@ -462,6 +557,8 @@ struct Actor {
     acks: Vec<oneshot::Sender<()>>,
     /// Ainda estamos no registro de sessões vivas.
     registered: bool,
+    /// O processo veio de um daemon anterior.
+    reattached: bool,
 }
 
 impl Actor {
@@ -474,7 +571,16 @@ impl Actor {
                     None => self.process.cancel(),
                 },
                 ev = self.process.next_event() => match ev {
-                    Some(ev) => if self.on_event(ev).await { break },
+                    Some(ev) => {
+                        // deltas não são gravados: quem reatar precisa recebê-los de novo
+                        let saved = !matches!(ev, AgentEvent::TextDelta { .. });
+                        if self.on_event(ev).await {
+                            break;
+                        }
+                        if saved {
+                            self.process.commit();
+                        }
+                    }
                     None => break,
                 },
             }
@@ -548,6 +654,15 @@ impl Actor {
                 ];
                 if results.into_iter().flatten().any(|r| r.is_err()) {
                     tracing::warn!(session = %self.session_id, "stdin do agente indisponível");
+                }
+            }
+            SessionCmd::Shutdown { ack } => {
+                self.acks.push(ack);
+                if self.turn_open && self.process.detachable() {
+                    self.process.detach();
+                } else {
+                    self.kill.get_or_insert(false);
+                    self.process.cancel();
                 }
             }
             SessionCmd::Kill { announce, ack } => {
@@ -708,10 +823,8 @@ impl Actor {
     async fn on_exit(&mut self, code: Option<i32>, stderr_tail: &str) {
         let id = self.session_id.clone();
         self.save_partial().await;
-        for request_id in std::mem::take(&mut self.pending) {
-            let p = json!({"requestId": request_id, "decision": "expired"});
-            self.log(self.core.emit(&id, EventType::PermissionResolved, p).await);
-        }
+        let open = std::mem::take(&mut self.pending);
+        self.log(self.core.expire(&id, open).await);
         let final_state = match (self.kill, self.turn_open) {
             // pedimos a morte durante um turno
             (Some(announce), true) => {
@@ -726,6 +839,13 @@ impl Actor {
             (None, false) => {
                 tracing::debug!(session = %id, "agente ocioso terminou (código {code:?})");
                 None
+            }
+            // reatado a um supervisor que já tinha morrido sem registrar a saída (a máquina
+            // reiniciou, por exemplo): é uma interrupção, não uma falha do agente
+            (None, true) if self.reattached && code.is_none() => {
+                let p = json!({"state": "interrupted", "reason": "daemon_restarted"});
+                self.log(self.core.emit(&id, EventType::Status, p).await);
+                Some(SessionState::Idle)
             }
             // morreu sozinho no meio de um turno
             (None, true) => {
@@ -787,7 +907,7 @@ impl Actor {
                 }
                 // já gravado no banco: o próximo processo nasce com os valores novos
                 SessionCmd::Apply { .. } => {}
-                SessionCmd::Kill { ack, .. } => self.acks.push(ack),
+                SessionCmd::Kill { ack, .. } | SessionCmd::Shutdown { ack } => self.acks.push(ack),
             }
         }
     }

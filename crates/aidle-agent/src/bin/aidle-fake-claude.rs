@@ -7,6 +7,7 @@
 //! |-------------------|--------------------------------------------------------------------|
 //! | `echo <x>`        | responde `echo: <x>` (com deltas se `--include-partial-messages`)  |
 //! | `tool <cmd>`      | tool_use + pedido de permissão; segue conforme a resposta          |
+//! | `later`           | responde `pronto` depois de 2 s                                    |
 //! | `slow`            | começa a responder e trava (teste de cancelamento)                 |
 //! | `crash`           | escreve em stderr e sai com código 2                               |
 //! | `args`            | responde com a linha de comando recebida                           |
@@ -27,6 +28,10 @@ fn emit(v: Value) {
 }
 
 fn main() {
+    // nos testes, o próprio falso faz o papel de supervisor
+    if std::env::args().nth(1).as_deref() == Some(aidle_agent::HOST_ARG) {
+        std::process::exit(aidle_agent::run_host(std::env::args_os().skip(2)));
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flag = |name: &str| {
         args.iter()
@@ -107,6 +112,9 @@ fn main() {
         } else if text == "slow" {
             say("começando");
             std::thread::sleep(std::time::Duration::from_secs(60));
+        } else if text == "later" {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            say("pronto");
         } else if text == "partial" {
             // deltas sem a mensagem completa, como um turno interrompido no meio da resposta
             for w in ["metade ", "da ", "resposta"] {

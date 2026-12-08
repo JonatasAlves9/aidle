@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react'
-import { CalendarClock, ChevronDown, CircleCheckBig, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
+import { CalendarClock, ChevronDown, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
+import { DRAG_TYPE, useCollapsed } from '../state/groups'
 import type { Workspace } from '../types'
 import { BrandMark, StateIcon } from './parts'
+import { Group, MoveMenu, NameForm, SectionGroup } from './Sections'
 import { NavControls, TitleBar } from './TitleBar'
 
 const shortState: Partial<Record<DisplayState, string>> = {
@@ -18,19 +20,43 @@ const shortState: Partial<Record<DisplayState, string>> = {
 export function Sidebar() {
   const { state, actions } = useStore()
   const [scope, setScope] = useState('all')
-  const { workspaces, sessions, repositories, route } = state
+  const collapsed = useCollapsed()
+  /** Nomeando uma seção nova; com `workspaceId`, ele vai para ela. */
+  const [creating, setCreating] = useState<{ workspaceId: string | null } | null>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const { workspaces, sessions, repositories, sections, route } = state
 
   const needs = needsYou(workspaces, sessions).length
   // Um repositório removido não pode continuar filtrando.
   const repo = repositories.some((r) => r.id === scope) ? scope : 'all'
   const visible = repo === 'all' ? workspaces : workspaces.filter((w) => w.repositoryId === repo)
 
+  const loose = visible.filter((w) => !sections.some((s) => s.id === w.sectionId))
+
+  const move = (workspaceId: string, sectionId: string | null) => {
+    setDragging(null)
+    const w = workspaces.find((x) => x.id === workspaceId)
+    if (w && w.sectionId !== sectionId) actions.setSection(workspaceId, sectionId)
+  }
+  const sectioned = workspaces.some((w) => w.id === dragging && sections.some((s) => s.id === w.sectionId))
+
   const row = (w: Workspace) => {
     const ds = displayState(w, sessions)
     const current = route.name === 'workspace' && route.id === w.id
     return (
-      <button
+      <div
         key={w.id}
+        className="ws-row"
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DRAG_TYPE, w.id)
+          e.dataTransfer.effectAllowed = 'move'
+          // mudar o DOM dentro do próprio `dragstart` cancela o arrasto em alguns navegadores
+          setTimeout(() => setDragging(w.id))
+        }}
+        onDragEnd={() => setDragging(null)}
+      >
+      <button
         className="ws-item"
         data-state={ds}
         aria-current={current ? 'page' : undefined}
@@ -48,6 +74,8 @@ export function Sidebar() {
           {w.branch}
         </span>
       </button>
+        <MoveMenu workspace={w} onNewSection={() => setCreating({ workspaceId: w.id })} />
+      </div>
     )
   }
 
@@ -107,19 +135,69 @@ export function Sidebar() {
           Finished
         </button>
 
-        {statusOrder.map((status) => {
-          const items = visible.filter((w) => w.status === status)
-          if (!items.length) return null
+        <div className="group-label side-head">
+          <span>Workspaces</span>
+          <button className="icon-btn" aria-label="New section" title="New section" onClick={() => setCreating({ workspaceId: null })}>
+            <FolderPlus size={14} className="icon" aria-hidden="true" />
+          </button>
+        </div>
+        {creating && (
+          <NameForm
+            label="New section"
+            onSave={(name) => actions.addSection(creating.workspaceId, name).then(() => setCreating(null))}
+            onCancel={() => setCreating(null)}
+          />
+        )}
+
+        {sections.map((section) => {
+          const items = visible.filter((w) => w.sectionId === section.id)
+          // Vazia só aparece sem filtro, para poder renomear ou excluir.
+          if (!items.length && repo !== 'all') return null
           return (
-            <section key={status}>
-              <div className="group-label">
-                <span>{statusLabel[status]}</span>
-                <span className="mono">{items.length}</span>
-              </div>
-              {items.map(row)}
-            </section>
+            <SectionGroup
+              key={section.id}
+              section={section}
+              items={items}
+              open={collapsed.isOpen(section.id)}
+              onToggle={() => collapsed.toggle(section.id)}
+              onDropWorkspace={(id) => move(id, section.id)}
+              row={row}
+            />
           )
         })}
+
+        {statusOrder.map((status) => {
+          const items = loose.filter((w) => w.status === status)
+          if (!items.length) return null
+          return (
+            <Group
+              key={status}
+              title={statusLabel[status]}
+              count={items.length}
+              open={collapsed.isOpen(status)}
+              onToggle={() => collapsed.toggle(status)}
+              // soltar num status tira da seção e assume o status
+              onDropWorkspace={(id) => {
+                move(id, null)
+                if (workspaces.find((w) => w.id === id)?.status !== status) actions.setStatus(id, status)
+              }}
+            >
+              {items.map(row)}
+            </Group>
+          )
+        })}
+        {sectioned && (
+          <div
+            className="drop-out"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              move(e.dataTransfer.getData(DRAG_TYPE), null)
+            }}
+          >
+            Drop here to remove from the section
+          </div>
+        )}
         {state.loaded && !visible.length && <p className="empty-line">No workspaces yet.</p>}
       </div>
 

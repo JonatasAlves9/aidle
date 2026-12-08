@@ -20,6 +20,7 @@ fn opts(cwd: &std::path::Path) -> StartOpts {
         partial_messages: false,
         system_prompt: None,
         allowed_tools: vec![],
+        spool: None,
     }
 }
 

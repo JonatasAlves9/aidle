@@ -14,6 +14,10 @@ const DEFAULT_PORT: u16 = 7433;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // O mesmo executável é o supervisor de cada agente (ADR 0008).
+    if std::env::args().nth(1).as_deref() == Some(aidle_agent::HOST_ARG) {
+        std::process::exit(aidle_agent::run_host(std::env::args_os().skip(2)));
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
@@ -45,6 +49,14 @@ async fn main() -> Result<()> {
             ClaudeAdapter::with_program("claude")
         }),
     };
+    // sem o próprio caminho, os agentes funcionam, mas morrem com o daemon
+    let agent = match std::env::current_exe() {
+        Ok(exe) => agent.with_host(exe),
+        Err(e) => {
+            tracing::warn!("agentes não vão sobreviver a um reinício: {e}");
+            agent
+        }
+    };
     let token_path = config.data_dir.join("token");
     let core = Core::new(config, store, Arc::new(agent));
     let workspaces = core.reconcile_workspaces().await?;
@@ -65,11 +77,11 @@ async fn main() -> Result<()> {
     println!("token da API em {}", token_path.display());
 
     // Um WebSocket aberto nunca termina sozinho, então não esperamos o fim das conexões:
-    // no Ctrl+C, encerramos os agentes e saímos.
+    // no Ctrl+C, encerramos terminais e agentes ociosos e saímos. Quem está num turno continua.
     tokio::select! {
         r = axum::serve(listener, router(core.clone(), token)) => r.context("erro no servidor")?,
         _ = stop_signal() => {
-            tracing::info!("encerrando agentes e terminais");
+            tracing::info!("encerrando; agentes no meio de um turno continuam");
             core.shutdown_terminals();
             core.shutdown_sessions().await;
         }

@@ -111,6 +111,12 @@ string_enum! {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Section {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Repository {
     pub id: String,
@@ -160,6 +166,8 @@ pub struct Workspace {
     pub base_branch: String,
     pub path: String,
     pub status: WorkspaceStatus,
+    /// Grupo da sidebar escolhido pelo usuário.
+    pub section_id: Option<String>,
     pub state: WorkspaceState,
     pub port_base: Option<i64>,
     /// Passos da criação já concluídos (worktree, copy files, setup). A retomada começa daqui.

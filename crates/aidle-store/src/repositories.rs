@@ -131,6 +131,25 @@ impl Store {
         Ok(r)
     }
 
+    /// Guarda um conteúdo de `aidle.json` aprovado para o repositório. Idempotente.
+    pub fn trust_config(&self, repository_id: &str, content: &str) -> Result<()> {
+        self.lock().execute(
+            "INSERT OR IGNORE INTO trusted_configs (repository_id, content, created_at) \
+             VALUES (?1, ?2, ?3)",
+            params![repository_id, content, crate::now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn is_config_trusted(&self, repository_id: &str, content: &str) -> Result<bool> {
+        Ok(self.lock().query_row(
+            "SELECT EXISTS (SELECT 1 FROM trusted_configs \
+             WHERE repository_id = ?1 AND content = ?2)",
+            params![repository_id, content],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Remove o repositório. Falha com `Constraint` se ainda houver workspaces não arquivados.
     /// Com workspaces arquivados ele só é escondido, porque o histórico deles o referencia.
     pub fn delete_repository(&self, id: &str) -> Result<()> {

@@ -346,11 +346,22 @@ impl Core {
                     .await
                     .map_err(|e| e.to_string())
             }
-            1 => copy_files(repo_path, ws_path, &repo.copy_files)
-                .await
-                .map(|_: CopyReport| ())
-                .map_err(|e| e.to_string()),
+            1 => {
+                let repo = self
+                    .runnable_repository(repo.clone(), ws_path)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                copy_files(repo_path, ws_path, &repo.copy_files)
+                    .await
+                    .map(|_: CopyReport| ())
+                    .map_err(|e| e.to_string())
+            }
             _ => {
+                // Relido a cada passo: uma retomada pode começar daqui.
+                let repo = self
+                    .runnable_repository(repo.clone(), ws_path)
+                    .await
+                    .map_err(|e| e.to_string())?;
                 let Some(script) = nonempty(&repo.setup_script) else {
                     return Ok(());
                 };
@@ -423,8 +434,11 @@ impl Core {
             ));
         }
 
-        let mut warning = None;
-        if has_tree && let Some(script) = nonempty(&repo.archive_script) {
+        // Um `aidle.json` não aprovado não impede arquivar: vale o script do banco.
+        let config = self.resolve_config(repo, &ws_path).await?;
+        let mut warning = (has_tree && config.file.is_some() && !config.trusted)
+            .then(|| "aidle.json was not approved, so its archive script did not run".to_string());
+        if has_tree && let Some(script) = nonempty(&config.repository.archive_script) {
             match run_script(&ScriptSpec {
                 script: script.to_string(),
                 cwd: ws_path.clone(),
