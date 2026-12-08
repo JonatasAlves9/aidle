@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Parte de baixo do painel direito: Setup, Run e os terminais do workspace.
 import { lazy, Suspense, useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronDown, ChevronUp, Play, Plus, RotateCcw, Square, X } from 'lucide-react'

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Terminais de ponta a ponta, com um shell de verdade.
 #![cfg(unix)]
 

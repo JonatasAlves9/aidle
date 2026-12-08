@@ -1,6 +1,6 @@
-# Modelo de domínio
+# Domain model
 
-## Entidades
+## Entities
 
 ```
 Project 1─* Repository 1─* Workspace 1─* Session 1─* SessionEvent
@@ -11,29 +11,29 @@ Project 1─* Repository 1─* Workspace 1─* Session 1─* SessionEvent
 Section 1─* Workspace
 ```
 
-- **Project** (opcional, V2): agrupa vários repositórios.
-- **Repository**: caminho local, remoto, branch padrão, scripts e arquivos a copiar.
-- **Workspace**: um worktree com branch própria. Tem `status` (coluna do quadro: `backlog`, `in_progress`, `review`, `done`), escolhido pelo usuário, e `state` (ciclo de vida do worktree: `creating`, `ready`, `failed`, `archived`), controlado pelo daemon. Arquivado é um `state`, não um `status`. Seção (sidebar) entra no M3.
-- **Session**: um agente rodando num workspace. Estado: `idle`, `running`, `waiting_for_user`, `failed`, `archived`.
-- **SessionEvent**: log append-only normalizado (ver tipos abaixo).
-- **Terminal**: PTY associado a um workspace (kind: `shell`, `setup`, `run`).
-- **DiffComment**: comentário em arquivo/linha, enviável ao agente.
-- **PullRequestLink**: workspace ↔ PR (url, número, estado).
-- **Section**: agrupamento visual da sidebar, definido pelo usuário.
-- **Artifact** (V2): HTML gerado pelo agente, guardado em `.context/` do workspace.
+- **Project** (optional, V2): groups several repositories.
+- **Repository**: local path, remote, default branch, scripts and files to copy.
+- **Workspace**: a worktree with its own branch. It has a `status` (board column: `backlog`, `in_progress`, `review`, `done`), chosen by the user, and a `state` (worktree lifecycle: `creating`, `ready`, `failed`, `archived`), controlled by the daemon. Archived is a `state`, not a `status`. Sidebar sections come in M3.
+- **Session**: an agent running in a workspace. State: `idle`, `running`, `waiting_for_user`, `failed`, `archived`.
+- **SessionEvent**: normalized append-only log (types below).
+- **Terminal**: a PTY attached to a workspace (kind: `shell`, `setup`, `run`).
+- **DiffComment**: a comment on a file/line that can be sent to the agent.
+- **PullRequestLink**: workspace ↔ PR (url, number, state).
+- **Section**: a user-defined visual grouping in the sidebar.
+- **Artifact**: files the agent produces, kept in the workspace's `.context/`.
 
-## Schema SQLite
+## SQLite schema
 
-A fonte de verdade é `crates/aidle-store/migrations/`; o bloco abaixo é o rascunho original. **Diferenças já implementadas no M2:**
+The source of truth is `crates/aidle-store/migrations/`; the block below is the original draft. **Differences in what is implemented:**
 
-- `pull_request_links` entrou na migração `0004`; o PR atual é o ligado por último. `sections`, `terminals` e `diff_comments` ainda não existem (terminais vivem só na memória do daemon, e os comentários de diff só na UI até serem enviados). Por isso `workspaces.section_id` também não existe.
-- `workspaces`: `UNIQUE (repository_id, name)` (a UI usa o nome como rota); `CHECK` em `status` e `state`; novas colunas `setup_step` (passos da criação já concluídos, para retomar de onde falhou) e `failed_step` (nome do passo que falhou).
-- `sessions`: `CHECK` em `permission_mode` e `state`.
-- `routines` e `routine_runs` entraram na migração `0006` (ver [api.md](api.md#rotinas)).
-- `session_events`: gatilhos que rejeitam `UPDATE` e `DELETE` (o log é append-only). O `type` não tem `CHECK`, para novos tipos não exigirem migração.
-- Migrações versionadas em `PRAGMA user_version`, só para frente. Um banco com versão maior que a conhecida é recusado.
+- `pull_request_links` arrived in migration `0004`; the current PR is the one linked last. `sections`, `terminals` and `diff_comments` do not exist yet (terminals live only in the daemon's memory, and diff comments only in the UI until sent). So `workspaces.section_id` does not exist either.
+- `workspaces`: `UNIQUE (repository_id, name)` (the UI uses the name as a route); `CHECK` on `status` and `state`; new columns `setup_step` (creation steps already done, to resume where it failed) and `failed_step` (name of the failed step).
+- `sessions`: `CHECK` on `permission_mode` and `state`.
+- `routines` and `routine_runs` arrived in migration `0006` (see [api.md](api.md#routines)).
+- `session_events`: triggers reject `UPDATE` and `DELETE` (the log is append-only). `type` has no `CHECK`, so new types need no migration.
+- Migrations are versioned in `PRAGMA user_version`, forward only. A database newer than the known version is refused.
 
-Rascunho original:
+Original draft:
 
 ```sql
 CREATE TABLE repositories (
@@ -76,9 +76,9 @@ CREATE TABLE sessions (
   workspace_id  TEXT NOT NULL REFERENCES workspaces(id),
   agent         TEXT NOT NULL,              -- 'claude-code'
   model         TEXT,
-  effort        TEXT,                       -- low|medium|high|xhigh|max; NULL = padrão
+  effort        TEXT,                       -- low|medium|high|xhigh|max; NULL = default
   permission_mode TEXT NOT NULL DEFAULT 'ask',
-  agent_session_id TEXT,                    -- id interno do agente p/ retomar
+  agent_session_id TEXT,                    -- agent's own id, to resume
   title         TEXT,
   state         TEXT NOT NULL DEFAULT 'idle',
   created_at    INTEGER NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE sessions (
 );
 
 CREATE TABLE session_events (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT, -- ordem global, serve de lastEventId
+  id          INTEGER PRIMARY KEY AUTOINCREMENT, -- global order, used as lastEventId
   session_id  TEXT NOT NULL REFERENCES sessions(id),
   type        TEXT NOT NULL,   -- message|tool_use|tool_result|permission_request|usage|status|context|error
   payload     TEXT NOT NULL,   -- json
@@ -126,40 +126,40 @@ CREATE TABLE pull_request_links (
 );
 ```
 
-## Eventos de sessão
+## Session events
 
-`session_events.type` e o `payload` (JSON, camelCase):
+`session_events.type` and its `payload` (JSON, camelCase):
 
 | type | payload |
 |---|---|
 | `user_message` | `text` |
-| `assistant_message` | `text`, `messageId` (`null` no texto parcial de um turno interrompido) |
+| `assistant_message` | `text`, `messageId` (`null` for the partial text of an interrupted turn) |
 | `tool_use` | `toolUseId`, `name`, `input` |
 | `tool_result` | `toolUseId`, `isError`, `content` |
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
-| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (só ao responder uma pergunta) |
-| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: de 0 a 1), `apiKeySource` (`none` numa assinatura), `mcpServers` (`name`, `status`, `tools`). Os cinco últimos podem vir `null` |
-| `context` | `kind` (`compacted` ou `cleared`); numa compactação, `automatic`, `preTokens` e `postTokens` (a estimativa do agente). Vem de `/compact` e `/clear`, que são mensagens comuns |
+| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (only when answering a question) |
+| `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: 0 to 1), `apiKeySource` (`none` on a subscription), `mcpServers` (`name`, `status`, `tools`). The last five may be `null` |
+| `context` | `kind` (`compacted` or `cleared`); on compaction, `automatic`, `preTokens` and `postTokens` (the agent's estimate). Comes from `/compact` and `/clear`, which are ordinary messages |
 | `status` | `state` (`cancelled`, `interrupted`) |
 | `error` | `message` |
 
-- `expired` marca um pedido que ficou sem resposta porque o processo do agente morreu (cancelamento, queda ou reinício do daemon): o agente retomado com `--resume` não o enxerga mais.
-- A decisão de uma permissão é um evento próprio, para a UI reconstruir "permitido/negado" depois de recarregar.
-- Deltas de texto em streaming **não são gravados** um a um: vão pelo WebSocket (`session.delta`), e a mensagem completa vem depois como `assistant_message`. Se o turno é interrompido antes disso (Stop ou queda do agente), o daemon grava o que já tinha chegado. No reinício do daemon o parcial se perde.
-- O histórico (`GET /history`) soma o uso dos eventos `usage` por sessão (view `session_metrics`). Excluir uma sessão apaga a conversa e guarda os números em `deleted_session_metrics`. Continuar num workspace marca o PR antigo como `unlinked`, sem apagar.
-- O custo de uma sessão é a soma de `turnCostUsd` dos eventos `usage`. O `total_cost_usd` do Claude Code é acumulado por processo; o adapter grava a diferença (ver `docs/spikes/m1-claude-stream.md`).
-- `session_events.id` é global e crescente: serve de `lastEventId`. Eventos de workspace (`workspace.updated`) não são persistidos; ao reconectar, o cliente busca o snapshot por REST.
+- `expired` marks a request left unanswered because the agent process died (cancel, crash or daemon restart): the agent resumed with `--resume` no longer sees it.
+- A permission decision is an event of its own, so the UI can rebuild "allowed/denied" after reloading.
+- Streaming text deltas are **not stored** one by one: they go over the WebSocket (`session.delta`), and the full message follows as `assistant_message`. If the turn is interrupted first (Stop or agent crash), the daemon stores what had arrived. A daemon restart loses the partial text.
+- History (`GET /history`) sums the `usage` events per session (`session_metrics` view). Deleting a session erases the conversation and keeps the numbers in `deleted_session_metrics`. Continuing in a workspace marks the old PR as `unlinked` without deleting it.
+- A session's cost is the sum of `turnCostUsd` over its `usage` events. Claude Code's `total_cost_usd` accumulates per process; the adapter stores the difference (see the [M1 spike](spikes/m1-claude-stream.md)).
+- `session_events.id` is global and increasing: it serves as `lastEventId`. Workspace events (`workspace.updated`) are not persisted; on reconnect the client fetches the snapshot over REST.
 
-## Máquinas de estado
+## State machines
 
-**Workspace.state:** `creating → ready → archived`, com `creating → failed` e `failed → creating` (retomada). A criação roda em etapas (worktree, copy, setup): `setup_step` conta as concluídas, e `failed_step` e `failure_reason` dizem onde e por que parou. Arquivar um workspace arquiva as sessões dele.
+**Workspace.state:** `creating → ready → archived`, plus `creating → failed` and `failed → creating` (retry). Creation runs in steps (worktree, copy, setup): `setup_step` counts the finished ones, and `failed_step` and `failure_reason` say where and why it stopped. Archiving a workspace archives its sessions.
 
-**Session.state:** `idle ⇄ running`, `running → waiting_for_user` (permissão ou pergunta), `running → failed`, qualquer um `→ archived`. Na partida do daemon, `running` e `waiting_for_user` voltam a `idle` (não há mais processo vivo; a conversa continua com `--resume`).
+**Session.state:** `idle ⇄ running`, `running → waiting_for_user` (permission or question), `running → failed`, any `→ archived`. When the daemon starts, `running` and `waiting_for_user` go back to `idle` (no live process remains; the conversation continues with `--resume`).
 
-**Nomes na UI:** a UI mostra `waiting_for_user` como "Waiting for you", e o modo de permissão `accept-edits` corresponde a `acceptEdits` na CLI do Claude Code (`auto` é igual nos dois). O mapeamento é feito na borda (API e adapter).
+**Names in the UI:** the UI shows `waiting_for_user` as "Waiting for you", and the `accept-edits` permission mode maps to `acceptEdits` in the Claude Code CLI (`auto` is the same in both). The mapping happens at the edges (API and adapter).
 
-## Convenções
+## Conventions
 
-- IDs: UUID v7 (ordenável por tempo).
-- Tempos: epoch em milissegundos, UTC.
-- Eventos de sessão nunca são editados, só anexados. A única exceção é excluir a sessão inteira, que leva a conversa junto.
+- IDs: UUID v7 (time-ordered).
+- Times: epoch milliseconds, UTC.
+- Session events are never edited, only appended. The one exception is deleting a whole session, which takes the conversation with it.

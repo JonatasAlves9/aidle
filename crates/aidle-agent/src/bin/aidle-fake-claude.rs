@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Agente falso para testes: imita o `claude -p --input-format stream-json ...` com cenários
 //! determinísticos escolhidos pelo texto da mensagem do usuário. Não é parte do produto.
 //!

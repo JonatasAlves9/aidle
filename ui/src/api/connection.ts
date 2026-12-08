@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Onde está o daemon. No navegador é o proxy `/api` do Vite, que põe o token. No app desktop
 // o shell sobe o daemon se preciso e entrega o endereço e o token (comando `connect`).
 import { invoke, isTauri } from '@tauri-apps/api/core'

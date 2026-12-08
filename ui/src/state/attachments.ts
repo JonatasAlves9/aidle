@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Como os anexos viajam dentro do texto da mensagem: os caminhos, numa lista no fim.
 const MARK = '\n\nAttached files:\n'
 

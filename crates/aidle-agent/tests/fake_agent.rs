@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Testes do adapter do Claude Code contra o agente falso (rodam sem o `claude` real).
 
 use std::time::{Duration, Instant};

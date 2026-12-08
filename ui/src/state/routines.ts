@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RoutineDto } from '../api/generated/RoutineDto'
 import type { RoutineRunDto } from '../api/generated/RoutineRunDto'
 

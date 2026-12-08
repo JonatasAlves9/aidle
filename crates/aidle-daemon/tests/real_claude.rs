@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Ponta a ponta com o `claude` real: gasta tokens, então só roda com
 //! `cargo test -p aidle-daemon --test real_claude -- --ignored`.
 

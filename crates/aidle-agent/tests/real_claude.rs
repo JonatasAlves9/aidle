@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Testes de contrato contra o `claude` real. Gastam tokens: rodam só com
 //! `cargo test -p aidle-agent -- --ignored` (precisa do `claude` no PATH e autenticado).
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Atividades finalizadas: a lista por dia e o resumo de uma, que também é a tela de sucesso.
 // O worktree e a conversa já saíram; o que aparece aqui são as métricas.
 import { useEffect, useState } from 'react'

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Núcleo do daemon do Aidle: orquestra store, git e agentes, e expõe a API local.
 
 mod api;

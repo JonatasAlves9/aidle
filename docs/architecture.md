@@ -1,54 +1,56 @@
-# Arquitetura
+# Architecture
 
-## Visão geral
+This document describes the target design; the [roadmap](roadmap.md) says what is already built.
+
+## Overview
 
 ```
 ┌──────────────────────────┐   ┌─────────────────────────┐
-│ Tauri shell (desktop)    │   │ Navegador (acesso remoto)│
-│  └─ WebView → UI web     │   │  └─ UI web               │
+│ Tauri shell (desktop)    │   │ Browser (remote access) │
+│  └─ WebView → web UI     │   │  └─ web UI              │
 └────────────┬─────────────┘   └────────────┬────────────┘
-             │  HTTP (REST) + WebSocket (eventos)
+             │  HTTP (REST) + WebSocket (events)
              ▼
 ┌────────────────────────────────────────────────────────┐
-│ Daemon (processo headless, uma instância por usuário)  │
-│  ├─ API server (REST + WS, auth por token local)       │
+│ Daemon (headless process, one instance per user)       │
+│  ├─ API server (REST + WS, local token auth)           │
 │  ├─ Repo & Worktree manager   (git)                    │
-│  ├─ Agent runner              (adapter Claude Code)    │
-│  ├─ Terminal service          (PTY por workspace)      │
+│  ├─ Agent runner              (Claude Code adapter)    │
+│  ├─ Terminal service          (PTY per workspace)      │
 │  ├─ Script runner             (setup / run / archive)  │
 │  ├─ Git/PR service            (git + gh)               │
-│  ├─ Event bus                 (interno, fan-out p/ WS) │
+│  ├─ Event bus                 (internal, fan-out to WS)│
 │  ├─ Store                     (SQLite)                 │
-│  └─ MCP server                (orquestração)           │
+│  └─ MCP server                (orchestration, planned) │
 └────────────────────────────────────────────────────────┘
              │ spawn / stdio / PTY
              ▼
    claude (CLI)  ·  shells  ·  git  ·  gh
 ```
 
-## Princípios
+## Principles
 
-1. **O daemon é o produto.** Desktop e web são clientes. Fechar a janela não mata agentes.
-2. **Local-first.** Dados em SQLite no disco do usuário. Sem telemetria obrigatória. Chaves do próprio usuário.
-3. **Adapters finos.** O núcleo não conhece detalhes do Claude Code. Só a interface `AgentAdapter`.
-4. **Eventos como fonte de verdade da UI.** A UI reconstrói o estado a partir de snapshot + stream de eventos.
-5. **Multiplataforma desde o dia 1.** Nada de `sh` hardcoded, caminhos com separador fixo ou sandbox só de macOS sem fallback.
+1. **The daemon is the product.** Desktop and web are clients. Closing the window does not kill agents.
+2. **Local-first.** Data in SQLite on the user's disk. No mandatory telemetry. The user's own keys.
+3. **Thin adapters.** The core knows nothing about Claude Code specifics, only the `AgentAdapter` interface.
+4. **Events are the UI's source of truth.** The UI rebuilds state from a snapshot plus the event stream.
+5. **Cross-platform from day one.** No hardcoded `sh`, no fixed path separators, no macOS-only sandbox without a fallback.
 
-## Componentes
+## Components
 
 ### Daemon
 
-- **Linguagem sugerida: Rust.** Reaproveita o ecossistema do Tauri, um único binário, bom para PTY e processos. Alternativa: Node/TS, que acelera o início, mas piora a distribuição.
-- Escuta em `127.0.0.1` por padrão, com token gerado na primeira execução (arquivo com permissão 0600). Acesso remoto é opt-in e exige TLS e autenticação (ver "Segurança").
-- Pode ser instalado como serviço de usuário (launchd, systemd --user, Task Scheduler) ou iniciado pelo Tauri sob demanda.
+- **Rust** ([ADR 0003](adr/0003-daemon-language.md)): shares the Tauri ecosystem, ships as one binary, good at PTYs and processes.
+- Listens on `127.0.0.1` by default, with a token generated on first run (file with 0600 permissions). Remote access is opt-in and requires TLS and authentication (see "Security").
+- Can be installed as a user service (launchd, systemd --user, Task Scheduler) or started by Tauri on demand.
 
 ### Repo & Worktree manager
 
-- `git worktree add -b <branch> <dir> <base>` para criar, `git worktree remove` para arquivar.
-- Diretório padrão: `~/<app>/workspaces/<repo>/<nome>`.
-- Copia arquivos configurados (`.env` etc.) e roda o script de setup.
-- Serializa operações git por repositório (mutex), porque os worktrees compartilham o `.git`.
-- Usa `git` via CLI (mais compatível que libgit2 para worktrees).
+- `git worktree add -b <branch> <dir> <base>` to create, `git worktree remove` to archive.
+- Default directory: `~/aidle/workspaces/<repo>/<name>`.
+- Copies configured files (`.env` etc.) and runs the setup script.
+- Serializes git operations per repository (mutex), because worktrees share `.git`.
+- Uses the `git` CLI (more compatible than libgit2 for worktrees).
 
 ### Agent runner
 
@@ -60,63 +62,62 @@ interface AgentAdapter {
   start(opts: StartOpts): AgentProcess         // cwd, model, permission mode, resume id
   send(proc, message): void
   cancel(proc): void
-  // emite eventos normalizados: message, tool_use, tool_result, permission_request, status, usage, error
+  // emits normalized events: message, tool_use, tool_result, permission_request, status, usage, error
 }
 ```
 
-- **Claude Code:** `claude -p --output-format stream-json --input-format stream-json` para sessão estruturada, com retomada via session id. Permissões tratadas pelo daemon e exibidas na UI. A alternativa é usar o Claude Agent SDK. Decidir num spike (ver roadmap M1).
-- Cada sessão é um processo filho supervisionado. O daemon guarda o session id para retomar depois de reinício.
-- Eventos são normalizados e gravados em `session_events` (append-only).
+- **Claude Code:** `claude -p --output-format stream-json --input-format stream-json` for a structured session, resumed by session id. Permissions are handled by the daemon and shown in the UI. See the [M1 spike](spikes/m1-claude-stream.md).
+- Each session is a supervised child process. The daemon keeps the session id to resume after a restart.
+- Events are normalized and written to `session_events` (append-only).
 
 ### Terminal service
 
-- PTY por terminal (`portable-pty` em Rust, que cobre ConPTY no Windows).
-- Saída em ring buffer, mais stream por WebSocket para o xterm.js.
+- One PTY per terminal (`portable-pty`, which covers ConPTY on Windows).
+- Output kept in a ring buffer and streamed over WebSocket to xterm.js.
 
 ### Script runner
 
-- Scripts `setup`, `run` e `archive` definidos por repositório.
-- Variáveis injetadas: `WORKSPACE_NAME`, `WORKSPACE_PATH`, `ROOT_PATH`, `BASE_BRANCH`, `PORT` (faixa alocada por workspace, para evitar conflito de portas).
-- Shell escolhido por plataforma (`sh`/`bash` em Unix, PowerShell no Windows). Permitir `shell:` explícito na config.
+- `setup`, `run` and `archive` scripts defined per repository.
+- Injected variables: `WORKSPACE_NAME`, `WORKSPACE_PATH`, `ROOT_PATH`, `BASE_BRANCH` and `PORT` (allocated per workspace, to avoid conflicts).
+- Shell chosen per platform (`sh`/`bash` on Unix, PowerShell on Windows).
 
 ### Git/PR service
 
-- Diff do workspace contra a branch alvo (`git diff base...HEAD` mais alterações não commitadas).
-- `gh` CLI para PR e CI no MVP. Octokit/API direta fica para depois.
-- Conferência periódica dos PRs abertos, para um merge feito no GitHub mover o workspace para `done` sem a UI aberta (regras em [api.md](api.md#pull-requests)).
-- Comentários de diff ficam no store e viram mensagens para o agente.
+- Workspace diff against the target branch (`git diff base...HEAD` plus uncommitted changes).
+- The `gh` CLI for PRs and CI ([ADR 0006](adr/0006-github-via-gh.md)).
+- Periodic check of open PRs, so a merge done on GitHub moves the workspace to `done` without the UI open (rules in [api.md](api.md#pull-requests)).
+- Diff comments become messages to the agent.
 
-### Event bus e API
+### Event bus and API
 
-- REST para comandos e consultas, WebSocket para eventos. Rotas, mensagens e protocolo de reconexão em [api.md](api.md).
-- Tipos TypeScript gerados dos DTOs em Rust (`ts-rs`). Um contrato OpenAPI pode vir depois, se houver clientes de fora.
-- Reconexão: o cliente manda `lastEventId` e o daemon reenvia os eventos de sessão que faltaram.
-- `terminal.output` e `diff.changed` entram no M3.
+- REST for commands and queries, WebSocket for events. Routes, messages and the reconnection protocol are in [api.md](api.md).
+- TypeScript types generated from the Rust DTOs (`ts-rs`). An OpenAPI contract may come later, if there are outside clients.
+- Reconnection: the client sends `lastEventId` and the daemon replays the missed session events.
 
-### MCP server (orquestração)
+### MCP server (orchestration, planned)
 
-Exposto pelo daemon (HTTP/SSE e stdio) para que um agente controle o app:
+Exposed by the daemon (HTTP/SSE and stdio) so an agent can control the app:
 
 `list_repositories`, `create_workspace`, `list_workspaces`, `create_session`, `send_session_message`, `wait_for_sessions`, `list_session_messages`, `archive_workspace`, `get_workspace_diff`.
 
-É o que permite um agente "maestro" delegar trabalho a outros workspaces.
+This is what lets one agent delegate work to other workspaces.
 
-### UI web
+### Web UI
 
-- React + TypeScript + Vite. Estado: TanStack Query + store por eventos.
-- xterm.js (terminal), Monaco ou CodeMirror merge view (diff), renderização de markdown e de tool calls.
-- Layout: sidebar (repos → workspaces, por status), painel central (chat), painel lateral (diff, terminal, arquivos).
+- React + TypeScript + Vite, with a store fed by events.
+- xterm.js (terminal), diff view, markdown and tool call rendering.
+- Layout: sidebar (workspaces by status), center panel (chat), side panel (diff, terminal, files).
 
 ### Tauri shell
 
-- Sobe (ou conecta ao) daemon, abre a WebView apontando para a UI, cuida de tray, notificações nativas, deep links e auto-update.
-- Sem lógica de negócio.
+- Starts (or connects to) the daemon, opens the WebView on the UI and handles native notifications; tray, deep links and auto-update are planned.
+- No business logic.
 
-## Configuração por repositório
+## Per-repository configuration
 
-> **No M2 a configuração vive só no banco** (tabela `repositories`, editada pela API e pela tela de Settings). O arquivo versionado abaixo é o plano para depois, como camada que sobrescreve o banco; o daemon ainda não o lê.
+> **Today the configuration lives only in the database** (`repositories` table, edited through the API and the Settings screen). The versioned file below is planned as a layer that overrides the database; the daemon does not read it yet.
 
-Arquivo versionado na raiz do repo (nome provisório `aidle.json`):
+A versioned file at the repository root (tentative name `aidle.json`):
 
 ```json
 {
@@ -130,25 +131,23 @@ Arquivo versionado na raiz do repo (nome provisório `aidle.json`):
 }
 ```
 
-Configurações pessoais e segredos ficam no store do usuário, não no repo.
+Personal settings and secrets stay in the user's store, not in the repository.
 
-## Segurança
+## Security
 
-- Agentes executam código arbitrário. Camadas:
-  1. Modo de permissão do agente (plan / pergunta / auto-aceita) por sessão.
-  2. Diretório de trabalho restrito ao worktree (best effort).
-  3. Sandbox opcional: `sandbox-exec` (macOS), bubblewrap/landlock (Linux), container (todas). Windows no início só com container/WSL.
-- API local: token obrigatório, bind em loopback, checagem de `Host` e `Origin` (proteção contra DNS rebinding e CSRF). Só a própria origem da UI entra, porque a API roda comandos (agente e terminal).
-- Acesso remoto: só com TLS, tokens por dispositivo e opção de ficar atrás de proxy/túnel do próprio usuário.
-- Segredos de integração no keychain do SO.
+- Agents execute arbitrary code. Layers:
+  1. The agent's permission mode (plan / ask / accept) per session.
+  2. Working directory restricted to the worktree (best effort).
+  3. Optional sandbox (planned): `sandbox-exec` (macOS), bubblewrap/landlock (Linux), container (all). Windows starts with container/WSL only.
+- Local API: mandatory token, loopback bind, `Host` and `Origin` checks (against DNS rebinding and CSRF). Only the UI's own origin is accepted, because the API runs commands (agent and terminal).
+- Remote access (planned): only with TLS, per-device tokens and the option to sit behind the user's own proxy or tunnel.
+- Integration secrets go in the OS keychain.
 
-## Persistência e recuperação
+## Persistence and recovery
 
-- SQLite em modo WAL. Migrações versionadas.
-- No restart, o daemon reconcilia: worktrees existentes, sessões marcadas como "running" sem processo vivo, terminais perdidos.
+- SQLite in WAL mode. Versioned migrations.
+- On restart the daemon reconciles: existing worktrees, sessions marked "running" with no live process, lost terminals.
 
-## Pontos em aberto
+## Open questions
 
-- Claude Code via CLI stream-json versus Agent SDK (spike M1).
-- Rust versus Node para o daemon (ADR 0003 propõe Rust, a validar no spike).
-- Windows: sandbox e comportamento de worktree com caminhos longos.
+- Windows: sandbox and worktree behavior with long paths.

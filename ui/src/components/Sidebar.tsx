@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react'
 import { CalendarClock, ChevronDown, CircleCheckBig, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'

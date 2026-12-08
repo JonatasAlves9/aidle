@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Casca dos diálogos, usada por todos eles.
 import { useEffect, type FormEvent, type ReactNode } from 'react'
 import { useStore } from '../state/ctx'

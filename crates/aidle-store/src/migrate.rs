@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Migrações versionadas e só para frente. A versão aplicada fica em `PRAGMA user_version`.
 
 use rusqlite::Connection;

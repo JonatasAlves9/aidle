@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use aidle_store::*;
 use serde_json::json;
 

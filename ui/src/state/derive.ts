@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Repository, Session, SessionEvent, Workspace, WorkspaceStatus } from '../types'
 
 export type DisplayState = 'creating' | 'failed' | 'waiting' | 'running' | 'error' | 'idle' | 'none'

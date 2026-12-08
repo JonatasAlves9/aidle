@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Rotinas: um prompt com horário. Cada execução cria um workspace e uma sessão comuns, manda o
 //! prompt e deixa a conversa para o usuário. Confirmar é responder no chat.
 //!

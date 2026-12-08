@@ -10,6 +10,9 @@ version = "0.0.1"
 edition = "2024"
 rust-version = "1.88"
 publish = false
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/JonatasAlves9/aidle"
+authors = ["Jônatas Alves"]
 
 [workspace.dependencies]
 anyhow = "1"

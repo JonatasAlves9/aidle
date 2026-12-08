@@ -1,63 +1,63 @@
 # Roadmap
 
-Escopo fixo no início: Claude Code como único agente, daemon + UI web, Tauri como shell, Mac/Linux/Windows.
+Fixed initial scope: Claude Code as the only agent, daemon + web UI, Tauri as the shell, macOS/Linux/Windows.
 
-## M0: Fundação
-- Monorepo (daemon, `ui/`, `desktop/`), CI nos três SOs, lint e testes.
-- CONTRIBUTING. Licença e cabeçalhos SPDX ficam para quando a licença for definida (ADR 0004/0005).
-- Definir nome e domínio.
-- **Pronto quando:** CI verde em macOS, Linux e Windows com "hello world" do daemon.
-- **Estado:** monorepo, daemon com `/health` (teste de integração), UI com checagem do daemon e workflow de CI criados. Fmt, clippy, testes, lint e build passam **no macOS**. O CI passa em macOS, Linux e Windows (PR #2). Shell Tauri e nome/domínio ficam pendentes (Tauri entra no M4).
+## M0: Foundation
+- Monorepo (daemon, `ui/`, `desktop/`), CI on the three OSes, lint and tests.
+- CONTRIBUTING, license and SPDX headers ([ADR 0004](adr/0004-license-agpl.md)).
+- Pick a name and a domain.
+- **Done when:** CI is green on macOS, Linux and Windows with a "hello world" daemon.
+- **State:** done, except the domain.
 
-## M1: Spike de agente (reduz o maior risco)
-- Rodar Claude Code por `stream-json` e comparar com o Agent SDK.
-- Validar: streaming, retomada de sessão, cancelamento, pedidos de permissão, uso de tokens.
-- Decidir Rust versus Node para o daemon (ADR 0003).
-- **Pronto quando:** um script conversa com o Claude Code num worktree e retoma a sessão depois de matar o processo.
+## M1: Agent spike (reduces the biggest risk)
+- Run Claude Code over `stream-json` and compare it with the Agent SDK.
+- Validate: streaming, session resume, cancellation, permission requests, token usage.
+- Choose Rust or Node for the daemon ([ADR 0003](adr/0003-daemon-language.md)).
+- **Done when:** a script talks to Claude Code in a worktree and resumes the session after the process is killed.
 
-## M2: Núcleo local (MVP técnico)
-- Store SQLite e migrações. *(feito: `crates/aidle-store`, ADR 0007)*
-- Registrar repositório, criar e arquivar workspace (worktree, copy files, setup script). *(feito: `crates/aidle-git` e o serviço de workspaces no daemon)*
-- Criar sessão e conversar com o Claude Code (streaming para a UI). *(feito: `crates/aidle-agent` e o serviço de sessões no daemon)*
-- API REST + WS, token local. *(feito: [api.md](api.md))*
-- UI mínima: sidebar, chat, criar workspace. *(feito: [ui.md](ui.md); inclui o cartão de permissão, que estava previsto para o M3)*
-- **Pronto quando:** dá para abrir dois workspaces, rodar dois agentes em paralelo e ver o progresso ao vivo.
-- **Estado:** pronto e verificado no macOS com o `claude` real, pela UI. O CI passa em Linux e Windows, mas com o agente falso e sem os testes de terminal no Windows.
+## M2: Local core (technical MVP)
+- SQLite store and migrations. *(done: `crates/aidle-store`, [ADR 0007](adr/0007-sqlite-rusqlite.md))*
+- Register a repository, create and archive workspaces (worktree, copy files, setup script). *(done: `crates/aidle-git` and the daemon's workspace service)*
+- Create a session and talk to Claude Code, streaming to the UI. *(done: `crates/aidle-agent` and the daemon's session service)*
+- REST + WS API, local token. *(done: [api.md](api.md))*
+- Minimal UI: sidebar, chat, create workspace. *(done: [ui.md](ui.md); includes the permission card, originally planned for M3)*
+- **Done when:** you can open two workspaces, run two agents in parallel and watch progress live.
+- **State:** done and verified on macOS with the real `claude`, through the UI. CI passes on Linux and Windows, but with the fake agent and without terminal tests on Windows.
 
-## M3: Fluxo de trabalho completo
-- Terminal por workspace (PTY, xterm.js) e script `run` com porta alocada. *(feito; no Windows, falta validar)*
-- Diff contra a branch alvo e comentários inline enviados ao agente. *(feito, junto com a árvore de arquivos e os artifacts de `.context/`)*
-- Status e seções na sidebar, notificações quando o agente termina ou pede input.
-- Agentes sobreviverem ao reinício do daemon (processo desacoplado ou supervisor). No M2 o reinício encerra os agentes, e a conversa continua com `--resume`.
-- `aidle.json` versionado no repositório sobrescrevendo a configuração do banco.
-- **Pronto quando:** dá para ir de "criar workspace" até "mudança revisada" sem sair do app.
+## M3: Complete workflow
+- Terminal per workspace (PTY, xterm.js) and a `run` script with an allocated port. *(done; Windows still to be validated)*
+- Diff against the target branch and inline comments sent to the agent. *(done, along with the file tree and the artifacts in `.context/`)*
+- Status and sections in the sidebar, notifications when the agent finishes or needs input.
+- Agents surviving a daemon restart (detached process or supervisor). In M2 a restart ends the agents, and the conversation continues with `--resume`.
+- A versioned `aidle.json` in the repository overriding the database configuration.
+- **Done when:** you can go from "create workspace" to "change reviewed" without leaving the app.
 
-## M4: GitHub e empacotamento
-- Criar PR, ver CI e vincular PR ao workspace (via `gh`, atrás da interface `GitHost`; ver ADR 0006). *(feito, com merge pela UI, conferência do merge em segundo plano e arquivar a partir do PR mergeado)*
-- Tela de contas: estado do login no `gh` e login pela interface (antes, spike para validar que o código do `gh auth login --web` dá para ler).
-- Shell Tauri: tray, notificações nativas, auto-update, instaladores (.dmg, .msi, .AppImage/.deb). *(o app já existe para uso local no macOS, ver [desktop/](../desktop/README.md); o resto falta)*
-- Daemon como serviço de usuário.
-- **Pronto quando:** release público v0.1 instalável nos três SOs.
+## M4: GitHub and packaging
+- Create PRs, see CI and link the PR to the workspace (via `gh`, behind the `GitHost` interface; see [ADR 0006](adr/0006-github-via-gh.md)). *(done, with merge from the UI, background merge detection and archiving from the merged PR)*
+- Accounts screen: `gh` login state and login from the interface (first, a spike to check that the `gh auth login --web` code can be read).
+- Tauri shell: tray, native notifications, auto-update, installers (.dmg, .msi, .AppImage/.deb). *(the app already exists for local use on macOS, see [desktop/](../desktop/README.md); the rest is missing)*
+- Daemon as a user service.
+- **Done when:** a public v0.1 release installable on all three OSes.
 
-## M5: Orquestração
-- MCP server do daemon (criar workspace e sessão, esperar, ler mensagens).
-- Agente "maestro" delegando tarefas a outros workspaces.
-- Busca em conversas, atalhos e command palette.
+## M5: Orchestration
+- MCP server in the daemon (create workspace and session, wait, read messages).
+- A "conductor" agent delegating tasks to other workspaces.
+- Conversation search, shortcuts and a command palette.
 
-## M6: Acesso remoto e endurecimento
-- Acesso remoto com TLS e tokens por dispositivo.
-- Sandbox opcional (macOS, Linux, container).
-- Dashboard de custo e tokens.
+## M6: Remote access and hardening
+- Remote access with TLS and per-device tokens.
+- Optional sandbox (macOS, Linux, container).
+- Cost and token dashboard.
 
-## Depois
-- Mais agentes (Codex, Gemini CLI, OpenCode) via `AgentAdapter`.
-- Projects multi-repo, artifacts HTML inline, integrações Linear/Jira/Notion.
+## Later
+- More agents (Codex, Gemini CLI, OpenCode) through `AgentAdapter`.
+- Multi-repo projects, inline HTML artifacts, Linear/Jira/Notion integrations.
 - Plugins.
 
-## Riscos a acompanhar
-| Risco | Mitigação |
+## Risks to watch
+| Risk | Mitigation |
 |---|---|
-| Mudanças na CLI do Claude Code | Adapter fino, testes de contrato, travar versões testadas |
-| Windows (PTY, caminhos longos, sandbox) | CI no Windows (no push ao `main`), sandbox por container primeiro |
-| Estado entre worktrees (portas, node_modules, DB) | Porta por workspace, scripts de setup, docs de boas práticas |
-| UI lenta com muitas sessões em streaming | Virtualização, throttling de eventos, só renderizar sessão visível |
+| Changes in the Claude Code CLI | Thin adapter, contract tests, pin tested versions |
+| Windows (PTY, long paths, sandbox) | CI on Windows (on pushes to `main`), container sandbox first |
+| State across worktrees (ports, node_modules, DB) | Port per workspace, setup scripts, best-practice docs |
+| Slow UI with many streaming sessions | Virtualization, event throttling, render only the visible session |

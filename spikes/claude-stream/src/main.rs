@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 #![allow(dead_code)] // spike descartável: campos de eventos ainda não consumidos
 //! Spike M1: valida o controle do Claude Code via `--input-format/--output-format stream-json`.
 //!

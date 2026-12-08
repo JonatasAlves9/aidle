@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Sessões do agente: cada sessão com processo vivo tem uma task ("ator") que é dona do
 //! `AgentProcess`. Os comandos chegam por canal; os eventos do agente são gravados em
 //! `session_events` **antes** de serem publicados no bus (o `id` do banco é o `lastEventId`).

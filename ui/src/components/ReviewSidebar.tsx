@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Painel direito do workspace, no estilo do Conductor: em cima Artifacts / All files / Changes e
 // Review, embaixo o dock com Setup / Run / Terminal.
 import { useEffect, useState } from 'react'

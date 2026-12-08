@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Repositórios e workspaces: registrar, criar (worktree → copy files → setup), retomar um setup
 //! que falhou e arquivar.
 

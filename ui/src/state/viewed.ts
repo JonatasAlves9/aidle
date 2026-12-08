@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Os arquivos de Changes que o usuário já conferiu. A marca vale para aquela versão do arquivo:
 // se ele mudar, volta a ficar por ver.
 import { useState } from 'react'

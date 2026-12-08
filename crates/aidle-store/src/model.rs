@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Entidades persistidas. Serializam em camelCase, o formato que a API vai expor.
 
 use std::fmt;

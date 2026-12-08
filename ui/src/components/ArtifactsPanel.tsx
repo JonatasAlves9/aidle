@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // O que o agente produziu, em cartões: as mudanças de código e os arquivos de `.context/`.
 import type { ArtifactDto } from '../api/generated/ArtifactDto'
 import type { ChangeDto } from '../api/generated/ChangeDto'

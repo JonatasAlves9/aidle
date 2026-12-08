@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! A API de ponta a ponta: servidor real numa porta livre, HTTP e WebSocket, com o agente falso.
 
 mod common;

@@ -1,135 +1,132 @@
-# API local do daemon
+# Daemon local API
 
-Implementação em `crates/aidle-daemon/src/api/`. Os formatos (corpos e respostas) são os DTOs de `dto.rs`, com tipos TypeScript gerados em `ui/src/api/generated/`. JSON em camelCase; tempos em epoch ms.
+Implemented in `crates/aidle-daemon/src/api/`. Bodies and responses are the DTOs in `dto.rs`, with TypeScript types generated into `ui/src/api/generated/`. JSON in camelCase; times in epoch ms.
 
-## Acesso
+## Access
 
-- O daemon escuta só em `127.0.0.1` (porta 7433, ou `AIDLE_PORT`).
-- Na primeira execução grava um token em `<dados>/token` (`~/.aidle/token`, 0600 em Unix; no Windows herda a ACL da pasta do usuário).
-- Tudo, menos `GET /health`, exige `Authorization: Bearer <token>`. No WebSocket o navegador não manda cabeçalhos, então vale também `?token=`.
-- `Host` precisa ser de loopback (contra DNS rebinding). `Origin`, quando presente, precisa ser **a do próprio endereço chamado** (`http(s)://<Host>`; a UI chega assim pelo proxy do Vite) ser a do app desktop (`tauri://localhost`, ou `http://tauri.localhost` no Windows), ou estar em `AIDLE_ALLOWED_ORIGINS` (lista separada por vírgulas). As duas últimas recebem CORS, e o token continua obrigatório. Outra página em `localhost` é recusada: a API roda comandos na máquina.
-- Em desenvolvimento, o proxy do Vite lê o token do arquivo e injeta o cabeçalho: a UI chama `/api/...` sem conhecer o token. Quem alcançar o servidor do Vite usa a API, então não o exponha na rede.
+- The daemon listens only on `127.0.0.1` (port 7433, or `AIDLE_PORT`).
+- On first run it writes a token to `<data>/token` (`~/.aidle/token`, 0600 on Unix; on Windows it inherits the user folder's ACL).
+- Everything except `GET /health` requires `Authorization: Bearer <token>`. Browsers send no headers on WebSockets, so `?token=` works there too.
+- `Host` must be loopback (against DNS rebinding). `Origin`, when present, must be **that of the address being called** (`http(s)://<Host>`; this is how the UI arrives through the Vite proxy), be the desktop app's (`tauri://localhost`, or `http://tauri.localhost` on Windows), or be listed in `AIDLE_ALLOWED_ORIGINS` (comma-separated). The last two get CORS, and the token is still required. Any other page on `localhost` is refused: the API runs commands on your machine.
+- In development the Vite proxy reads the token from the file and injects the header: the UI calls `/api/...` without knowing the token. Anyone who can reach the Vite server can use the API, so do not expose it on the network.
 
-Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `403 forbidden`, `404 not_found`, `409 conflict`, `500 git|internal` e `503 agent_unavailable`.
+Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`, `403 forbidden`, `404 not_found`, `409 conflict`, `500 git|internal` and `503 agent_unavailable`.
 
-## Rotas
+## Routes
 
-| Método e caminho | Corpo | Resposta |
+| Method and path | Body | Response |
 |---|---|---|
 | `GET /health` | | `{status, version}` |
-| `GET /snapshot` | | `SnapshotDto`: repositórios, workspaces e sessões não arquivados, mais `lastEventId` |
+| `GET /snapshot` | | `SnapshotDto`: non-archived repositories, workspaces and sessions, plus `lastEventId` |
 | `GET /repositories` | | `RepositoryDto[]` |
-| `POST /repositories` | `{path}` (absoluto; qualquer pasta dentro do repositório) | `201 RepositoryDto` |
+| `POST /repositories` | `{path}` (absolute; any folder inside the repository) | `201 RepositoryDto` |
 | `GET /repositories/{id}` | | `RepositoryDto` |
-| `PATCH /repositories/{id}` | `RepositoryPatchBody` (ausente mantém, `null` apaga o script) | `RepositoryDto` |
-| `DELETE /repositories/{id}` | | `204`; `409` se houver workspaces, mesmo arquivados |
-| `GET /repositories/{id}/branches` | | `string[]`: branches locais e remotas |
-| `GET /history` | | `WorkspaceHistoryDto[]`: workspaces arquivados, o mais recente primeiro, com PRs e uso por sessão |
-| `GET /routines` | | `RoutineDto[]`, cada uma com a última execução |
+| `PATCH /repositories/{id}` | `RepositoryPatchBody` (absent keeps, `null` clears the script) | `RepositoryDto` |
+| `DELETE /repositories/{id}` | | `204`; `409` while it has open workspaces or a routine uses it |
+| `GET /repositories/{id}/branches` | | `string[]`: local and remote branches |
+| `GET /history` | | `WorkspaceHistoryDto[]`: archived workspaces, newest first, with PRs and usage per session |
+| `GET /routines` | | `RoutineDto[]`, each with its last run |
 | `POST /routines` | `RoutineBody` | `201 RoutineDto` |
-| `PATCH /routines/{id}` | `RoutineBody` (o formulário inteiro; sem `allowedRules`, mantém as regras) | `RoutineDto` |
-| `DELETE /routines/{id}` | | `204`; os workspaces criados ficam |
-| `POST /routines/{id}/run` | | `202 RoutineRunDto`; `409` se a execução anterior ainda trabalha ou espera você |
-| `GET /routines/{id}/runs` | | `RoutineRunDto[]`: as 30 mais recentes |
+| `PATCH /routines/{id}` | `RoutineBody` (the whole form; without `allowedRules`, rules are kept) | `RoutineDto` |
+| `DELETE /routines/{id}` | | `204`; the workspaces it created stay |
+| `POST /routines/{id}/run` | | `202 RoutineRunDto`; `409` if the previous run is still working or waiting for you |
+| `GET /routines/{id}/runs` | | `RoutineRunDto[]`: the 30 most recent |
 | `GET /workspaces?repositoryId=&includeArchived=` | | `WorkspaceDto[]` |
 | `POST /workspaces` | `{repositoryId, name?, baseBranch?, branch?}` | `202 WorkspaceDto` (`creating`) |
 | `GET /workspaces/{id}` | | `WorkspaceDto` |
 | `PATCH /workspaces/{id}` | `{status}` | `WorkspaceDto` |
-| `POST /workspaces/{id}/retry-setup` | | `202 WorkspaceDto`; só se `failed` |
-| `POST /workspaces/{id}/continue` | | `ContinueResponse`: depois do merge, branch nova no mesmo worktree |
-| `POST /workspaces/{id}/archive` | `{force?}` (opcional) | `{workspace, warning}`; `409` com alterações não commitadas e sem `force` |
-| `GET /editors` | | `EditorDto[]`: editores instalados nesta máquina, mais o gerenciador de arquivos |
-| `POST /workspaces/{id}/open` | `OpenWorkspaceBody` | abre o worktree no editor (só os ids de `GET /editors`) |
-| `GET /workspaces/{id}/changes` | | `ChangeDto[]`: tudo que difere da base, commitado ou não, mais os arquivos novos |
-| `GET /workspaces/{id}/diff?path=` | | `FileDiffDto`: diff unificado de um arquivo |
-| `GET /workspaces/{id}/files` | | `string[]`: arquivos do worktree (os ignorados pelo git ficam de fora) |
-| `GET /workspaces/{id}/file?path=` | | `FileContentDto`: texto, imagem em base64, ou só o tamanho se binário |
-| `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: o que está em `.context/` (menos os anexos), do mais recente ao mais antigo |
-| `POST /workspaces/{id}/attachments?name=` | os bytes do arquivo (até 10 MB) | `201 AttachmentDto`: o caminho em `.context/attachments/`, para citar na mensagem |
-| `GET /workspaces/{id}/pr` | | `PullRequestStatusDto`: o PR, o que falta commitar e enviar, ou `unavailable` com o motivo |
-| `POST /workspaces/{id}/pr` | `{title, body?, draft?}` | `201`; commita o pendente com o título, faz push e abre o PR |
-| `POST /workspaces/{id}/pr/push` | `{message}` | commita o pendente e faz push para o PR |
-| `POST /workspaces/{id}/pr/merge` | `{method: squash\|merge\|rebase, headOid}` | merge no GitHub; a branch fica |
-| `GET /workspaces/{id}/setup-log` | | `{log}`: saída do setup rodado na criação, ou `null` |
+| `POST /workspaces/{id}/retry-setup` | | `202 WorkspaceDto`; only if `failed` |
+| `POST /workspaces/{id}/continue` | | `ContinueResponse`: after a merge, a new branch in the same worktree |
+| `POST /workspaces/{id}/archive` | `{force?}` (optional) | `{workspace, warning}`; `409` with uncommitted changes and no `force` |
+| `GET /editors` | | `EditorDto[]`: editors installed on this machine, plus the file manager |
+| `POST /workspaces/{id}/open` | `OpenWorkspaceBody` | opens the worktree in the editor (only ids from `GET /editors`) |
+| `GET /workspaces/{id}/changes` | | `ChangeDto[]`: everything that differs from the base, committed or not, plus new files |
+| `GET /workspaces/{id}/diff?path=` | | `FileDiffDto`: unified diff of one file |
+| `GET /workspaces/{id}/files` | | `string[]`: worktree files (git-ignored ones are left out) |
+| `GET /workspaces/{id}/file?path=` | | `FileContentDto`: text, base64 image, or just the size if binary |
+| `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: what is in `.context/` (except attachments), newest first |
+| `POST /workspaces/{id}/attachments?name=` | the file bytes (up to 10 MB) | `201 AttachmentDto`: the path under `.context/attachments/`, to cite in the message |
+| `GET /workspaces/{id}/pr` | | `PullRequestStatusDto`: the PR, what is left to commit and push, or `unavailable` with the reason |
+| `POST /workspaces/{id}/pr` | `{title, body?, draft?}` | `201`; commits pending work with the title, pushes and opens the PR |
+| `POST /workspaces/{id}/pr/push` | `{message}` | commits pending work and pushes to the PR |
+| `POST /workspaces/{id}/pr/merge` | `{method: squash\|merge\|rebase, headOid}` | merge on GitHub; the branch stays |
+| `GET /workspaces/{id}/setup-log` | | `{log}`: output of the setup run at creation, or `null` |
 | `GET /workspaces/{id}/terminals` | | `TerminalDto[]` |
-| `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run, cols?, rows?}` | `201 TerminalDto`; `setup` e `run` substituem o anterior; `409` sem o script |
-| `DELETE /terminals/{id}` | | `204`; encerra o processo e esquece o terminal |
-| `POST /terminals/{id}/stop` | | `204`; Ctrl+C, e mata depois de 3 s |
+| `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run, cols?, rows?}` | `201 TerminalDto`; `setup` and `run` replace the previous one; `409` without the script |
+| `DELETE /terminals/{id}` | | `204`; ends the process and forgets the terminal |
+| `POST /terminals/{id}/stop` | | `204`; Ctrl+C, then kill after 3 s |
 | `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
 | `POST /workspaces/{id}/sessions` | `{model?, effort?, permissionMode?, title?}` | `201 SessionDto` |
-| `DELETE /sessions/{id}` | | `204`; encerra o agente e apaga a conversa |
-| `GET /sessions/{id}` | | `SessionDto` (com `costUsd` e `pendingPermissions`) |
-| `PATCH /sessions/{id}` | `{model?, effort?, permissionMode?, title?}` | `SessionDto`; modelo, esforço e modo mudam a qualquer momento, inclusive durante um turno |
-| `POST /sessions/{id}/messages` | `{text}` | `202`; `409` se há um turno em andamento |
-| `POST /sessions/{id}/cancel` | | `204` (idempotente) |
-| `POST /sessions/{id}/permissions/{requestId}` | `{decision: allow\|deny\|always, message?, answers?}` | `204`; `404` se o pedido não está mais ativo |
-| `GET /sessions/{id}/events?afterId=&limit=` | | `SessionEventDto[]` (padrão 500, máximo 2000) |
+| `DELETE /sessions/{id}` | | `204`; ends the agent and erases the conversation |
+| `GET /sessions/{id}` | | `SessionDto` (with `costUsd` and `pendingPermissions`) |
+| `PATCH /sessions/{id}` | `{model?, effort?, permissionMode?, title?}` | `SessionDto`; model, effort and mode can change at any time, including mid-turn |
+| `POST /sessions/{id}/messages` | `{text}` | `202`; `409` if a turn is in progress |
+| `POST /sessions/{id}/cancel` | | `204` (idempotent) |
+| `POST /sessions/{id}/permissions/{requestId}` | `{decision: allow\|deny\|always, message?, answers?}` | `204`; `404` if the request is no longer active |
+| `GET /sessions/{id}/events?afterId=&limit=` | | `SessionEventDto[]` (default 500, maximum 2000) |
 
-Arquivar remove o worktree e **mantém a branch**.
+Archiving removes the worktree and **keeps the branch**.
 
-**Anexos:** o nome é reduzido ao último componente, cada anexo ganha uma pasta própria, e `.context/attachments/` tem um `.gitignore` que ignora tudo. Se o repositório tiver um link simbólico nesse caminho, o envio é recusado (`409`). Acima do limite, `413`.
+**Attachments:** the name is reduced to its last component, each attachment gets its own folder, and `.context/attachments/` has a `.gitignore` that ignores everything. If the repository has a symlink on that path, the upload is refused (`409`). Over the limit, `413`.
 
-**Leitura do worktree:** as cinco rotas são somente leitura e respondem `409` se o workspace não tem worktree. `path` é relativo à raiz; caminhos que saem dela (inclusive por link simbólico) são recusados com `400`. A comparação é com o ponto onde a branch saiu da base (`merge-base`), e `.context/` não conta como mudança. Diffs e textos são cortados em 400 KB (`truncated`), imagens acima de 5 MB não são enviadas, e a lista de artifacts para em 200.
+**Reading the worktree:** the five routes are read-only and return `409` if the workspace has no worktree. `path` is relative to the root; paths that escape it (including through symlinks) are refused with `400`. The comparison is against the point where the branch left the base (`merge-base`), and `.context/` does not count as a change. Diffs and text are cut at 400 KB (`truncated`), images over 5 MB are not sent, and the artifact list stops at 200.
 
-**Perguntas do agente** (`AskUserQuestion`) chegam como `permission_request`; responda com `allow` e `answers`, um objeto `texto da pergunta → resposta` (várias opções separadas por `", "`). **Planos** (`ExitPlanMode`) também: `allow` aprova, e o agente sai do modo `plan`, o que a sessão passa a refletir (`session.updated`).
+**Agent questions** (`AskUserQuestion`) arrive as `permission_request`; answer with `allow` and `answers`, an object mapping `question text → answer` (multiple options joined by `", "`). **Plans** (`ExitPlanMode`) too: `allow` approves, and the agent leaves `plan` mode, which the session then reflects (`session.updated`).
 
-**Esforço** (`effort`) é `low`, `medium`, `high`, `xhigh` ou `max`; vazio usa o padrão do Claude Code.
-
-As mensagens de erro são em inglês, porque a UI as mostra como vêm.
+**Effort** (`effort`) is `low`, `medium`, `high`, `xhigh` or `max`; empty uses the Claude Code default.
 
 ## WebSocket
 
-`GET /ws?token=…&lastEventId=…`. Só o daemon envia (`ServerMessage`); comandos vão por REST.
+`GET /ws?token=…&lastEventId=…`. Only the daemon sends (`ServerMessage`); commands go over REST.
 
-| `type` | Conteúdo | Gravado? |
+| `type` | Content | Stored? |
 |---|---|---|
-| `hello` | `lastEventId`: maior id de evento no banco. Sempre a primeira mensagem | |
-| `workspace.updated` | `workspace` inteiro (inclui o progresso do setup) | não |
-| `session.updated` | `session` inteira (estado, modelo, custo, pendências) | não |
-| `session.event` | `event` (tipos e payloads em [domain-model.md](domain-model.md#eventos-de-sessão)) | sim |
-| `session.delta` | `sessionId`, `text`: pedaço de resposta em streaming | não |
-| `routines.changed` | rotinas ou execuções mudaram: buscar `/routines` de novo | não |
-| `resync` | o cliente perdeu mensagens: refazer o snapshot | |
+| `hello` | `lastEventId`: highest event id in the database. Always the first message | |
+| `workspace.updated` | the whole `workspace` (includes setup progress) | no |
+| `session.updated` | the whole `session` (state, model, cost, pending requests) | no |
+| `session.event` | `event` (types and payloads in [domain-model.md](domain-model.md#session-events)) | yes |
+| `session.delta` | `sessionId`, `text`: a chunk of a streaming reply | no |
+| `routines.changed` | routines or runs changed: fetch `/routines` again | no |
+| `resync` | the client missed messages: redo the snapshot | |
 
-**Primeira carga:** abrir o WebSocket, esperar o `hello`, então buscar `/snapshot` e o histórico das sessões abertas. Eventos que chegarem por dois caminhos se reconhecem pelo `id`.
+**First load:** open the WebSocket, wait for `hello`, then fetch `/snapshot` and the history of open sessions. Events arriving through both paths are recognized by `id`.
 
-**Reconexão:** abrir com `lastEventId=<último visto>`; os eventos de sessão gravados depois dele são reenviados (até 5000, senão vem `resync`). Como `*.updated` não é gravado, buscar `/snapshot` de novo.
+**Reconnection:** open with `lastEventId=<last seen>`; session events stored after it are replayed (up to 5000, otherwise `resync`). Since `*.updated` is not stored, fetch `/snapshot` again.
 
-**Streaming:** montar o texto pelos `session.delta` e substituí-lo pelo `assistant_message` quando ele chegar.
+**Streaming:** build the text from `session.delta` and replace it with the `assistant_message` when it arrives.
 
 ## Pull requests
 
-Falam com o GitHub pelo `gh` (ADR 0006), que precisa estar instalado e logado; o `git push` usa as credenciais do usuário. `.context/` nunca entra num commit, e não há `--force`.
+They talk to GitHub through `gh` ([ADR 0006](adr/0006-github-via-gh.md)), which must be installed and logged in; `git push` uses the user's credentials. `.context/` never goes into a commit, and there is no `--force`.
 
-Publicar é recusado (`409`) enquanto o agente está no meio de um turno ou se o worktree saiu da branch do workspace. Erros do GitHub vêm como `502` com a mensagem do `gh`. O merge só acontece se o último commit do PR ainda for `headOid`.
+Publishing is refused (`409`) while the agent is mid-turn or if the worktree left the workspace branch. GitHub errors come back as `502` with the `gh` message. The merge only happens if the PR's last commit is still `headOid`.
 
-O status do workspace acompanha **mudanças** de estado do PR: um PR aberto (mesmo um criado pelo agente) move `backlog`/`in_progress` para `review`; um merge move para `done`. O daemon descobre mudanças quando alguém consulta `GET .../pr` e, em segundo plano, a cada 5 minutos (`AIDLE_PR_CHECK_SECS`; `0` desliga, e o mínimo é 60 s), o que chega à UI como `workspace.updated`.
+The workspace status follows PR state **changes**: an open PR (even one created by the agent) moves `backlog`/`in_progress` to `review`; a merge moves it to `done`. The daemon finds changes when someone queries `GET .../pr` and, in the background, every 5 minutes (`AIDLE_PR_CHECK_SECS`; `0` disables it, minimum 60 s), which reaches the UI as `workspace.updated`.
 
-A conferência em segundo plano é econômica com o `gh`: só entram workspaces prontos, não arquivados, com PR ligado e ainda `open` (sem nenhum, nada é chamado); cada rodada faz um `gh auth status` e um `gh pr view <n> --json state` por PR, um de cada vez, com 2 s entre eles. Ela não descobre PRs novos (isso continua com `GET .../pr`). A falha num PR não impede os outros; se nada der certo (sem `gh`, sem login, sem rede), a espera dobra até 8x o intervalo, e o log só avisa quando o problema muda e quando volta a funcionar.
+The background check is frugal with `gh`: only ready, non-archived workspaces with a linked and still `open` PR (with none, nothing is called); each round runs one `gh auth status` and one `gh pr view <n> --json state` per PR, one at a time, 2 s apart. It does not discover new PRs (that stays with `GET .../pr`). A failure on one PR does not stop the others; if nothing succeeds (no `gh`, no login, no network), the wait doubles up to 8x the interval, and the log only warns when the problem changes and when it recovers.
 
-**Continue:** só com o PR do workspace `merged`, sem agente trabalhando e sem alterações não commitadas (`409`). Busca a base no `origin`, cria `<branch>-v1` (depois `-v2`, …) a partir de `origin/<base>`, que passa a ser a base do workspace, desvincula o PR e volta o status para `in_progress`. A branch antiga fica; se ela tiver commits que não entraram no PR, `warning` avisa.
+**Continue:** only with the workspace PR `merged`, no agent working and no uncommitted changes (`409`). Fetches the base from `origin`, creates `<branch>-v1` (then `-v2`, …) from `origin/<base>`, which becomes the workspace base, unlinks the PR and moves the status back to `in_progress`. The old branch stays; if it has commits that did not make it into the PR, `warning` says so.
 
-## Rotinas
+## Routines
 
-Um prompt com horário (`HH:MM` local e dias da semana, 0 = segunda). Cada execução cria um workspace (`<rotina>-MMDD-HHMM`) e uma sessão comuns e manda o prompt; confirmar é responder no chat. Sem repositório, o workspace sai de um repositório vazio em `<dados>/Routines`, registrado como `Routines` no primeiro uso. Um repositório usado por uma rotina não pode ser removido (`409`).
+A prompt with a schedule (local `HH:MM` and weekdays, 0 = Monday). Each run creates an ordinary workspace (`<routine>-MMDD-HHMM`) and session and sends the prompt; confirming means replying in the chat. Without a repository, the workspace comes from an empty repository at `<data>/Routines`, registered as `Routines` on first use. A repository used by a routine cannot be removed (`409`).
 
-- **Agendador:** compara o relógio a cada 20 s. O que venceu com o computador desligado ou dormindo roda **uma vez** quando o daemon volta a olhar, marcado com `late`. O daemon precisa estar no ar.
-- **Modos:** `confirm` usa a permissão `ask` e instrui o agente a só ler, propor e esperar; `auto` usa `accept-edits`. A espera do `confirm` é uma instrução: o que as suas configurações do Claude Code já permitem não pede permissão.
-- **Permitir sempre:** numa conversa de rotina, a regra também é guardada na rotina e passada às próximas execuções (`--settings`).
-- **Sem nada a fazer:** se a resposta do primeiro turno termina em `[nothing-to-do]` e nenhum arquivo mudou, o workspace é arquivado, a branch é apagada e a resposta fica no histórico da rotina.
-- **Sobreposição:** enquanto a execução anterior trabalha ou espera uma permissão, a próxima não começa e o motivo fica no histórico.
+- **Scheduler:** checks the clock every 20 s. Anything due while the computer was off or asleep runs **once** when the daemon looks again, flagged `late`. The daemon must be running.
+- **Modes:** `confirm` uses the `ask` permission and instructs the agent to only read, propose and wait; `auto` uses `accept-edits`. The waiting in `confirm` is an instruction: whatever your Claude Code settings already allow will not ask for permission.
+- **Always allow:** in a routine conversation the rule is also saved on the routine and passed to future runs (`--settings`).
+- **Nothing to do:** if the first turn's reply ends with `[nothing-to-do]` and no file changed, the workspace is archived, the branch deleted and the reply kept in the routine history.
+- **Overlap:** while the previous run is working or waiting for a permission, the next one does not start and the reason is recorded in the history.
 
-## Terminais
+## Terminals
 
-`GET /terminals/{id}/ws` (aceita `?token=`, como o `/ws`). Cada terminal é um PTY no worktree: `shell` é o shell do usuário como login shell; `setup` e `run` rodam o script do repositório, com as variáveis `AIDLE_*` e `PORT`. Ao conectar, o daemon manda o fim da saída (até 200 KB) e segue ao vivo em **quadros binários**; o fim do processo vem como texto `{"type":"exit","code":0}`. O cliente manda `TerminalInput`: `{"type":"input","data":"…"}` ou `{"type":"resize","cols":…,"rows":…}`.
+`GET /terminals/{id}/ws` (accepts `?token=`, like `/ws`). Each terminal is a PTY in the worktree: `shell` is the user's shell as a login shell; `setup` and `run` run the repository script with `WORKSPACE_NAME`, `WORKSPACE_PATH`, `ROOT_PATH`, `BASE_BRANCH` and `PORT`. On connect the daemon sends the tail of the output (up to 200 KB) and continues live in **binary frames**; process exit arrives as the text `{"type":"exit","code":0}`. The client sends `TerminalInput`: `{"type":"input","data":"…"}` or `{"type":"resize","cols":…,"rows":…}`.
 
-Terminais ficam só na memória do daemon: reiniciá-lo encerra todos. São no máximo 12 por workspace, e arquivar o workspace fecha os dele.
+Terminals live only in the daemon's memory: restarting it ends them all. At most 12 per workspace, and archiving the workspace closes its terminals.
 
-## Limitações conhecidas
+## Known limitations
 
-- Terminais só foram testados em Unix; o ConPTY do Windows ainda não foi validado.
-
-- Pedidos de permissão não têm timeout: o agente espera até a resposta, um cancelamento ou o fim do processo.
-- Reiniciar o daemon encerra os agentes. A conversa continua com `--resume` na próxima mensagem.
-- Uma segunda instância na **mesma porta** falha ao subir. Duas instâncias em portas diferentes sobre o mesmo diretório de dados não são detectadas.
-- Sem limite de agentes simultâneos. Um processo `claude` fica vivo por sessão usada, até ser cancelado, arquivado ou o daemon sair.
+- Terminals have only been tested on Unix; Windows ConPTY is not validated yet.
+- Permission requests have no timeout: the agent waits for a reply, a cancel or the end of the process.
+- Restarting the daemon ends the agents. The conversation continues with `--resume` on the next message.
+- A second instance on the **same port** fails to start. Two instances on different ports over the same data directory are not detected.
+- No limit on concurrent agents. One `claude` process stays alive per used session until it is cancelled, archived or the daemon exits.

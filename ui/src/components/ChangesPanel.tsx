@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { Fragment, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, ChevronRight, MessageSquarePlus, X } from 'lucide-react'
 import { worktree } from '../api/client'

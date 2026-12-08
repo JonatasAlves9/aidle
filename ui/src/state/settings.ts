@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Preferências deste navegador. O que é do repositório (scripts, base) mora no daemon.
 import type { PermissionMode } from '../types'
 

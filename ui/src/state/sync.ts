@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Mantém o cliente em dia: WebSocket primeiro, snapshot depois (ver docs/api.md).
 // O que chega enquanto o snapshot é buscado fica na fila e é aplicado por cima dele.
 import { api } from '../api/client'

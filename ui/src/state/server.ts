@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // O que o daemon sabe, espelhado no cliente. Funções puras: snapshot + mensagens do WebSocket.
 import type { ServerMessage } from '../api/generated/ServerMessage'
 import type { SnapshotDto } from '../api/generated/SnapshotDto'
