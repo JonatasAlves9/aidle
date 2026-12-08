@@ -38,6 +38,8 @@ Erros: `{"error": {"code", "message"}}` com `400 invalid`, `401 unauthorized`, `
 | `POST /workspaces/{id}/retry-setup` | | `202 WorkspaceDto`; só se `failed` |
 | `POST /workspaces/{id}/continue` | | `ContinueResponse`: depois do merge, branch nova no mesmo worktree |
 | `POST /workspaces/{id}/archive` | `{force?}` (opcional) | `{workspace, warning}`; `409` com alterações não commitadas e sem `force` |
+| `GET /editors` | | `EditorDto[]`: editores instalados nesta máquina, mais o gerenciador de arquivos |
+| `POST /workspaces/{id}/open` | `OpenWorkspaceBody` | abre o worktree no editor (só os ids de `GET /editors`) |
 | `GET /workspaces/{id}/changes` | | `ChangeDto[]`: tudo que difere da base, commitado ou não, mais os arquivos novos |
 | `GET /workspaces/{id}/diff?path=` | | `FileDiffDto`: diff unificado de um arquivo |
 | `GET /workspaces/{id}/files` | | `string[]`: arquivos do worktree (os ignorados pelo git ficam de fora) |

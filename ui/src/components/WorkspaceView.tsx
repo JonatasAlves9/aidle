@@ -3,7 +3,6 @@ import {
   Archive,
   Check,
   CircleAlert,
-  FileText,
   GitBranch,
   GitPullRequest,
   LoaderCircle,
@@ -20,7 +19,9 @@ import { shortcut } from '../state/platform'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Transcript } from './Chat'
 import { Composer } from './Composer'
+import { FileIcon } from './FileIcon'
 import { FileView } from './FileView'
+import { OpenInEditor } from './OpenInEditor'
 import { PrView } from './PrView'
 import { ReviewSidebar } from './ReviewSidebar'
 import { NavControls, TitleBar } from './TitleBar'
@@ -129,6 +130,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
               </span>
             )}
             <div className="ws-head-actions">
+              {ready && <OpenInEditor workspaceId={workspace.id} />}
               <label>
                 <span className="sr-only">Workspace status</span>
                 <select
@@ -230,10 +232,12 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                       role="tab"
                       className="tab"
                       aria-selected={file === path}
-                      title={path}
+                      title={tabs.preview === path ? `${path} (preview: double-click to keep)` : path}
+                      data-preview={tabs.preview === path || undefined}
                       onClick={() => actions.openFile(workspace.id, path)}
+                      onDoubleClick={() => actions.openFile(workspace.id, path, true)}
                     >
-                      <FileText size={14} className="icon" aria-hidden="true" />
+                      <FileIcon path={path} />
                       <span className="tab-title">{path.split('/').pop()}</span>
                     </button>
                     <button

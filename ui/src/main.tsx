@@ -8,19 +8,25 @@ import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import { connectDaemon } from './api/connection'
 import App from './App.tsx'
+import { dismissSplash, prepareSplash } from './splash'
+
+prepareSplash()
 
 const root = createRoot(document.getElementById('root')!)
 
 // No app desktop, a UI só começa depois que o daemon está no ar.
 const start = () =>
   connectDaemon().then(
-    () =>
+    () => {
       root.render(
         <StrictMode>
           <App />
         </StrictMode>,
-      ),
-    (error: unknown) =>
+      )
+      dismissSplash()
+    },
+    (error: unknown) => {
+      dismissSplash()
       root.render(
         <div className="boot-error">
           <div className="drag-strip" data-tauri-drag-region />
@@ -30,7 +36,8 @@ const start = () =>
             Try again
           </button>
         </div>,
-      ),
+      )
+    },
   )
 
 void start()

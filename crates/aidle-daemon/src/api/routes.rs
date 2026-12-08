@@ -15,6 +15,7 @@ use super::dto::*;
 use super::error::{ApiError, ApiResult};
 use crate::attachments::AttachmentDto;
 use crate::core::Core;
+use crate::editors::{EditorDto, OpenWorkspaceBody};
 use crate::error::CoreError;
 use crate::files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
 use crate::pull_requests::{NewPullRequestRequest, PullRequestStatusDto};
@@ -478,6 +479,20 @@ pub async fn workspace_artifacts(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<ArtifactDto>>> {
     Ok(Json(st.core.workspace_artifacts(&id).await?))
+}
+
+pub async fn list_editors(State(st): State<AppState>) -> ApiResult<Json<Vec<EditorDto>>> {
+    Ok(Json(st.core.editors().await?))
+}
+
+pub async fn open_workspace(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    b: Body<OpenWorkspaceBody>,
+) -> ApiResult<StatusCode> {
+    let b = body(b)?;
+    st.core.open_workspace(&id, &b.editor).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ── terminais ───────────────────────────────────────────────────────────────────────────

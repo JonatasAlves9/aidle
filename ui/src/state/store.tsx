@@ -49,6 +49,11 @@ export type Dialog =
 /** Valor de `files[...].active` quando a aba aberta é a do pull request. */
 export const PR_TAB = ':pr'
 
+/** `preview`: a aba provisória, que o próximo arquivo aberto substitui. */
+export type FileTabs = { open: string[]; active: string | null; preview?: string | null }
+
+const noTabs: FileTabs = { open: [], active: null }
+
 export type Handoff = { files: File[]; text?: string }
 
 export type Draft = { model: string; effort: string; permissionMode: PermissionMode }
@@ -71,7 +76,7 @@ export type State = ServerData & {
   history: Record<string, boolean>
   activeSession: Record<string, string>
   /** Arquivos abertos em abas, por workspace. `active` nulo mostra o chat. */
-  files: Record<string, { open: string[]; active: string | null }>
+  files: Record<string, FileTabs>
   dialog: Dialog | null
   /** O que o daemon disse por último sobre o PR de cada workspace. */
   pulls: Record<string, PullRequestStatusDto>
@@ -123,7 +128,7 @@ function reducer(state: State, a: Action): State {
       return {
         ...state,
         activeSession: { ...state.activeSession, [a.workspaceId]: a.sessionId },
-        files: { ...state.files, [a.workspaceId]: { open: state.files[a.workspaceId]?.open ?? [], active: null } },
+        files: { ...state.files, [a.workspaceId]: { ...(state.files[a.workspaceId] ?? noTabs), active: null } },
       }
   }
 }
@@ -197,8 +202,9 @@ export type Actions = {
   dismissError: () => void
   selectSession: (workspaceId: string, sessionId: string) => void
   setPane: (pane: State['pane']) => void
-  /** Abre o arquivo numa aba (ou volta para a que já existe). */
-  openFile: (workspaceId: string, path: string) => void
+  /** Abre o arquivo numa aba (ou volta para a que já existe). `keep` fixa a aba. */
+  openFile: (workspaceId: string, path: string, keep?: boolean) => void
+  openInEditor: (workspaceId: string, editor: string) => void
   closeFile: (workspaceId: string, path: string) => void
   /** Abre a aba do pull request. */
   showPr: (workspaceId: string) => void
@@ -386,7 +392,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     const showChat = (workspaceId: string) =>
-      setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: null }, 'chat')
+      setFiles(workspaceId, { ...(stateRef.current.files[workspaceId] ?? noTabs), active: null }, 'chat')
 
     return {
       deleteSession,
@@ -401,20 +407,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           .catch(fail),
 
       setPane: (pane) => dispatch({ type: 'set', patch: { pane } }),
-      openFile: (workspaceId, path) => {
-        const open = stateRef.current.files[workspaceId]?.open ?? []
-        setFiles(workspaceId, { open: open.includes(path) ? open : [...open, path], active: path }, 'chat')
+      openFile: (workspaceId, path, keep) => {
+        const tabs = stateRef.current.files[workspaceId] ?? noTabs
+        let { open, preview } = tabs
+        if (open.includes(path)) {
+          if (keep && preview === path) preview = null
+        } else if (keep || !stateRef.current.settings.previewTabs) {
+          open = [...open, path]
+        } else {
+          open = preview && open.includes(preview) ? open.map((p) => (p === preview ? path : p)) : [...open, path]
+          preview = path
+        }
+        setFiles(workspaceId, { open, preview, active: path }, 'chat')
       },
+      openInEditor: (workspaceId, editor) => void api.openWorkspace(workspaceId, editor).catch(fail),
       closeFile: (workspaceId, path) => {
         const tabs = stateRef.current.files[workspaceId]
         if (!tabs) return
         const open = tabs.open.filter((p) => p !== path)
         // Fechar a aba ativa mostra a vizinha; sem vizinha, a conversa.
         const next = open[Math.min(tabs.open.indexOf(path), open.length - 1)] ?? null
-        setFiles(workspaceId, { open, active: tabs.active === path ? next : tabs.active })
+        const preview = tabs.preview === path ? null : tabs.preview
+        setFiles(workspaceId, { open, preview, active: tabs.active === path ? next : tabs.active })
       },
       showPr: (workspaceId) =>
-        setFiles(workspaceId, { open: stateRef.current.files[workspaceId]?.open ?? [], active: PR_TAB }, 'chat'),
+        setFiles(workspaceId, { ...(stateRef.current.files[workspaceId] ?? noTabs), active: PR_TAB }, 'chat'),
       setPull: (workspaceId, status) =>
         dispatch({ type: 'pull', workspaceId, status }),
       refreshPull: (workspaceId) =>

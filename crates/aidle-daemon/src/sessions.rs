@@ -80,6 +80,7 @@ fn agent_mode(m: PermissionMode) -> AgentPermissionMode {
         PermissionMode::Ask => AgentPermissionMode::Ask,
         PermissionMode::Plan => AgentPermissionMode::Plan,
         PermissionMode::AcceptEdits => AgentPermissionMode::AcceptEdits,
+        PermissionMode::Auto => AgentPermissionMode::Auto,
     }
 }
 
@@ -88,6 +89,7 @@ fn stored_mode(m: AgentPermissionMode) -> PermissionMode {
         AgentPermissionMode::Ask => PermissionMode::Ask,
         AgentPermissionMode::Plan => PermissionMode::Plan,
         AgentPermissionMode::AcceptEdits => PermissionMode::AcceptEdits,
+        AgentPermissionMode::Auto => PermissionMode::Auto,
     }
 }
 

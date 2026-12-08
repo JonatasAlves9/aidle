@@ -90,7 +90,7 @@ export function ArtifactsPanel({
 }: {
   artifacts: ArtifactDto[]
   changes: ChangeDto[]
-  onOpen: (path: string) => void
+  onOpen: (path: string, keep?: boolean) => void
   onOpenChanges: () => void
   pr: PullRequestDto | null
   onOpenPr: () => void
@@ -142,7 +142,7 @@ export function ArtifactsPanel({
         const name = a.path.slice('.context/'.length)
         return (
           <li key={a.path}>
-            <button className="artifact" onClick={() => onOpen(a.path)}>
+            <button className="artifact" onClick={() => onOpen(a.path)} onDoubleClick={() => onOpen(a.path, true)}>
               <span className="artifact-thumb">
                 <Thumb kind={kind} />
               </span>

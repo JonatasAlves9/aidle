@@ -32,6 +32,8 @@ pub enum AgentPermissionMode {
     Plan,
     /// Aceita edições de arquivo sem perguntar.
     AcceptEdits,
+    /// O próprio Claude Code decide o que pode rodar sem perguntar.
+    Auto,
 }
 
 #[derive(Debug, Clone)]
@@ -100,6 +102,7 @@ impl AgentProcess {
             AgentPermissionMode::Ask => "default",
             AgentPermissionMode::Plan => "plan",
             AgentPermissionMode::AcceptEdits => "acceptEdits",
+            AgentPermissionMode::Auto => "auto",
         };
         self.control(json!({"subtype": "set_permission_mode", "mode": mode}))
     }

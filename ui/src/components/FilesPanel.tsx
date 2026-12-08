@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, FolderOpen } from 'lucide-react'
 import { worktree } from '../api/client'
 import type { ChangeDto } from '../api/generated/ChangeDto'
 import { useLoad } from '../state/useWorktree'
+import { FileIcon } from './FileIcon'
 
 type TreeNode = { name: string; path: string; children: TreeNode[]; file: boolean }
 
@@ -39,7 +40,7 @@ export function FilesPanel({
   version: string
   changes: ChangeDto[]
   query: string
-  onOpen: (path: string) => void
+  onOpen: (path: string, keep?: boolean) => void
 }) {
   const { data, error } = useLoad(workspaceId, version, () => worktree.files(workspaceId))
   // Pastas começam fechadas, menos as que têm mudanças.
@@ -75,9 +76,9 @@ export function FilesPanel({
                 <ChevronRight size={14} className="icon" aria-hidden="true" />
               )}
               {open ? (
-                <FolderOpen size={14} className="icon" aria-hidden="true" />
+                <FolderOpen size={14} className="icon file-icon" data-hue="folder" aria-hidden="true" />
               ) : (
-                <Folder size={14} className="icon" aria-hidden="true" />
+                <Folder size={14} className="icon file-icon" data-hue="folder" aria-hidden="true" />
               )}
               <span>{n.name}</span>
             </button>
@@ -88,8 +89,14 @@ export function FilesPanel({
       const s = status.get(n.path)
       return (
         <li key={n.path}>
-          <button className="tree-row" style={{ paddingLeft: pad + 18 }} onClick={() => onOpen(n.path)}>
-            <FileText size={14} className="icon" aria-hidden="true" />
+          <button
+            className="tree-row"
+            style={{ paddingLeft: pad + 18 }}
+            data-change={s}
+            onClick={() => onOpen(n.path)}
+            onDoubleClick={() => onOpen(n.path, true)}
+          >
+            <FileIcon path={n.path} />
             <span className="tree-name">{n.name}</span>
             {s && (
               <span className="tree-status mono" data-s={s === 'added' ? 'A' : 'M'} aria-label={s}>

@@ -16,6 +16,10 @@ export type Settings = {
   notifications: boolean
   doneSound: Sound
   attentionSound: Sound
+  /** Um clique abre o arquivo numa aba provisória, reaproveitada pelo próximo. */
+  previewTabs: boolean
+  /** Vazio: o primeiro editor instalado. */
+  editor: string
 }
 
 export const defaultSettings = (): Settings => ({
@@ -28,6 +32,8 @@ export const defaultSettings = (): Settings => ({
   notifications: true,
   doneSound: 'chime',
   attentionSound: 'knock',
+  previewTabs: true,
+  editor: '',
 })
 
 // "v2": o protótipo guardava nomes de modelo que o daemon não aceita.

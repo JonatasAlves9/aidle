@@ -27,7 +27,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Repository> {
 
 fn fetch(conn: &Connection, id: &str) -> Result<Repository> {
     conn.query_row(
-        &format!("SELECT {COLS} FROM repositories WHERE id = ?1"),
+        &format!("SELECT {COLS} FROM repositories WHERE id = ?1 AND removed_at IS NULL"),
         [id],
         from_row,
     )
@@ -70,7 +70,7 @@ impl Store {
         Ok(self
             .lock()
             .query_row(
-                &format!("SELECT {COLS} FROM repositories WHERE path = ?1"),
+                &format!("SELECT {COLS} FROM repositories WHERE path = ?1 AND removed_at IS NULL"),
                 [path],
                 from_row,
             )
@@ -80,7 +80,8 @@ impl Store {
     pub fn list_repositories(&self) -> Result<Vec<Repository>> {
         let conn = self.lock();
         let mut stmt = conn.prepare(&format!(
-            "SELECT {COLS} FROM repositories ORDER BY name COLLATE NOCASE, id"
+            "SELECT {COLS} FROM repositories WHERE removed_at IS NULL \
+             ORDER BY name COLLATE NOCASE, id"
         ))?;
         Ok(stmt
             .query_map([], from_row)?
@@ -129,18 +130,45 @@ impl Store {
         Ok(r)
     }
 
-    /// Remove o registro. Falha com `Constraint` se ainda houver workspaces (inclusive
-    /// arquivados): o histórico deles referencia o repositório.
+    /// Remove o repositório. Falha com `Constraint` se ainda houver workspaces não arquivados.
+    /// Com workspaces arquivados ele só é escondido, porque o histórico deles o referencia.
     pub fn delete_repository(&self, id: &str) -> Result<()> {
-        let n = self
-            .lock()
-            .execute("DELETE FROM repositories WHERE id = ?1", [id])?;
-        if n == 0 {
-            return Err(StoreError::NotFound {
-                entity: "repository",
-                id: id.into(),
-            });
+        let conn = self.lock();
+        fetch(&conn, id)?;
+        let (total, active): (u32, u32) = conn.query_row(
+            "SELECT COUNT(*), COUNT(*) FILTER (WHERE state <> 'archived') \
+             FROM workspaces WHERE repository_id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if active > 0 {
+            return Err(StoreError::Constraint(format!(
+                "the repository still has {active} workspace(s); archive them first"
+            )));
+        }
+        if total == 0 {
+            conn.execute("DELETE FROM repositories WHERE id = ?1", [id])?;
+        } else {
+            conn.execute(
+                "UPDATE repositories SET removed_at = ?2 WHERE id = ?1",
+                params![id, now_ms()],
+            )?;
         }
         Ok(())
+    }
+
+    /// Traz de volta um repositório removido que tinha este caminho, se houver.
+    pub fn restore_repository(&self, path: &str) -> Result<Option<Repository>> {
+        Ok(self
+            .lock()
+            .query_row(
+                &format!(
+                    "UPDATE repositories SET removed_at = NULL \
+                     WHERE path = ?1 AND removed_at IS NOT NULL RETURNING {COLS}"
+                ),
+                [path],
+                from_row,
+            )
+            .optional()?)
     }
 }

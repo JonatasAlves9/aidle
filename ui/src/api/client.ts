@@ -8,6 +8,7 @@ import type { ArtifactDto } from './generated/ArtifactDto'
 import type { ChangeDto } from './generated/ChangeDto'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
 import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
+import type { EditorDto } from './generated/EditorDto'
 import type { FileContentDto } from './generated/FileContentDto'
 import type { FileDiffDto } from './generated/FileDiffDto'
 import type { PermissionBody } from './generated/PermissionBody'
@@ -83,6 +84,9 @@ const PAGE = 2000
 export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
+
+  editors: () => request<EditorDto[]>('GET', '/editors'),
+  openWorkspace: (ws: string, editor: string) => request<void>('POST', `/workspaces/${id(ws)}/open`, { editor }),
 
   finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
 
