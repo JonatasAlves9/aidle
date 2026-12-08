@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useEffect } from 'react'
 import { Coins } from 'lucide-react'
+import { loadCatalog, useCatalog } from '../state/catalog'
 import { useStore } from '../state/ctx'
 import { money, tokens } from '../state/format'
 import { usageOf } from '../state/usage'
@@ -64,11 +66,24 @@ function ContextMenu({ session, close }: { session: Session; close: () => void }
   )
 }
 
-export function UsageBar({ session }: { session: Session | undefined }) {
+export function UsageBar({ workspaceId, session }: { workspaceId: string; session: Session | undefined }) {
   const { state } = useStore()
-  const { context, totalTokens, limits, auth } = usageOf(session?.id, state.events)
+  const catalog = useCatalog(workspaceId)
+  // Limites e login existem antes de qualquer turno; um turno que termina pede de novo.
+  const busy = session?.state === 'running' || session?.state === 'waiting_for_user'
+  useEffect(() => {
+    if (!busy) loadCatalog(workspaceId)
+  }, [workspaceId, busy])
+  const { context, totalTokens, limits, auth } = usageOf(session?.id, state.events, state.progress, {
+    catalog: catalog.data,
+    at: catalog.at,
+  })
   if (!context && !totalTokens && !limits)
-    return <p className="usage-bar usage-empty">Usage appears after the first turn.</p>
+    return (
+      <p className="usage-bar usage-empty">
+        {catalog.loading ? 'Asking Claude Code…' : 'Usage appears after the first turn.'}
+      </p>
+    )
 
   return (
     <div className="usage-frame">
@@ -107,7 +122,7 @@ export function UsageBar({ session }: { session: Session | undefined }) {
           </div>
         )}
         {limits && (
-          <div className="usage-cell" title="Account limits, as of the last turn">
+          <div className="usage-cell" title="Account limits">
             <span className="usage-label">Limits</span>
             <span className="usage-value">
               {limits.fiveHour !== null && (

@@ -27,6 +27,73 @@ fn emit(v: Value) {
     out.flush().unwrap();
 }
 
+/// Os servidores gravados por `mcp add-json`, num arquivo no diretório de trabalho.
+const MCP_FILE: &str = ".fake-mcp.json";
+
+fn saved_mcp() -> serde_json::Map<String, Value> {
+    std::fs::read_to_string(MCP_FILE)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// `mcp add-json -s <escopo> <nome> <json>` e `mcp remove -s <escopo> <nome>`.
+fn mcp_command(args: &[String]) {
+    let mut servers = saved_mcp();
+    match args {
+        [cmd, _, scope, name, config] if cmd == "add-json" => {
+            if servers.contains_key(name) {
+                eprintln!("MCP server {name} already exists in {scope} config");
+                std::process::exit(1);
+            }
+            let config: Value = serde_json::from_str(config).unwrap();
+            servers.insert(name.clone(), json!({"scope": scope, "config": config}));
+        }
+        [cmd, _, scope, name] if cmd == "remove" => {
+            if servers.remove(name).is_none() {
+                eprintln!("No MCP server named \"{name}\" in {scope} scope");
+                std::process::exit(1);
+            }
+        }
+        _ => std::process::exit(64),
+    }
+    std::fs::write(MCP_FILE, Value::Object(servers).to_string()).unwrap();
+}
+
+/// Responde o que o catálogo pergunta.
+fn answer_control(v: &Value) {
+    let response = match v["request"]["subtype"].as_str() {
+        Some("initialize") => json!({
+            "commands": [
+                {"name": "compact", "description": "Summarize the conversation", "argumentHint": "<instructions>"},
+                {"name": "model", "description": "hidden", "argumentHint": ""},
+                {"name": "__internal", "description": "hidden", "argumentHint": ""}],
+            "agents": [{"name": "Explore", "description": "Search the code"}]}),
+        Some("get_usage") => json!({"subscription_type": "pro", "rate_limits": {
+            "five_hour": {"utilization": 25}, "seven_day": {"utilization": 50}}}),
+        Some("get_context_usage") => json!({"totalTokens": 900, "maxTokens": 200000}),
+        Some("mcp_status") => {
+            let mut servers = vec![
+                json!({"name":"fake","status":"connected","scope":"claudeai","tools":[{"name":"echo"}]}),
+            ];
+            // um servidor que demora: fica `pending` enquanto o arquivo existir
+            if std::path::Path::new(".fake-slow-mcp").exists() {
+                servers.push(json!({"name":"slow","status":"pending","scope":"user"}));
+            }
+            for (name, saved) in saved_mcp() {
+                servers.push(
+                    json!({"name": name, "status": "connected", "scope": saved["scope"],
+                    "config": saved["config"], "tools": []}),
+                );
+            }
+            json!({"mcpServers": servers})
+        }
+        _ => return,
+    };
+    emit(json!({"type":"control_response","response":{
+        "subtype":"success","request_id":v["request_id"],"response":response}}));
+}
+
 fn main() {
     // nos testes, o próprio falso faz o papel de supervisor
     if std::env::args().nth(1).as_deref() == Some(aidle_agent::HOST_ARG) {
@@ -39,6 +106,9 @@ fn main() {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
+    if args.first().is_some_and(|a| a == "mcp") {
+        return mcp_command(&args[1..]);
+    }
     let partial = args.iter().any(|a| a == "--include-partial-messages");
     let resume = flag("--resume");
 
@@ -69,6 +139,7 @@ fn main() {
         };
         if v["type"] == "control_request" {
             controls.push(v["request"].to_string());
+            answer_control(&v);
         }
         if v["type"] != "user" {
             continue;

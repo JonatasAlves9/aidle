@@ -366,6 +366,24 @@ impl Core {
         }
     }
 
+    /// A configuração do agente mudou (um servidor MCP): quem está ocioso é encerrado e quem está
+    /// no meio de um turno reabre antes da próxima mensagem.
+    pub(crate) async fn restart_agents(&self) {
+        let idle: Vec<String> = {
+            let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+            for l in live.values_mut() {
+                l.stale = true;
+            }
+            live.iter()
+                .filter(|(_, l)| !l.busy)
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        for id in idle {
+            self.kill_live(&id, false).await;
+        }
+    }
+
     /// Quantas sessões têm processo vivo agora.
     pub fn live_count(&self) -> usize {
         self.live.lock().unwrap_or_else(|e| e.into_inner()).len()
@@ -767,6 +785,15 @@ impl Actor {
                 let p = json!({"kind": "cleared"});
                 self.log(self.core.emit(&id, EventType::Context, p).await);
             }
+            // depois do fim do turno, atrasado, apagaria os números finais
+            AgentEvent::Progress { context, limits } if self.turn_open => {
+                self.core.bus.publish(ServerEvent::SessionUsage {
+                    session_id: id,
+                    context,
+                    limits,
+                });
+            }
+            AgentEvent::Progress { .. } => {}
             AgentEvent::TextDelta { text } => {
                 self.partial.push_str(&text);
                 self.core.bus.publish(ServerEvent::SessionDelta {

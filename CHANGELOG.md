@@ -7,9 +7,14 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 ### Added
 - Sidebar sections to group workspaces, with drag and drop and collapsible groups
 - `aidle.json` in the repository overrides scripts and copied files, after you approve it
+- Autocomplete in the message field: `/` for Claude Code commands and skills, `@` for worktree files and agents
+- Add and remove MCP servers from the message field
+- Arrow up on an empty field brings back messages already sent
 
 ### Changed
 - A turn in progress now survives a daemon restart
+- MCP status and account limits show before the first turn; context and limits update during a turn
+- The message field grows as you type
 
 ## [0.0.1] - 2026-12-08
 

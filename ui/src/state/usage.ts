@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// O que o campo de mensagem mostra de uso e MCPs, tirado dos eventos `usage` gravados.
+// O que o campo de mensagem mostra de uso, tirado dos eventos `usage` gravados.
+import type { CatalogDto } from '../api/generated/CatalogDto'
 import type { SessionEventDto } from '../api/generated/SessionEventDto'
+import type { Progress } from './server'
 
 type Limits = { fiveHour: number | null; sevenDay: number | null }
 
@@ -13,10 +15,7 @@ type Payload = {
   contextWindow?: number | null
   limits?: Limits | null
   apiKeySource?: string | null
-  mcpServers?: McpServer[] | null
 }
-
-export type McpServer = { name: string; status: string; tools: number }
 
 export type Usage = {
   context: { tokens: number; window: number } | null
@@ -29,7 +28,13 @@ export type Usage = {
 
 const usageEvents = (events: SessionEventDto[]) => events.filter((e) => e.type === 'usage')
 
-export function usageOf(sessionId: string | undefined, all: Record<string, SessionEventDto[]>): Usage {
+export function usageOf(
+  sessionId: string | undefined,
+  all: Record<string, SessionEventDto[]>,
+  progress: Record<string, Progress> = {},
+  /** O que o Claude Code respondeu fora de um turno, e quando. */
+  account?: { catalog: CatalogDto | undefined; at: number },
+): Usage {
   const usage: Usage = { context: null, totalTokens: 0, limits: null, auth: null }
   for (const event of (sessionId && all[sessionId]) || []) {
     // Compactar ou limpar muda o que ocupa a janela antes do próximo turno.
@@ -45,30 +50,23 @@ export function usageOf(sessionId: string | undefined, all: Record<string, Sessi
     if (p.contextTokens && p.contextWindow) usage.context = { tokens: p.contextTokens, window: p.contextWindow }
     if (p.apiKeySource) usage.auth = p.apiKeySource === 'none' ? 'Subscription' : 'Anthropic API'
   }
-  const latest = Object.values(all)
-    .flatMap(usageEvents)
-    .filter((e) => (e.payload as Payload).limits)
-    .sort((a, b) => a.id - b.id)
-    .at(-1)
-  usage.limits = latest ? ((latest.payload as Payload).limits ?? null) : null
-  return usage
-}
+  const live = sessionId ? progress[sessionId] : undefined
+  if (live) {
+    const tokens = live.contextTokens ?? usage.context?.tokens
+    const window = live.contextWindow ?? usage.context?.window
+    if (tokens != null && window) usage.context = { tokens, window }
+  }
+  if (account?.catalog?.subscription) usage.auth ??= 'Subscription'
 
-/**
- * Os servidores MCP do último turno desta sessão ou, antes dele, o mais recente das outras
- * sessões do workspace. `null` enquanto nenhum turno terminou.
- */
-export function mcpOf(
-  sessionId: string | undefined,
-  workspaceSessions: string[],
-  all: Record<string, SessionEventDto[]>,
-): McpServer[] | null {
-  const latest = (ids: string[]) =>
-    ids
-      .flatMap((id) => usageEvents(all[id] ?? []))
-      .filter((e) => (e.payload as Payload).mcpServers)
-      .sort((a, b) => a.id - b.id)
-      .at(-1)
-  const event = latest(sessionId ? [sessionId] : []) ?? latest(workspaceSessions)
-  return event ? ((event.payload as Payload).mcpServers ?? null) : null
+  // Os limites são da conta: vale o aviso mais recente, venha de onde vier.
+  const seen: { limits: Limits; at: number }[] = Object.values(all)
+    .flatMap(usageEvents)
+    .flatMap((e) => {
+      const { limits } = e.payload as Payload
+      return limits ? [{ limits, at: e.createdAt }] : []
+    })
+  for (const p of Object.values(progress)) if (p.limits) seen.push({ limits: p.limits, at: p.at })
+  if (account?.catalog?.limits) seen.push({ limits: account.catalog.limits, at: account.at })
+  usage.limits = seen.sort((a, b) => a.at - b.at).at(-1)?.limits ?? null
+  return usage
 }

@@ -9,10 +9,13 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command as Proc;
 use tokio::sync::mpsc;
 
-use crate::AgentAdapter;
+use crate::catalog::{self, Catalog, McpScope};
 use crate::event::AgentEvent;
 use crate::normalize::Normalizer;
-use crate::process::{AgentError, AgentPermissionMode, AgentProcess, Command, Pending, StartOpts};
+use crate::process::{
+    AgentError, AgentPermissionMode, AgentProcess, Command, Pending, StartOpts, context_request,
+};
+use crate::{AgentAdapter, AgentFuture};
 
 /// Fim do stderr guardado para diagnóstico.
 const STDERR_TAIL: usize = 8 * 1024;
@@ -115,6 +118,33 @@ impl AgentAdapter for ClaudeAdapter {
         "claude-code"
     }
 
+    fn catalog<'a>(
+        &'a self,
+        cwd: &'a Path,
+        partial: mpsc::UnboundedSender<Catalog>,
+    ) -> AgentFuture<'a, Catalog> {
+        Box::pin(catalog::read(&self.program, cwd, partial))
+    }
+
+    fn add_mcp<'a>(
+        &'a self,
+        cwd: &'a Path,
+        scope: McpScope,
+        name: &'a str,
+        config: &'a serde_json::Value,
+    ) -> AgentFuture<'a, ()> {
+        Box::pin(catalog::add_mcp(&self.program, cwd, scope, name, config))
+    }
+
+    fn remove_mcp<'a>(
+        &'a self,
+        cwd: &'a Path,
+        scope: McpScope,
+        name: &'a str,
+    ) -> AgentFuture<'a, ()> {
+        Box::pin(catalog::remove_mcp(&self.program, cwd, scope, name))
+    }
+
     fn start(&self, opts: StartOpts) -> Result<AgentProcess, AgentError> {
         let args = Self::build_args(&opts)?;
         if let (Some(host), Some(dir)) = (&self.host, &opts.spool) {
@@ -141,11 +171,19 @@ impl AgentAdapter for ClaudeAdapter {
         // stdout → eventos normalizados
         let reader = {
             let (tx, pending) = (ev_tx.clone(), pending.clone());
+            // fraco, para soltar o handle continuar matando o processo
+            let ask = commands.downgrade();
             tokio::spawn(async move {
                 let mut normalizer = Normalizer::default();
                 let mut lines = BufReader::new(stdout).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     for ev in normalizer.feed(&line) {
+                        // no começo do turno: o tamanho da janela, que só viria no fim
+                        if matches!(ev, AgentEvent::Started { .. })
+                            && let Some(commands) = ask.upgrade()
+                        {
+                            let _ = commands.send(Command::Line(context_request()));
+                        }
                         if let AgentEvent::PermissionRequest {
                             request_id,
                             input,

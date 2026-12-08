@@ -1385,6 +1385,7 @@ button.lane:hover .lane-name {
 }
 
 .composer {
+  position: relative;
   flex: none;
   margin: 8px var(--pad) 20px;
   background: var(--raised);
@@ -1402,7 +1403,7 @@ button.lane:hover .lane-name {
   display: block;
   width: 100%;
   min-height: 84px;
-  max-height: 200px;
+  max-height: 40vh;
   resize: none;
   padding: 16px 18px 4px;
   border: 0;
@@ -1548,6 +1549,102 @@ button.lane:hover .lane-name {
   padding: 4px 18px 0;
 }
 
+/* ── Autocomplete ──────────────────────────────────────────────────────────────────── */
+.suggest {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: -1px;
+  right: -1px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, 50vh);
+  padding: 4px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+:root[data-theme='light'] .suggest {
+  background: var(--surface);
+}
+
+.suggest-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.suggest h3 {
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: var(--faint);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+.suggest-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-card);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.suggest-row[aria-selected='true'] {
+  background: var(--hover);
+}
+
+.suggest-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.suggest-hint,
+.suggest-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: var(--fs-small);
+}
+
+.suggest-hint {
+  flex: 0 1 auto;
+  max-width: 30%;
+  font-family: var(--mono);
+}
+
+.suggest-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.suggest-about {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 4px 0 0;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--control);
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.argument-hint {
+  margin: 0;
+  padding: 0 18px 4px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+}
+
 /* ── Menus do campo de mensagem ────────────────────────────────────────────────────── */
 .popover {
   position: relative;
@@ -1583,7 +1680,7 @@ button.lane:hover .lane-name {
 }
 
 .menu-row,
-.mcp-list li,
+.mcp-row,
 .menu-search {
   display: flex;
   align-items: center;
@@ -1596,7 +1693,7 @@ button.lane:hover .lane-name {
 }
 
 .menu-row:hover:not(:disabled),
-.mcp-list li:hover {
+.mcp-row:hover {
   background: var(--hover);
 }
 
@@ -1680,6 +1777,60 @@ button.lane:hover .lane-name {
   color: var(--faint);
   font-size: 11px;
   text-align: center;
+}
+
+.mcp-list {
+  width: 320px;
+  max-width: 100%;
+}
+
+.mcp-action {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-chip);
+  color: var(--faint);
+}
+
+.mcp-action:hover {
+  color: var(--text);
+}
+
+.mcp-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 8px 36px;
+  font-size: var(--fs-small);
+}
+
+.mcp-confirm span {
+  flex: 1;
+}
+
+.mcp-error {
+  padding: 0 10px 6px;
+}
+
+.mcp-dialog {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.mcp-dialog textarea {
+  width: 100%;
+  padding: 8px 12px;
+  resize: vertical;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-card);
+}
+
+.mcp-dialog legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 500;
 }
 
 .modes {

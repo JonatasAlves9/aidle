@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+use aidle_agent::{ContextUsage, RateLimits};
 use std::sync::Arc;
 
 use aidle_store::{Section, Session, SessionEvent, Workspace};
@@ -15,6 +16,12 @@ pub enum ServerEvent {
     SessionEvent(SessionEvent),
     /// Texto parcial em streaming. **Não é gravado**; a mensagem completa vem depois.
     SessionDelta { session_id: String, text: String },
+    /// Uso no meio de um turno. **Não é gravado**; o evento `usage` do fim substitui.
+    SessionUsage {
+        session_id: String,
+        context: ContextUsage,
+        limits: Option<RateLimits>,
+    },
     /// Rotinas ou execuções mudaram: o cliente busca a lista de novo.
     RoutinesChanged,
     /// Seções criadas, renomeadas ou excluídas: a lista nova inteira.
