@@ -12,7 +12,7 @@ pnpm install
 pnpm build     # builds the UI and the daemon, then bundles them
 ```
 
-The result is in `src-tauri/target/release/bundle/macos/Aidle.app`; copy it to `/Applications`. `pnpm dev` opens the app without bundling. It is signed locally (ad hoc) and not notarized: good for your own machine, not for distribution. Because the signature changes on every build, macOS may ask again for access to folders such as Documents.
+The result is in `src-tauri/target/release/bundle/macos/Aidle.app`; copy it to `/Applications`. `pnpm dev` opens the app without bundling. It is signed locally (ad hoc) and not notarized, so a downloaded copy is blocked by macOS until its quarantine attribute is removed (see the [README](../README.md#download)). Because the signature changes on every build, macOS may ask again for access to folders such as Documents.
 
 ## What the shell does
 
