@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Terminais de um workspace: um PTY de verdade por terminal, no worktree.
 //!
 //! Há três tipos: `shell` (o shell do usuário), `setup` e `run` (o script do repositório). Eles

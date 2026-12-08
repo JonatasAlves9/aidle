@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use aidle_agent::AgentError;
 use aidle_git::GitError;
 use aidle_host::HostError;

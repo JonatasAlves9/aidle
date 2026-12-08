@@ -1,10 +1,13 @@
 [package]
 name = "aidle-daemon"
-description = "Daemon headless do Aidle: API local, orquestração de agentes e armazenamento."
+description = "Aidle headless daemon: local API, agent orchestration and storage."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
 
 [lints]
 workspace = true

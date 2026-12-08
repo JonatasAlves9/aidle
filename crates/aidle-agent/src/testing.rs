@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Apoio a testes: localiza (e compila, se preciso) o `aidle-fake-claude`, um agente falso que
 //! fala o mesmo `stream-json` e roda igual nos três SOs sem o `claude` real.
 

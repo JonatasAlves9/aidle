@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Aidle UI — estilo "data terminal" (escuro por padrão) com variação clara.
    A regra do estilo: toda seleção (aba, item de navegação, opção) é uma linha de 1px na cor
    de destaque, do tamanho do rótulo. A cor de destaque nunca é mais do que isso. */

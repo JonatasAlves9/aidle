@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Estado da UI. Os dados vêm do daemon (REST + WebSocket); aqui ficam só o espelho deles e
 // o que é da tela (rota, diálogos, preferências).
 import { useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'

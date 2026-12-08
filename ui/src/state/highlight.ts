@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Cores de sintaxe. O highlight.js escapa o texto: o HTML devolvido só tem os `span` dele.
 import hljs from 'highlight.js/lib/common'
 import dart from 'highlight.js/lib/languages/dart'

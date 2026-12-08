@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Leitura do worktree de um workspace: mudanças, árvore, conteúdo de arquivos e artifacts.
 //! Tudo aqui é somente leitura, e nenhum caminho vindo de fora sai do worktree.
 

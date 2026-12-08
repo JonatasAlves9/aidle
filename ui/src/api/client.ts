@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { ArchiveResponse } from './generated/ArchiveResponse'

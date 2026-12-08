@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Abrir o worktree num editor instalado. Só os programas desta lista podem ser abertos: o que
 //! vem de fora é o `id`, nunca um comando.
 

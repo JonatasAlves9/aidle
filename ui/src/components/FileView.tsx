@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Um arquivo do worktree numa aba, ao lado das sessões.
 import { memo, useState } from 'react'
 import { worktree } from '../api/client'

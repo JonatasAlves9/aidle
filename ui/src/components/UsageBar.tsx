@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { Coins } from 'lucide-react'
 import { useStore } from '../state/ctx'
 import { money, tokens } from '../state/format'

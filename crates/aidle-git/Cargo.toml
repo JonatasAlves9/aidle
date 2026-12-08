@@ -1,10 +1,13 @@
 [package]
 name = "aidle-git"
-description = "Worktrees git por workspace, cópia de arquivos e execução de scripts."
+description = "Per-workspace git worktrees, file copying and script execution."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
 
 [lints]
 workspace = true

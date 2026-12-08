@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Pull requests, atrás da interface [`GitHost`] (ADR 0006). Hoje a implementação é o `gh`
 //! ([`GhCli`]), que já cuida do login: o Aidle não guarda token nenhum. `git push` não passa
 //! por aqui, é o `git` do sistema.

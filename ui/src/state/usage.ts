@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // O que o campo de mensagem mostra de uso e MCPs, tirado dos eventos `usage` gravados.
 import type { SessionEventDto } from '../api/generated/SessionEventDto'
 

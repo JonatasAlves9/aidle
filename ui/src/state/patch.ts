@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Lê um diff unificado de um arquivo.
 export type DiffLine = { kind: 'ctx' | 'add' | 'del'; oldNo?: number; newNo?: number; text: string }
 export type DiffHunk = { header: string; lines: DiffLine[] }

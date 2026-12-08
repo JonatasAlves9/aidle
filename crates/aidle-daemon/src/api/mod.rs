@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! API local: REST para comandos e consultas, WebSocket para eventos.
 
 mod auth;

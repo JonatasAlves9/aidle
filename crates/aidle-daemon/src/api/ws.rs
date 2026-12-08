@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! WebSocket de eventos (`/ws?token=…&lastEventId=…`). Só o daemon fala; comandos vão por REST.
 //!
 //! Protocolo:

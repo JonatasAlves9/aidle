@@ -1,15 +1,15 @@
-# ADR 0001: Daemon headless + UI web
+# ADR 0001: Headless daemon + web UI
 
-Status: aceito
+Status: accepted
 
-## Contexto
-O app precisa manter agentes rodando mesmo com a janela fechada, rodar em Mac/Linux/Windows e, no futuro, permitir acesso remoto.
+## Context
+The app must keep agents running with the window closed, run on macOS, Linux and Windows and, later, allow remote access.
 
-## Decisão
-Um daemon headless concentra toda a lógica. A UI é uma aplicação web que fala com ele por REST e WebSocket. O desktop é um shell fino que hospeda essa UI.
+## Decision
+A headless daemon holds all the logic. The UI is a web application that talks to it over REST and WebSocket. The desktop app is a thin shell hosting that UI.
 
-## Consequências
-- (+) Agentes sobrevivem ao fechamento da UI. Acesso remoto vem de graça.
-- (+) UI testável no navegador, sem o shell.
-- (−) É preciso proteger a API local (token, Origin, loopback).
-- (−) Ciclo de vida do daemon (instalar, atualizar, reiniciar) vira responsabilidade nossa.
+## Consequences
+- (+) Agents survive closing the UI. Remote access comes almost for free.
+- (+) The UI can be tested in a browser, without the shell.
+- (−) The local API has to be protected (token, Origin, loopback).
+- (−) The daemon lifecycle (install, update, restart) becomes our responsibility.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { BarChart3, Cpu, Info, Keyboard, Palette, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import type { Repository } from '../../types'
 

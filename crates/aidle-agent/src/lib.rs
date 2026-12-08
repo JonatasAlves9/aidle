@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Adapters de agentes de código do Aidle.
 //!
 //! O núcleo só conhece a interface [`AgentAdapter`] e os eventos normalizados

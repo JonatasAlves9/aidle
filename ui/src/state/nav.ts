@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Voltar e avançar entre as telas. Um workspace arquivado some do caminho.
 import type { Route } from './store'
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // O que está no campo de mensagem de cada workspace. Fica fora do componente para sobreviver à
 // troca de tela; o texto também sobrevive a recarregar (os anexos, só enquanto o app está aberto).
 import { useCallback, useSyncExternalStore } from 'react'

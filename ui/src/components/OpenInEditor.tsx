@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Abre o worktree num editor: o botão usa o padrão; a seta mostra os outros instalados, e o
 // escolhido passa a ser o padrão.
 import { Check, ChevronDown, SquareArrowOutUpRight } from 'lucide-react'

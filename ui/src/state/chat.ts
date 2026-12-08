@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Transforma os eventos gravados de uma sessão (mais o texto em streaming) nas linhas do chat.
 import type { Session, SessionEvent } from '../types'
 import { tokens } from './format'

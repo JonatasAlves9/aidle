@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Contas sobre o histórico que o daemon devolve.
 import type { SessionMetricsDto } from '../api/generated/SessionMetricsDto'
 import type { WorkspaceHistoryDto } from '../api/generated/WorkspaceHistoryDto'

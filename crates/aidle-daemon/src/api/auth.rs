@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Proteção da API local (docs/architecture.md, "Segurança"): token obrigatório, e checagem de
 //! `Host` e `Origin` contra DNS rebinding e CSRF.
 

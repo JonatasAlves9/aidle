@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 export const mac = /Mac/.test(navigator.userAgent)
 
 /** Como o atalho aparece nas dicas dos botões. */

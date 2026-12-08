@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A splash está no `index.html`; aqui ficam só o tema dela e a hora de sair.
 import { loadSettings } from './state/settings'
 

@@ -1,82 +1,81 @@
 # UI
 
-React + Vite em `ui/`, falando com o daemon pela [API local](api.md). Precisa dos dois processos:
+React + Vite in `ui/`, talking to the daemon through the [local API](api.md). It needs both processes:
 
 ```sh
-cargo run -p aidle-daemon          # num terminal
-cd ui && pnpm install && pnpm dev  # noutro: http://localhost:5173
+cargo run -p aidle-daemon          # in one terminal
+cd ui && pnpm install && pnpm dev  # in another: http://localhost:5173
 ```
 
-Deep links: `#/` (Overview), `#/workspace/<id>` e `#/settings/<seção>`. `?theme=light` força o tema claro.
+Deep links: `#/` (Overview), `#/workspace/<id>` and `#/settings/<section>`. `?theme=light` forces the light theme.
 
-## O que dá para fazer
+## What you can do
 
-| Fluxo | Onde |
+| Flow | Where |
 |---|---|
-| Registrar um repositório (caminho absoluto; no app desktop, pelo seletor de pastas) | Overview vazio, "New workspace" sem repositórios, ou Settings → Add repository |
-| Criar workspace (nome e branch opcionais, base escolhida numa lista) e acompanhar o setup; retomar o que falhou | "New workspace" |
-| Conversar, com resposta em streaming e tool calls (saída recolhida) | workspace |
-| Parar o agente | botão Stop |
-| Escolher modelo (com busca) e esforço | seletor no canto do campo de mensagem |
-| Ligar o modo Plan (⇧Tab), Accept edits ou Auto (o Claude Code aprova sozinho o que considera seguro); sem nenhum, o agente pergunta antes de agir | "+" do campo de mensagem |
-| Anexar arquivos e imagens (até 10 MB cada): "+", ⌘U, colar ou arrastar | campo de mensagem |
-| Ver os servidores MCP do Claude Code, o status e quantas ferramentas cada um tem (como estavam no início do último turno) | ícone de blocos no campo de mensagem |
-| Ver o contexto ocupado, tokens e custo da sessão, limites de 5h e 7d da conta e o tipo de login | anel do campo de mensagem, que abre o painel acima dele (atualiza ao fim de cada turno) |
-| Liberar contexto: resumir a conversa (`/compact`) ou começar do zero (`/clear`) | a coluna Context desse painel |
-| Permitir uma vez, negar, ou permitir a regra sugerida até o fim da sessão | cartão no chat, ou Overview → "Needs you" |
-| Aprovar um plano (a sessão sai do modo Plan) ou mandar continuar planejando | cartão no chat |
-| Responder perguntas do agente (uma ou várias opções, ou texto livre) | cartão no chat |
-| Várias sessões por workspace, cada uma com modelo, modo e custo | botão "+" ao lado das abas |
-| Excluir uma sessão (com confirmação se tiver conversa) | "×" na aba |
-| Ver o diff contra a branch base (arquivos começam recolhidos), filtrar e marcar como "Viewed" (a marca cai se o arquivo mudar) | painel direito → Changes |
-| Comentar linhas do diff e mandar os comentários ao agente, ou pedir uma revisão | painel direito → Changes e "Review" |
-| Navegar pelos arquivos do worktree; um clique abre numa aba provisória (itálico) e o duplo clique a fixa, configurável em General (markdown e HTML com alternância para o código; código com cores) | painel direito → All files e Artifacts |
-| Terminal de verdade no worktree (vários), com o seu shell | dock embaixo do painel direito |
-| Rodar o script `run` (com `$PORT` do workspace) e parar; rodar o setup de novo e ver a saída | dock → Run e Setup |
-| Criar o pull request (ou rascunho) e enviar mudanças novas pedindo ao Claude; ver checks, revisores e commits, e fazer o merge | topo do painel direito e aba "PR #n" |
-| Depois do merge, seguir no mesmo worktree numa branch nova (o campo de mensagem ganha um anexo avisando o agente) ou arquivar | faixa do PR → Continue e Finish |
-| Ver o que foi finalizado ou arquivado: data, sessões, tokens e custo; ao finalizar, tela de sucesso | sidebar → Finished |
-| Abrir o worktree num editor instalado; o escolhido no menu vira o padrão | botão no cabeçalho do workspace |
-| Mudar o status do workspace; arquivar (com confirmação extra se houver alterações não commitadas) | cabeçalho do workspace |
-| Ouvir um som e receber uma notificação quando um agente termina ou precisa de você (sons diferentes; interromper um turno não avisa) | Settings → General |
-| Scripts de setup, run e archive, arquivos a copiar, base branch; remover repositório | Settings → repositório |
-| Recolher a sidebar (⌘B) e o painel direito (⌥⌘B); a escolha é lembrada | ícones de painel na barra do topo |
-| Voltar e avançar entre as telas (⌘[ e ⌘]) | setas na barra do topo |
+| Register a repository (absolute path; in the desktop app, with the folder picker) | empty Overview, "New workspace" with no repositories, or Settings → Add repository |
+| Create a workspace (optional name and branch, base picked from a list) and follow the setup; retry what failed | "New workspace" |
+| Chat, with streaming replies and tool calls (output collapsed) | workspace |
+| Stop the agent | Stop button |
+| Pick model (with search) and effort | selector in the corner of the message field |
+| Turn on Plan mode (⇧Tab), Accept edits or Auto (Claude Code approves what it considers safe); with none, the agent asks before acting | "+" in the message field |
+| Attach files and images (up to 10 MB each): "+", ⌘U, paste or drag | message field |
+| See Claude Code's MCP servers, their status and tool count (as of the start of the last turn) | blocks icon in the message field |
+| See context used, session tokens and cost, the account's 5h and 7d limits and the login type | ring in the message field, which opens the panel above it (updates at the end of each turn) |
+| Free up context: summarize the conversation (`/compact`) or start over (`/clear`) | Context column of that panel |
+| Allow once, deny, or allow the suggested rule until the session ends | card in the chat, or Overview → "Needs you" |
+| Approve a plan (the session leaves Plan mode) or ask to keep planning | card in the chat |
+| Answer the agent's questions (one or several options, or free text) | card in the chat |
+| Several sessions per workspace, each with its model, mode and cost | "+" button next to the tabs |
+| Delete a session (with confirmation if it has a conversation) | "×" on the tab |
+| See the diff against the base branch (files start collapsed), filter and mark as "Viewed" (cleared if the file changes) | right panel → Changes |
+| Comment on diff lines and send the comments to the agent, or ask for a review | right panel → Changes and "Review" |
+| Browse worktree files; a click opens a preview tab (italic) and a double click keeps it, configurable in General (markdown and HTML can toggle to source; code is highlighted) | right panel → All files and Artifacts |
+| Real terminals in the worktree, with your shell | dock below the right panel |
+| Run the `run` script (with the workspace `$PORT`) and stop it; rerun setup and see its output | dock → Run and Setup |
+| Create the pull request (or draft) and send new changes by asking Claude; see checks, reviewers and commits, and merge | top of the right panel and the "PR #n" tab |
+| After the merge, continue in the same worktree on a new branch (the message field gets an attachment telling the agent) or archive | PR banner → Continue and Finish |
+| See what was finished or archived: date, sessions, tokens and cost; finishing shows a success screen | sidebar → Finished |
+| Open the worktree in an installed editor; the one picked from the menu becomes the default | button in the workspace header |
+| Change the workspace status; archive (with extra confirmation if there are uncommitted changes) | workspace header |
+| Hear a sound and get a notification when an agent finishes or needs you (different sounds; interrupting a turn does not notify) | Settings → General |
+| Setup, run and archive scripts, files to copy, base branch; remove a repository | Settings → repository |
+| Collapse the sidebar (⌘B) and right panel (⌥⌘B); the choice is remembered | panel icons in the top bar |
+| Go back and forward between screens (⌘[ and ⌘]) | arrows in the top bar |
 
-## Como se mantém em dia
+## How it stays up to date
 
-`ui/src/state/sync.ts` abre o WebSocket, espera o `hello`, busca `/snapshot` e o histórico das sessões abertas, e só então aplica o que chegou no meio tempo. Se a conexão cair, a UI avisa, tenta de novo e refaz o mesmo caminho. `state/server.ts` espelha os dados do daemon; `state/chat.ts` transforma os eventos gravados nas linhas do chat. Os tipos vêm de `ui/src/api/generated/`.
+`ui/src/state/sync.ts` opens the WebSocket, waits for `hello`, fetches `/snapshot` and the history of open sessions, and only then applies what arrived in the meantime. If the connection drops, the UI says so, retries and goes through the same path again. `state/server.ts` mirrors the daemon's data; `state/chat.ts` turns stored events into chat rows. Types come from `ui/src/api/generated/`.
 
-Preferências (abas provisórias, editor padrão, tecla de envio, modelo e modo padrão, tema, movimento, painel de uso aberto, notificações e sons) ficam no `localStorage`. O resto fica no daemon.
+Preferences (preview tabs, default editor, send key, default model and mode, theme, motion, usage panel open, notifications and sounds) live in `localStorage`. Everything else lives in the daemon.
 
-## Decisões de design
+## Design decisions
 
-- **Avisos saem da UI** (`state/alerts.ts`), a partir dos eventos ao vivo: com a janela fechada não há aviso. O som toca sempre; a notificação é omitida se o workspace em questão já está na tela. Os sons são sintetizados, sem arquivos.
-- **Estilo:** `data-terminal`, escuro por padrão, com variante clara. Toda seleção (aba, item de navegação, modo) é uma linha de 1 px na cor de destaque, do tamanho do rótulo. A cor de destaque nunca é mais que isso. Cores além dessas só para identificar tipo de arquivo, sintaxe e estado no git.
-- **Shell:** sidebar com rótulos de 264 px. A navegação do Aidle são os workspaces, que precisam de nome, repositório e estado visíveis.
-- **Tipografia:** Public Sans no texto e JetBrains Mono em números e identificadores. Fontes empacotadas com `@fontsource` (funcionam offline).
-- **Pergunta de cada tela:** Overview responde "o que precisa de mim agora?". O workspace responde "o que o agente fez e o que preciso decidir?".
-- **O comando de um pedido de permissão nunca é truncado.** Quem aprova precisa ler tudo.
-- **Tool calls são linhas simples**, sem moldura. Só o pedido de permissão ganha card.
-- **O texto do agente é markdown** (`react-markdown`, sem HTML embutido). Imagens viram links: carregadas sozinhas, poderiam vazar dados pela URL.
-- **HTML do agente não é confiável:** é mostrado num `iframe` sem scripts e com uma CSP que não deixa carregar nada de fora.
-- **O painel direito se atualiza sozinho** quando uma ferramenta termina, o turno muda ou a janela ganha foco; há também o botão de atualizar. Comentários ainda não enviados ficam só na memória da aba.
-- **A barra do topo é a barra de título:** uma linha de 44 px por coluna (navegação, título do workspace, faixa do PR), que arrasta a janela no app. No macOS os botões da janela ficam sobre ela. Recolher o painel direito só o esconde: os terminais continuam ligados.
-- **Create PR e o envio de mudanças são pedidos ao Claude:** um clique manda a mensagem com as instruções em anexo, e ele escreve título e descrição, commita, envia e abre o PR (no modo Ask, pedindo permissão para cada comando). "Add instructions first" deixa o pedido no campo de mensagem para completar antes. O merge pede confirmação e diz para onde vai.
-- **Telas estreitas** (até 1100 px) mostram um alternador entre Chat e "Changes & files".
-- **Nada falso na tela:** o que o daemon ainda não faz não aparece.
-- **Idioma:** a interface e as mensagens de erro do daemon estão em inglês.
+- **Notifications come from the UI** (`state/alerts.ts`), from live events: with the window closed there is no alert. The sound always plays; the notification is skipped if that workspace is already on screen. Sounds are synthesized, with no audio files.
+- **Style:** `data-terminal`, dark by default, with a light variant. Every selection (tab, navigation item, mode) is a 1 px line in the accent color, as wide as the label. The accent color never does more than that. Other colors only identify file types, syntax and git state.
+- **Shell:** a 264 px labeled sidebar. Aidle's navigation is the workspaces, which need a visible name, repository and state.
+- **Typography:** Public Sans for text and JetBrains Mono for numbers and identifiers. Fonts bundled with `@fontsource` (they work offline).
+- **Each screen answers a question:** Overview answers "what needs me now?". The workspace answers "what did the agent do and what do I need to decide?".
+- **The command in a permission request is never truncated.** Whoever approves it has to read all of it.
+- **Tool calls are plain rows**, without a frame. Only the permission request gets a card.
+- **Agent text is markdown** (`react-markdown`, no embedded HTML). Images become links: loaded automatically, they could leak data through the URL.
+- **Agent HTML is untrusted:** it is shown in an `iframe` without scripts and with a CSP that loads nothing external.
+- **The right panel refreshes itself** when a tool finishes, the turn changes or the window gains focus; there is also a refresh button. Unsent comments live only in the tab's memory.
+- **The top bar is the title bar:** one 44 px row per column (navigation, workspace title, PR banner), which drags the window in the app. On macOS the window buttons sit on it. Collapsing the right panel only hides it: terminals stay connected.
+- **Create PR and pushing changes are requests to Claude:** one click sends the message with instructions attached, and it writes the title and description, commits, pushes and opens the PR (in Ask mode, asking permission for each command). "Add instructions first" leaves the request in the message field to be completed. Merging asks for confirmation and says where it goes.
+- **Narrow screens** (up to 1100 px) show a toggle between Chat and "Changes & files".
+- **Nothing fake on screen:** what the daemon does not do yet does not show up.
 
-## O que veio do protótipo e ainda não voltou
+## From the prototype, not back yet
 
-O protótipo clicável (dados falsos) está no histórico, no commit `d99a466`. Voltam quando o daemon tiver o backend:
+The clickable prototype (fake data) is in the history, at commit `d99a466`. These return when the daemon has the backend:
 
-- **M4:** tela da conta do GitHub (hoje o login é o do `gh`, feito no terminal).
-- **Sem milestone:** a faixa "Parallel runs" do Overview (precisa de um histórico de estados que o daemon não grava; no lugar há "Agents at work") e as configurações que não tinham efeito (variáveis de ambiente, MCP, limite de agentes etc.).
+- **M4:** GitHub account screen (today the login is `gh`'s, done in a terminal).
+- **No milestone:** the Overview's "Parallel runs" strip (needs a state history the daemon does not store; "Agents at work" takes its place) and settings that had no effect (environment variables, MCP, agent limit etc.).
 
-O CSS dessas telas continua em `ui/src/index.css`.
+The CSS for those screens is still in `ui/src/index.css`.
 
-## Limitações
+## Limitations
 
-- O chat não é virtualizado: conversas muito longas podem ficar lentas.
-- Testada em Chromium no macOS. Windows e Linux continuam sem validação, e não há testes automatizados da UI.
+- The chat is not virtualized: very long conversations may get slow.
+- Tested in Chromium on macOS. Windows and Linux are not validated, and there are no automated UI tests.

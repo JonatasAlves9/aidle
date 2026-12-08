@@ -1,97 +1,97 @@
-# Spike M1: controlar o Claude Code via `stream-json`
+# M1 spike: driving Claude Code through `stream-json`
 
-Código: [`spikes/claude-stream`](../../spikes/claude-stream) (Rust, tokio). Rodar com `cargo run` (precisa do `claude` no PATH e autenticado). Testado com Claude Code 2.1.337, macOS.
+Code: [`spikes/claude-stream`](../../spikes/claude-stream) (Rust, tokio). Run with `cargo run` (needs an authenticated `claude` on PATH). Tested with Claude Code 2.1.337 on macOS.
 
-## Resultado
+## Result
 
-| Item do roadmap | Resultado |
+| Roadmap item | Result |
 |---|---|
-| Streaming de eventos | OK. JSON por linha no stdout, normalizável para `AgentEvent` |
-| Multi-turno no mesmo processo | OK. Manter o stdin aberto e enviar uma mensagem por linha |
-| Cancelamento | OK. `kill` encerra em milissegundos (testado no meio de um turno) |
-| Retomada de sessão | OK. Processo novo com `--resume <session_id>` lembra o contexto e mantém o mesmo `session_id` |
-| Uso de tokens e custo | OK. O evento `result` traz `total_cost_usd` e `usage` |
-| Pedidos de permissão (permitir e negar) | OK. Via `--permission-prompt-tool stdio` (ver abaixo) |
-| Streaming parcial de texto | OK. Com `--include-partial-messages` chegam `stream_event` com `text_delta` |
+| Event streaming | OK. One JSON per line on stdout, can be normalized into `AgentEvent` |
+| Multiple turns in one process | OK. Keep stdin open and send one message per line |
+| Cancellation | OK. `kill` ends it in milliseconds (tested mid-turn) |
+| Session resume | OK. A new process with `--resume <session_id>` remembers the context and keeps the same `session_id` |
+| Token usage and cost | OK. The `result` event carries `total_cost_usd` and `usage` |
+| Permission requests (allow and deny) | OK. Via `--permission-prompt-tool stdio` (see below) |
+| Partial text streaming | OK. With `--include-partial-messages`, `stream_event` with `text_delta` arrives |
 
-## Protocolo observado
+## Observed protocol
 
-Comando:
+Command:
 
 ```
 claude -p --input-format stream-json --output-format stream-json --verbose \
        --permission-mode dontAsk [--resume <session_id>]
 ```
 
-- **Entrada (stdin):** uma linha por mensagem: `{"type":"user","message":{"role":"user","content":"..."}}`. Fechar o stdin encerra a sessão depois do turno.
-- **Saída (stdout):** eventos, um por linha:
-  - `system/init`: traz `session_id`, `model`, `tools`, `mcp_servers`. Só aparece depois da primeira mensagem do usuário.
-  - `system/hook_started` e `hook_response`: hooks de SessionStart do usuário (ruído para o daemon).
-  - `system/session_state_changed`: `running` e outros estados.
-  - `assistant`: blocos `text` e `tool_use`, com `usage`.
-  - `user`: blocos `tool_result`.
+- **Input (stdin):** one line per message: `{"type":"user","message":{"role":"user","content":"..."}}`. Closing stdin ends the session after the turn.
+- **Output (stdout):** events, one per line:
+  - `system/init`: carries `session_id`, `model`, `tools`, `mcp_servers`. Only appears after the first user message.
+  - `system/hook_started` and `hook_response`: the user's SessionStart hooks (noise for the daemon).
+  - `system/session_state_changed`: `running` and other states.
+  - `assistant`: `text` and `tool_use` blocks, with `usage`.
+  - `user`: `tool_result` blocks.
   - `rate_limit_event`.
-  - `result` (`success` ou erro): fim do turno, com custo e `usage`.
-- `--verbose` é obrigatório com `stream-json` na saída.
-- O `init` leva cerca de 0,7 s após a primeira mensagem (com os hooks e MCPs do usuário carregando).
+  - `result` (`success` or error): end of turn, with cost and `usage`.
+- `--verbose` is required with `stream-json` output.
+- `init` takes about 0.7 s after the first message (with the user's hooks and MCPs loading).
 
-## Permissões (`--permission-prompt-tool stdio`)
+## Permissions (`--permission-prompt-tool stdio`)
 
-Flags: `--permission-prompt-tool stdio --permission-mode manual`. A flag `--permission-prompt-tool` não aparece no `--help`, mas funciona e é a usada pelos SDKs.
+Flags: `--permission-prompt-tool stdio --permission-mode manual`. The `--permission-prompt-tool` flag is not listed in `--help`, but it works and is what the SDKs use.
 
-1. Antes de rodar a ferramenta, o agente emite no stdout:
+1. Before running a tool, the agent emits on stdout:
    ```json
    {"type":"control_request","request_id":"<uuid>",
     "request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash",
-               "input":{"command":"touch ola.txt","description":"..."},
+               "input":{"command":"touch hello.txt","description":"..."},
                "description":"...","permission_suggestions":[ ... ]}}
    ```
-2. O agente **bloqueia** até receber, no stdin:
+2. The agent **blocks** until it receives, on stdin:
    ```json
    {"type":"control_response","response":{"subtype":"success","request_id":"<uuid>",
     "response":{"behavior":"allow","updatedInput":{ ...input... }}}}
    ```
-   ou `{"behavior":"deny","message":"..."}`.
-3. Permitir: a ferramenta roda e o `tool_result` volta normalmente. Negar: o `tool_result` vem com `is_error: true` e a `message`, e o agente explica ao usuário que não pôde executar e não insiste. Testado nos dois casos (o arquivo foi ou não foi criado, conforme a decisão).
-4. `permission_suggestions` traz opções prontas para a UI ("sempre permitir este comando", "permitir este diretório", "mudar o modo"), que o daemon pode devolver para gravar a regra.
+   or `{"behavior":"deny","message":"..."}`.
+3. Allow: the tool runs and the `tool_result` comes back normally. Deny: the `tool_result` has `is_error: true` and the `message`, and the agent tells the user it could not run it and does not insist. Both cases tested (the file was or was not created, according to the decision).
+4. `permission_suggestions` brings ready-made options for the UI ("always allow this command", "allow this directory", "change mode"), which the daemon can send back to save the rule.
 
-Latência observada entre o `init` e o primeiro pedido: 2 a 6 s (inclui o modelo decidir a chamada).
+Observed latency between `init` and the first request: 2 to 6 s (includes the model deciding on the call).
 
-## Streaming parcial
+## Partial streaming
 
-Com `--include-partial-messages` chegam eventos `stream_event`; os de interesse são `event.delta.type == "text_delta"` com `event.delta.text`. Em um teste curto (contar de 1 a 15) vieram 6 deltas, o primeiro após cerca de 1,4 s, mais a mensagem `assistant` completa no fim. A UI deve montar o texto pelos deltas e substituir pela mensagem final.
+With `--include-partial-messages`, `stream_event` events arrive; the interesting ones have `event.delta.type == "text_delta"` with `event.delta.text`. In a short test (counting from 1 to 15) there were 6 deltas, the first after about 1.4 s, plus the full `assistant` message at the end. The UI should build the text from the deltas and replace it with the final message.
 
-## Custo
+## Cost
 
-`result.total_cost_usd` é **acumulado por processo**, não por turno:
-- no mesmo processo, o valor do turno 2 foi maior que o do turno 1 nas duas execuções;
-- em um processo novo com `--resume`, o valor recomeçou baixo (0,0030 contra 0,0056 do processo anterior).
+`result.total_cost_usd` **accumulates per process**, not per turn:
+- in the same process, turn 2 reported more than turn 1 in both runs;
+- in a new process with `--resume`, the value started low again (0.0030 versus 0.0056 in the previous process).
 
-Regra para o daemon: guardar o último valor por processo e gravar a diferença como custo do turno; ao iniciar um processo novo (inclusive com `--resume`), zerar a linha de base. A conclusão vem de duas execuções, e o custo por turno varia com o cache, então vale revalidar quando o dashboard for implementado.
+Rule for the daemon: keep the last value per process and store the difference as the turn cost; when a new process starts (including with `--resume`), reset the baseline. This comes from two runs, and cost per turn varies with caching, so it is worth revalidating when the dashboard is built.
 
-## Implicações para o design
+## Design implications
 
-1. **Um processo por sessão, vivo entre turnos.** O daemon guarda o `session_id` em `sessions.agent_session_id` e usa `--resume` depois de reinício ou crash. A retomada funcionou sem reenviar contexto.
-2. **O fim do turno é o `result`**, não o fim do processo. A máquina de estados da sessão (`running`/`idle`) deve se guiar por ele.
-3. **Ruído de configuração do usuário** (hooks, MCPs, skills) chega no `init` e nos hooks. `--bare` ou `--setting-sources` podem isolar o ambiente, mas mudam o comportamento que o usuário espera. Decidir no M2 (opção por sessão).
-4. **Custo:** acumulado por processo; gravar a diferença (ver seção Custo).
-5. **Permissões bloqueiam o agente.** Se o daemon cair ou a UI ficar sem resposta, o agente espera indefinidamente. O daemon precisa persistir pedidos pendentes (`waiting_for_user`), reapresentá-los depois de reconectar e definir política de timeout. Hipótese, ainda não testada: um pedido pendente não sobrevive a reiniciar o processo do agente, e depois do `--resume` o agente refaria a chamada (ver Pendências).
-6. **`kill_on_drop`** garante que filhos morrem junto com o daemon, mas isso também significa que reiniciar o daemon mata agentes em andamento. Para sobreviver a reinícios (requisito do ADR 0001) é preciso desacoplar o processo (grupo de processos separado ou supervisor próprio). Fica para o M2.
+1. **One process per session, alive between turns.** The daemon stores `session_id` in `sessions.agent_session_id` and uses `--resume` after a restart or crash. Resuming worked without resending context.
+2. **The turn ends at `result`**, not when the process ends. The session state machine (`running`/`idle`) should follow it.
+3. **Noise from user configuration** (hooks, MCPs, skills) shows up in `init` and in hooks. `--bare` or `--setting-sources` can isolate the environment, but change the behavior the user expects.
+4. **Cost:** accumulated per process; store the difference (see Cost).
+5. **Permissions block the agent.** If the daemon dies or the UI never answers, the agent waits forever. The daemon must persist pending requests (`waiting_for_user`) and show them again after reconnecting.
+6. **`kill_on_drop`** makes children die with the daemon, which also means restarting the daemon kills running agents. Surviving restarts ([ADR 0001](../adr/0001-daemon-and-web-ui.md)) requires detaching the process (separate process group or own supervisor).
 
-## Verificações do M2 (Claude Code 2.1.337, macOS)
+## M2 checks (Claude Code 2.1.337, macOS)
 
-Feitas ao implementar `crates/aidle-agent`, com um driver em Python e com o teste `real_claude` (`cargo test -p aidle-agent -- --ignored`).
+Done while implementing `crates/aidle-agent`, with a Python driver and the `real_claude` test (`cargo test -p aidle-agent -- --ignored`).
 
-- **Permissão pendente não sobrevive a um reinício.** Matei o processo com um pedido em aberto e retomei com `--resume`: o comando não rodou, e o agente só voltou a pedir (com `request_id` novo) depois de receber uma mensagem. Regra para o daemon: ao retomar, marcar os pedidos antigos como expirados (`permission_resolved` com `decision: expired`) e não tentar respondê-los.
-- **"Sempre permitir" funciona.** Devolver `updatedPermissions` com a regra `addRules` sugerida faz o mesmo comando não perguntar de novo no mesmo processo; um comando diferente pergunta. O destino sugerido é `localSettings`, que **gravaria `.claude/settings.local.json` dentro do worktree**; o adapter troca para `session` (vale só enquanto o processo vive). Ainda não testado: se a regra de sessão sobrevive a `--resume` (a suposição é que não).
-- **Estado `requires_action`:** `session_state_changed` emite `requires_action` enquanto um pedido de permissão está pendente, e `running` quando ele é respondido. Serve para `waiting_for_user`.
-- **Ordem dos eventos de uma ferramenta:** `assistant` com o `tool_use` → `requires_action` → `control_request` → `running` → `user` com o `tool_result`. O `tool_result.content` é texto (ou lista de blocos `text`).
-- **`result.usage` é do turno** (tokens de entrada, saída, cache de leitura e de criação); só o `total_cost_usd` é acumulado por processo.
-- **Rotas de falha:** `--resume` de um id que não existe faz o processo sair com erro no stderr; o adapter devolve o código e o fim do stderr no evento `Exited`.
+- **A pending permission does not survive a restart.** I killed the process with a request open and resumed with `--resume`: the command did not run, and the agent only asked again (with a new `request_id`) after receiving a message. Rule for the daemon: on resume, mark old requests as expired (`permission_resolved` with `decision: expired`) and do not try to answer them.
+- **"Always allow" works.** Sending back `updatedPermissions` with the suggested `addRules` rule stops the same command from asking again in the same process; a different command asks. The suggested destination is `localSettings`, which **would write `.claude/settings.local.json` inside the worktree**; the adapter changes it to `session` (valid only while the process lives). Not tested: whether a session rule survives `--resume` (assumed not).
+- **`requires_action` state:** `session_state_changed` emits `requires_action` while a permission request is pending, and `running` once answered. Good for `waiting_for_user`.
+- **Event order for a tool:** `assistant` with the `tool_use` → `requires_action` → `control_request` → `running` → `user` with the `tool_result`. `tool_result.content` is text (or a list of `text` blocks).
+- **`result.usage` is per turn** (input, output, cache read and cache creation tokens); only `total_cost_usd` accumulates per process.
+- **Failure paths:** `--resume` with a nonexistent id makes the process exit with an error on stderr; the adapter returns the code and the tail of stderr in the `Exited` event.
 
-## Pendências
+## Open items
 
-- [ ] Comparar com o Agent SDK. A linguagem já está decidida (Rust); a pergunta é se o SDK expõe algo que a CLI não expõe. Até aqui a CLI cobriu todos os requisitos.
-- [ ] Rodar o spike e o teste `real_claude` no Linux e no Windows.
-- [ ] Ver se uma regra de "sempre permitir" de sessão sobrevive a `--resume`.
-- [ ] Isolar hooks, MCPs e skills do usuário por sessão (`--bare` / `--setting-sources`), como opção.
+- [ ] Compare with the Agent SDK. The language is decided (Rust); the question is whether the SDK exposes something the CLI does not. So far the CLI has covered every requirement.
+- [ ] Run the spike and the `real_claude` test on Linux and Windows.
+- [ ] Check whether a session "always allow" rule survives `--resume`.
+- [ ] Optionally isolate the user's hooks, MCPs and skills per session (`--bare` / `--setting-sources`).

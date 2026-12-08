@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! O que mudou num worktree em relação à branch base: commits, alterações não commitadas e
 //! arquivos novos. A pasta `.context/` (artifacts do agente) fica de fora.
 
@@ -221,7 +223,9 @@ impl Git {
         .await?;
         // "R100\0velho\0novo\0", repetido
         Ok(fields(&out)
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .find(|c| c[2] == path)
             .map(|c| c[1].clone()))
     }

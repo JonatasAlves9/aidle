@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { File, FileBraces, FileCode, FileCog, FileImage, FileLock, FileTerminal, FileText, type LucideIcon } from 'lucide-react'
 
 type Hue = 'blue' | 'cyan' | 'green' | 'yellow' | 'orange' | 'red' | 'purple' | 'pink' | 'gray'
