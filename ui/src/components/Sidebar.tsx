@@ -6,6 +6,8 @@ import { useStore } from '../state/ctx'
 import { DRAG_TYPE, useCollapsed } from '../state/groups'
 import type { Workspace } from '../types'
 import { BrandMark, StateIcon } from './parts'
+import { Resizer } from './Resizer'
+import { SIDEBAR } from '../state/panelWidth'
 import { Group, MoveMenu, NameForm, SectionGroup } from './Sections'
 import { NavControls, TitleBar } from './TitleBar'
 
@@ -227,6 +229,7 @@ export function Sidebar() {
           )}
         </button>
       </div>
+      <Resizer panel={SIDEBAR} label="Resize sidebar" />
     </aside>
   )
 }

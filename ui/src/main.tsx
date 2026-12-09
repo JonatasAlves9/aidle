@@ -9,6 +9,9 @@ import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import { connectDaemon } from './api/connection'
 import App from './App.tsx'
+import { restoreWidths } from './state/panelWidth'
+
+restoreWidths()
 import { dismissSplash, prepareSplash } from './splash'
 
 prepareSplash()
