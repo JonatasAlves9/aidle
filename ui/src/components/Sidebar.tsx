@@ -4,6 +4,8 @@ import { displayState, needsYou, repoName, statusLabel, statusOrder, type Displa
 import { useStore } from '../state/ctx'
 import type { Workspace } from '../types'
 import { BrandMark, StateIcon } from './parts'
+import { Resizer } from './Resizer'
+import { SIDEBAR } from '../state/panelWidth'
 import { NavControls, TitleBar } from './TitleBar'
 
 const shortState: Partial<Record<DisplayState, string>> = {
@@ -148,6 +150,7 @@ export function Sidebar() {
           )}
         </button>
       </div>
+      <Resizer panel={SIDEBAR} label="Resize sidebar" />
     </aside>
   )
 }

@@ -174,14 +174,16 @@ svg.icon {
 /* ── Shell ─────────────────────────────────────────────────────────────────────────── */
 .app {
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--sidebar-width)) minmax(0, 1fr);
   height: 100%;
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
+  position: relative;
   min-height: 0;
+  min-width: 0;
   background: var(--ground);
   border-right: 1px solid var(--border);
 }
@@ -235,6 +237,7 @@ svg.icon {
 .sidebar-scroll {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 4px 12px 12px;
 }
@@ -895,7 +898,7 @@ button.lane:hover .lane-name {
 }
 
 .ws[data-ready='true'] {
-  grid-template-columns: minmax(0, 1fr) minmax(440px, 46%);
+  grid-template-columns: minmax(0, 1fr) var(--right-width, minmax(320px, 46%));
 }
 
 .ws-main {
@@ -1570,6 +1573,7 @@ button.lane:hover .lane-name {
 
 /* ── Painel direito ────────────────────────────────────────────────────────────────── */
 .right-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -4160,5 +4164,60 @@ button.history-row:hover {
 
   .ws-title {
     flex: 1;
+  }
+}
+
+/* ── Alças de redimensionar ────────────────────────────────────────────────────────── */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer[data-edge='left'] {
+  right: -5px;
+}
+
+.resizer[data-edge='right'] {
+  left: -5px;
+}
+
+.resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: var(--accent, currentColor);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.resizer:hover::after,
+.resizer:focus-visible::after,
+.resizer[data-dragging='true']::after {
+  opacity: 0.6;
+}
+
+body.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Telas estreitas trocam de painel em vez de redimensionar. */
+@media (max-width: 1100px) {
+  .resizer[data-edge='right'] {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .resizer {
+    display: none;
   }
 }

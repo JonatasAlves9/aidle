@@ -11,6 +11,8 @@ import { ChangesPanel } from './ChangesPanel'
 import { Dock } from './Dock'
 import { ArtifactsPanel } from './ArtifactsPanel'
 import { FilesPanel } from './FilesPanel'
+import { Resizer } from './Resizer'
+import { REVIEW as REVIEW_WIDTH } from '../state/panelWidth'
 import { PrBar } from './PrBar'
 import { TitleBar } from './TitleBar'
 
@@ -138,6 +140,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
         </div>
       </section>
       <Dock workspace={workspace} />
+      <Resizer panel={REVIEW_WIDTH} label="Resize side panel" />
     </aside>
   )
 }

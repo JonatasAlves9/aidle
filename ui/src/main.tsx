@@ -8,6 +8,9 @@ import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import { connectDaemon } from './api/connection'
 import App from './App.tsx'
+import { restoreWidths } from './state/panelWidth'
+
+restoreWidths()
 
 const root = createRoot(document.getElementById('root')!)
 
