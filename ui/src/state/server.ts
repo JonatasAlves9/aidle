@@ -1,21 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // O que o daemon sabe, espelhado no cliente. Funções puras: snapshot + mensagens do WebSocket.
+import type { LimitsDto } from '../api/generated/LimitsDto'
 import type { ServerMessage } from '../api/generated/ServerMessage'
 import type { SnapshotDto } from '../api/generated/SnapshotDto'
-import type { Repository, Session, SessionEvent, Workspace } from '../types'
+import type { Repository, Section, Session, SessionEvent, Workspace } from '../types'
+
+/** Uso de um turno em andamento (não gravado); `at` é quando chegou. */
+export type Progress = {
+  contextTokens: number | null
+  contextWindow: number | null
+  limits: LimitsDto | null
+  at: number
+}
 
 export type ServerData = {
   repositories: Repository[]
+  sections: Section[]
   workspaces: Workspace[]
   sessions: Record<string, Session>
   /** Eventos por sessão, em ordem de id. Incompletos até o histórico ser carregado. */
   events: Record<string, SessionEvent[]>
   /** Resposta em streaming (não gravada) de cada sessão. */
   live: Record<string, string>
+  progress: Record<string, Progress>
   /** Sobe quando as rotinas mudam: a tela delas busca a lista de novo. */
   routinesRev: number
 }
 
-export const emptyData: ServerData = { repositories: [], workspaces: [], sessions: {}, events: {}, live: {}, routinesRev: 0 }
+export const emptyData: ServerData = { repositories: [], sections: [], workspaces: [], sessions: {}, events: {}, live: {}, progress: {}, routinesRev: 0 }
 
 /** Junta duas listas de eventos; o mesmo evento pode chegar por REST e pelo WebSocket. */
 function merge(current: SessionEvent[], incoming: SessionEvent[]): SessionEvent[] {
@@ -33,9 +45,11 @@ export function fromSnapshot(data: ServerData, snapshot: SnapshotDto): ServerDat
   return {
     ...data,
     repositories: snapshot.repositories,
+    sections: snapshot.sections,
     workspaces: snapshot.workspaces,
     sessions: Object.fromEntries(snapshot.sessions.map((s) => [s.id, s])),
     live: {},
+    progress: {},
     // reconectou: o que mudou nesse meio tempo não chega mais como aviso
     routinesRev: data.routinesRev + 1,
   }
@@ -73,6 +87,7 @@ export function removeSession(data: ServerData, id: string): ServerData {
     sessions: without(data.sessions, id),
     events: without(data.events, id),
     live: without(data.live, id),
+    progress: without(data.progress, id),
   }
 }
 
@@ -83,11 +98,14 @@ export function upsertSession(data: ServerData, session: Session): ServerData {
     ...data,
     sessions: { ...data.sessions, [session.id]: session },
     live: busy ? data.live : without(data.live, session.id),
+    // um turno cancelado não manda `usage`: o último uso visto fica até o próximo
   }
 }
 
 export function applyMessage(data: ServerData, message: ServerMessage): ServerData {
   switch (message.type) {
+    case 'sections.changed':
+      return { ...data, sections: message.sections }
     case 'routines.changed':
       return { ...data, routinesRev: data.routinesRev + 1 }
     case 'workspace.updated':
@@ -97,7 +115,16 @@ export function applyMessage(data: ServerData, message: ServerMessage): ServerDa
     case 'session.event': {
       const { event } = message
       const next = addEvents(data, event.sessionId, [event])
-      return event.type === 'assistant_message' ? { ...next, live: without(next.live, event.sessionId) } : next
+      if (event.type === 'assistant_message') return { ...next, live: without(next.live, event.sessionId) }
+      // os números gravados substituem os do meio do turno
+      if (event.type === 'usage' || event.type === 'context')
+        return { ...next, progress: without(next.progress, event.sessionId) }
+      return next
+    }
+    case 'session.usage': {
+      const { sessionId, contextTokens, contextWindow, limits } = message
+      const progress = { contextTokens, contextWindow, limits, at: Date.now() }
+      return { ...data, progress: { ...data.progress, [sessionId]: progress } }
     }
     case 'session.delta':
       return {

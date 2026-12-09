@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Criar o PR e enviar mudanças são pedidos ao agente: uma mensagem curta com as instruções em
 // anexo. O daemon descobre o PR pela branch quando o turno termina.
 import type { Workspace } from '../types'

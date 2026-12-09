@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Preferências deste navegador. O que é do repositório (scripts, base) mora no daemon.
 import type { PermissionMode } from '../types'
 
@@ -16,6 +17,10 @@ export type Settings = {
   notifications: boolean
   doneSound: Sound
   attentionSound: Sound
+  /** Um clique abre o arquivo numa aba provisória, reaproveitada pelo próximo. */
+  previewTabs: boolean
+  /** Vazio: o primeiro editor instalado. */
+  editor: string
 }
 
 export const defaultSettings = (): Settings => ({
@@ -28,6 +33,8 @@ export const defaultSettings = (): Settings => ({
   notifications: true,
   doneSound: 'chime',
   attentionSound: 'knock',
+  previewTabs: true,
+  editor: '',
 })
 
 // "v2": o protótipo guardava nomes de modelo que o daemon não aceita.

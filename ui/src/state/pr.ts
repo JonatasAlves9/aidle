@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Como ler o estado de um pull request.
 import type { PullRequestDto } from '../api/generated/PullRequestDto'
 import { plural } from './format'

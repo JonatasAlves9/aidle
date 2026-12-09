@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Arquivos que o usuário anexa a uma mensagem. Ficam no worktree, em `.context/attachments/`,
 //! para o agente ler pelo caminho. A pasta se ignora no git.
 

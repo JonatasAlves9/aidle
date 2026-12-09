@@ -2,7 +2,7 @@
 import type { PullRequestLinkDto } from "./PullRequestLinkDto";
 import type { SetupDto } from "./SetupDto";
 
-export type WorkspaceDto = { id: string, repositoryId: string, name: string, branch: string, baseBranch: string, path: string, status: "backlog" | "in_progress" | "review" | "done", state: "creating" | "ready" | "failed" | "archived", 
+export type WorkspaceDto = { id: string, repositoryId: string, name: string, branch: string, baseBranch: string, path: string, status: "backlog" | "in_progress" | "review" | "done", sectionId: string | null, state: "creating" | "ready" | "failed" | "archived", 
 /**
  * Início da faixa de portas do workspace (`PORT` nos scripts).
  */

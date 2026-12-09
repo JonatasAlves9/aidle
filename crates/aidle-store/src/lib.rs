@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Armazenamento do Aidle em SQLite.
 //!
 //! A API é **síncrona**: cada chamada pega um mutex e roda uma consulta curta. Quem estiver
@@ -11,6 +13,7 @@ mod migrate;
 mod model;
 mod repositories;
 mod routines;
+mod sections;
 mod sessions;
 mod workspaces;
 

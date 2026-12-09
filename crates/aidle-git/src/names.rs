@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use crate::error::{GitError, Result};
 
 /// Nome de workspace vira diretório e parte da branch: só letras, dígitos, `-`, `_` e `.`,

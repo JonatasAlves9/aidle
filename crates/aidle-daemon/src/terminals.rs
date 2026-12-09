@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Terminais de um workspace: um PTY de verdade por terminal, no worktree.
 //!
 //! Há três tipos: `shell` (o shell do usuário), `setup` e `run` (o script do repositório). Eles
@@ -295,6 +297,11 @@ impl Core {
         let (ws, path) = self.workspace_tree(&req.workspace_id).await?;
         let repo_id = ws.repository_id.clone();
         let repo = self.db(move |s| s.get_repository(&repo_id)).await?;
+        // Um shell não executa nada do repositório, então não depende do `aidle.json`.
+        let repo = match req.kind {
+            TerminalKind::Shell => repo,
+            _ => self.runnable_repository(repo, &path).await?,
+        };
         let script = match req.kind {
             TerminalKind::Shell => None,
             TerminalKind::Setup => Some(("setup", repo.setup_script.clone())),

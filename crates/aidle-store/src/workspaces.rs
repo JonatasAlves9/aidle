@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
@@ -7,7 +8,7 @@ use crate::{
 
 const SELECT: &str = "SELECT w.id, repository_id, name, branch, base_branch, path, status, \
      w.state, port_base, setup_step, failed_step, failure_reason, created_at, archived_at, \
-     p.number, p.url, p.state \
+     p.number, p.url, p.state, section_id \
      FROM workspaces w LEFT JOIN pull_request_links p ON p.id = \
      (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id AND NOT unlinked)";
 
@@ -20,6 +21,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
         base_branch: r.get(4)?,
         path: r.get(5)?,
         status: parse_col(6, &r.get::<_, String>(6)?)?,
+        section_id: r.get(17)?,
         state: parse_col(7, &r.get::<_, String>(7)?)?,
         port_base: r.get(8)?,
         setup_step: r.get(9)?,
@@ -140,6 +142,16 @@ impl Store {
             id,
             "UPDATE workspaces SET status = ?2 WHERE id = ?1",
             &[&id, &status.as_str()],
+        )
+    }
+
+    pub fn set_workspace_section(&self, id: &str, section: Option<&str>) -> Result<Workspace> {
+        let conn = self.lock();
+        update(
+            &conn,
+            id,
+            "UPDATE workspaces SET section_id = ?2 WHERE id = ?1",
+            &[&id, &section],
         )
     }
 

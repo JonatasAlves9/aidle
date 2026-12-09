@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Painel direito do workspace, no estilo do Conductor: em cima Artifacts / All files / Changes e
 // Review, embaixo o dock com Setup / Run / Terminal.
 import { useEffect, useState } from 'react'
@@ -59,7 +60,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
     const text = `Review comments on the diff:\n${pending.map((c) => `- ${c.path}:${c.line} — ${c.body}`).join('\n')}`
     void tell(text).then((sent) => sent && pending.forEach((c) => actions.removeComment(c.id)))
   }
-  const openFile = (path: string) => actions.openFile(workspace.id, path)
+  const openFile = (path: string, keep?: boolean) => actions.openFile(workspace.id, path, keep)
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'artifacts', label: 'Artifacts', count: artifacts.data?.length || undefined },
@@ -128,6 +129,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
           {tab === 'files' && (
             <FilesPanel workspaceId={workspace.id} version={version} changes={files} query={query} onOpen={openFile} />
           )}
+          {tab === 'changes' && !changes.data && !changes.error && <div className="empty-block">Loading changes…</div>}
           {tab === 'changes' && changes.data && (
             <ChangesPanel
               workspace={workspace}
@@ -135,6 +137,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
               version={version}
               query={query}
               onSendComments={sendComments}
+              onOpen={openFile}
             />
           )}
         </div>

@@ -1,36 +1,36 @@
 # desktop/
 
-O app desktop: um shell [Tauri](https://tauri.app) fino em volta da UI web (ADR 0002). Sem lógica de negócio. Validado só no macOS.
+The desktop app: a thin [Tauri](https://tauri.app) shell around the web UI ([ADR 0002](../docs/adr/0002-tauri-shell.md)). No business logic. Verified on macOS only.
 
-## Gerar o app
+## Building the app
 
-Precisa de Rust 1.90 ou mais novo, Node, pnpm e, no macOS, as ferramentas do Xcode.
+You need Rust 1.90 or newer, Node, pnpm and, on macOS, the Xcode tools.
 
 ```sh
 cd desktop
 pnpm install
-pnpm build     # compila a UI e o daemon, e monta o pacote
+pnpm build     # builds the UI and the daemon, then bundles them
 ```
 
-O resultado fica em `src-tauri/target/release/bundle/macos/Aidle.app`; copie para `/Applications`. `pnpm dev` abre o app sem empacotar. A assinatura é local (ad hoc), sem notarização: serve para a sua máquina, não para distribuir. Como ela muda a cada build, o macOS pode pedir de novo a permissão de acesso a pastas como Documentos.
+The result is in `src-tauri/target/release/bundle/macos/Aidle.app`; copy it to `/Applications`. `pnpm dev` opens the app without bundling. It is signed locally (ad hoc) and not notarized, so a downloaded copy is blocked by macOS until its quarantine attribute is removed (see the [README](../README.md#download)). Because the signature changes on every build, macOS may ask again for access to folders such as Documents.
 
-## O que o shell faz
+## What the shell does
 
-- **Daemon:** vai dentro do pacote. Ao abrir, o app usa o que já estiver na porta 7433 ou sobe o seu, separado do app: fechar a janela não mata agentes nem terminais.
-- **Atualização:** se o daemon que o app subiu é de uma versão anterior, ele é trocado, a não ser que haja um agente trabalhando (a troca fica para a próxima abertura, e a UI avisa quais agentes a seguram).
-- **PATH:** um app aberto pelo Finder não enxerga `claude` nem `gh`, então o daemon recebe o PATH do seu shell de login.
-- **Token:** o shell lê `~/.aidle/token` e entrega à UI. O daemon aceita a origem da WebView com CORS (ver [api.md](../docs/api.md)).
-- **Notificações:** a UI pede e o shell mostra (a WebView não tem a API do navegador). Na primeira, o macOS pergunta se o Aidle pode notificar. Os sons são da UI.
-- **Sistema:** seletor de pastas nativo ao adicionar um repositório, links no navegador padrão e barra de título no tema da UI.
+- **Daemon:** ships inside the bundle. On launch the app uses whatever is already on port 7433 or starts its own, detached from the app: closing the window does not kill agents or terminals.
+- **Updates:** if the daemon the app started is from an older version, it is replaced, unless an agent is working (the swap waits for the next launch, and the UI says which agents are holding it).
+- **PATH:** an app opened from Finder cannot see `claude` or `gh`, so the daemon receives your login shell's PATH.
+- **Token:** the shell reads `~/.aidle/token` and hands it to the UI. The daemon accepts the WebView origin with CORS (see [api.md](../docs/api.md)).
+- **Notifications:** the UI asks and the shell shows them (the WebView lacks the browser API). On the first one, macOS asks whether Aidle may notify you. Sounds come from the UI.
+- **System:** native folder picker when adding a repository, links in the default browser and a title bar that matches the UI theme.
 
-Arquivos do daemon: `~/.aidle/daemon.log` (saída) e `~/.aidle/daemon.json` (o PID e a versão que o app subiu). Para parar o daemon: `kill $(lsof -ti tcp:7433 -sTCP:LISTEN)`.
+Daemon files: `~/.aidle/daemon.log` (output) and `~/.aidle/daemon.json` (PID and version the app started). To stop the daemon: `kill $(lsof -ti tcp:7433 -sTCP:LISTEN)`; agents in the middle of a turn keep running, each in an `aidle-daemon __agent-host` process (`pkill -f __agent-host` ends them).
 
-`AIDLE_PORT`, `AIDLE_DATA_DIR` e `AIDLE_WORKSPACES_DIR` valem também para o app.
+`AIDLE_PORT`, `AIDLE_DATA_DIR` and `AIDLE_WORKSPACES_DIR` also apply to the app.
 
-## Falta (M4)
+## Missing (M4)
 
-Ícone na barra de menus, auto-update, instaladores assinados e validação em Windows e Linux.
+Menu bar icon, auto-update, signed installers and validation on Windows and Linux.
 
-## Versões
+## Versions
 
-O shell é um workspace Cargo à parte, para o CI e o `cargo test` da raiz não precisarem das bibliotecas de interface. O `tauri-plugin-dialog` está preso em 2.8 porque o 2.9 pede Rust 1.94.
+The shell is a separate Cargo workspace, so CI and `cargo test` at the root do not need the UI libraries. `tauri-plugin-dialog` is pinned to 2.8 because 2.9 requires Rust 1.94.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Migrações versionadas e só para frente. A versão aplicada fica em `PRAGMA user_version`.
 
 use rusqlite::Connection;
@@ -26,6 +28,22 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0006_routines",
         include_str!("../migrations/0006_routines.sql"),
+    ),
+    (
+        "0007_removed_repositories",
+        include_str!("../migrations/0007_removed_repositories.sql"),
+    ),
+    (
+        "0008_auto_mode",
+        include_str!("../migrations/0008_auto_mode.sql"),
+    ),
+    (
+        "0009_trusted_configs",
+        include_str!("../migrations/0009_trusted_configs.sql"),
+    ),
+    (
+        "0010_sections",
+        include_str!("../migrations/0010_sections.sql"),
     ),
 ];
 

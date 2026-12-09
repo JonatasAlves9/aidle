@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from 'react'
 import { Volume2 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useStore } from '../../state/ctx'
 import { notify, play } from '../../state/alerts'
 import { sessionsOf, totalCost } from '../../state/derive'
+import { defaultEditor, useEditors } from '../../state/editors'
 import { EFFORTS, message, MODELS, MODES, modelLabel, money } from '../../state/format'
 import type { Sound } from '../../state/settings'
 import { useBranches } from '../../state/useBranches'
@@ -43,9 +45,23 @@ function SoundRow({ title, desc, value, onChange }: { title: string; desc: strin
 }
 
 export function General() {
-  const { s, set } = useSettings()
+  const { s, set, state } = useSettings()
+  const editors = useEditors(state.connection)
   return (
     <>
+      <Row title="Preview tabs" desc="A click opens a file in a temporary tab that the next file reuses. Double-click to keep it.">
+        <Toggle label="Preview tabs" checked={s.previewTabs} onChange={(v) => set({ previewTabs: v })} />
+      </Row>
+      {editors.length > 0 && (
+        <Row title="Default editor" desc="Where the button at the top of a workspace opens it.">
+          <Select
+            label="Default editor"
+            value={defaultEditor(editors, s.editor).id}
+            options={editors.map((e) => ({ value: e.id, label: e.name }))}
+            onChange={(v) => set({ editor: v })}
+          />
+        </Row>
+      )}
       <Row title="Send messages with" desc="Choose which key combination sends messages" hint="Use ⇧↵ for new lines">
         <Select
           label="Send key"
@@ -258,6 +274,9 @@ function RepositoryForm({ repo }: { repo: Repo }) {
       <Row title="Base branch" desc="What new workspaces in this repository branch from.">
         <Select label="Base branch" value={form.base} options={branches} onChange={(v) => patch({ base: v })} />
       </Row>
+      <p className="muted">
+        An <code>aidle.json</code> committed to the repository overrides the scripts and files below, once you approve it.
+      </p>
       <Row title="Setup script" desc="Runs once in every new workspace, before the agent starts." stacked>
         <TextArea label="Setup script" value={form.setup} onChange={(v) => patch({ setup: v })} />
       </Row>
@@ -276,7 +295,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
         </button>
         {result && <span className={result.failed ? 'form-error' : 'muted'}>{result.text}</span>}
       </div>
-      <Row title="Remove from Aidle" desc="Only possible while it has no workspaces, archived ones included. Your files stay.">
+      <Row title="Remove from Aidle" desc="Archive its workspaces first. Your files stay, and finished work stays in Finished.">
         <button className="btn" disabled={busy} onClick={() => run(() => actions.removeRepository(repo.id), '')}>
           Remove repository
         </button>

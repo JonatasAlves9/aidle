@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use serde_json::Value;
 
 use crate::event::{AgentEvent, ContextUsage, McpServer, RateLimits, TurnUsage};
@@ -13,6 +14,10 @@ use crate::process::AgentPermissionMode;
 pub struct Normalizer {
     last_total_cost: f64,
     context_tokens: Option<u64>,
+    /// Janela informada a pedido, no início do turno.
+    context_window: Option<u64>,
+    /// O último `Progress` emitido, para não repetir.
+    progress: Option<(ContextUsage, Option<RateLimits>)>,
     model: String,
     limits: Option<RateLimits>,
     api_key_source: Option<String>,
@@ -115,6 +120,20 @@ impl Normalizer {
             .collect()
     }
 
+    /// Um `Progress`, se algo mudou desde o anterior.
+    fn progress(&mut self, tokens: Option<u64>) -> Vec<AgentEvent> {
+        let window = self.context_window;
+        let now = (ContextUsage { tokens, window }, self.limits);
+        if self.progress == Some(now) {
+            return vec![];
+        }
+        self.progress = Some(now);
+        vec![AgentEvent::Progress {
+            context: now.0,
+            limits: now.1,
+        }]
+    }
+
     /// Uma linha pode virar zero, um ou vários eventos. Linhas que não são JSON, e tipos que o
     /// daemon não usa (hooks, lista de comandos), viram lista vazia.
     pub fn feed(&mut self, line: &str) -> Vec<AgentEvent> {
@@ -140,6 +159,7 @@ impl Normalizer {
                     Some("default" | "manual") => Some(AgentPermissionMode::Ask),
                     Some("plan") => Some(AgentPermissionMode::Plan),
                     Some("acceptEdits") => Some(AgentPermissionMode::AcceptEdits),
+                    Some("auto") => Some(AgentPermissionMode::Auto),
                     _ => None,
                 }
                 .map(|mode| AgentEvent::PermissionModeChanged { mode })
@@ -168,10 +188,11 @@ impl Normalizer {
                     five_hour: used("five_hour"),
                     seven_day: used("seven_day"),
                 };
-                if limits != RateLimits::default() {
-                    self.limits = Some(limits);
+                if limits == RateLimits::default() {
+                    return vec![];
                 }
-                vec![]
+                self.limits = Some(limits);
+                self.progress(self.context_tokens)
             }
             // `<synthetic>` é resposta escrita pela própria CLI, com o uso zerado.
             "assistant"
@@ -187,7 +208,9 @@ impl Normalizer {
                         + u.cache_creation_tokens,
                 );
                 self.model = s(&v["message"]["model"]);
-                Self::content(&v)
+                let mut events = Self::content(&v);
+                events.extend(self.progress(self.context_tokens));
+                events
             }
             "assistant" => Self::content(&v),
             "user" => v["message"]["content"]
@@ -201,6 +224,13 @@ impl Normalizer {
                     content: tool_content(&b["content"]),
                 })
                 .collect(),
+            // a resposta do `get_context_usage` que o adapter pede no `init`
+            "control_response" if v["response"]["response"]["maxTokens"].is_u64() => {
+                let body = &v["response"]["response"];
+                self.context_window = body["maxTokens"].as_u64();
+                // a estimativa só vale enquanto não há resposta do modelo para contar
+                self.progress(self.context_tokens.or(body["totalTokens"].as_u64()))
+            }
             "control_request" if v["request"]["subtype"] == "can_use_tool" => {
                 let r = &v["request"];
                 vec![AgentEvent::PermissionRequest {
@@ -275,6 +305,38 @@ mod tests {
     }
 
     // As amostras abaixo foram capturadas do Claude Code 2.1.337 (campos de ruído removidos).
+
+    #[test]
+    fn uso_no_meio_do_turno() {
+        let mut n = Normalizer::default();
+        let progress = |tokens, window, limits| AgentEvent::Progress {
+            context: ContextUsage { tokens, window },
+            limits,
+        };
+        let asked = json!({"type":"control_response","response":{"subtype":"success",
+            "request_id":"aidle-context","response":{"totalTokens":900,"maxTokens":200000}}});
+        assert_eq!(one(&mut n, asked), progress(Some(900), Some(200000), None));
+
+        let answer = json!({"type":"assistant","message":{"id":"m","model":"x","content":[],
+            "usage":{"input_tokens":1000,"output_tokens":50}}});
+        assert_eq!(
+            one(&mut n, answer.clone()),
+            progress(Some(1050), Some(200000), None)
+        );
+        // o mesmo uso de novo (outro bloco da mesma resposta) não repete o aviso
+        assert!(n.feed(&answer.to_string()).is_empty());
+
+        let rate = json!({"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{
+            "five_hour":{"utilization":0.5}}}});
+        let limits = RateLimits {
+            five_hour: Some(0.5),
+            seven_day: None,
+        };
+        assert_eq!(
+            one(&mut n, rate),
+            progress(Some(1050), Some(200000), Some(limits))
+        );
+    }
 
     #[test]
     fn init_e_estado() {

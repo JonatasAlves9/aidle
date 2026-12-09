@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // O que o agente produziu, em cartões: as mudanças de código e os arquivos de `.context/`.
 import type { ArtifactDto } from '../api/generated/ArtifactDto'
 import type { ChangeDto } from '../api/generated/ChangeDto'
@@ -90,7 +91,7 @@ export function ArtifactsPanel({
 }: {
   artifacts: ArtifactDto[]
   changes: ChangeDto[]
-  onOpen: (path: string) => void
+  onOpen: (path: string, keep?: boolean) => void
   onOpenChanges: () => void
   pr: PullRequestDto | null
   onOpenPr: () => void
@@ -142,7 +143,7 @@ export function ArtifactsPanel({
         const name = a.path.slice('.context/'.length)
         return (
           <li key={a.path}>
-            <button className="artifact" onClick={() => onOpen(a.path)}>
+            <button className="artifact" onClick={() => onOpen(a.path)} onDoubleClick={() => onOpen(a.path, true)}>
               <span className="artifact-thumb">
                 <Thumb kind={kind} />
               </span>

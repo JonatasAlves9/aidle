@@ -1,21 +1,21 @@
-# ADR 0007: SQLite com `rusqlite` e migrações próprias
+# ADR 0007: SQLite with `rusqlite` and our own migrations
 
-Status: aceito
+Status: accepted
 
-## Contexto
-O daemon guarda repositórios, workspaces, sessões e o log de eventos em SQLite (ver `docs/domain-model.md`). Precisa compilar igual em macOS, Linux e Windows, sem exigir banco nem bibliotecas do sistema.
+## Context
+The daemon stores repositories, workspaces, sessions and the event log in SQLite (see [domain model](../domain-model.md)). It must build the same way on macOS, Linux and Windows without requiring a database or system libraries.
 
-## Opções
-- **`sqlx`:** async nativo e migrações embutidas. Mais pesado de compilar, e as consultas verificadas em compilação exigem um banco no build.
-- **`rusqlite`:** fino, com o SQLite embutido (`bundled`, que já inclui JSON1). A API é síncrona.
+## Options
+- **`sqlx`:** native async and built-in migrations. Heavier to compile, and compile-time checked queries need a database at build time.
+- **`rusqlite`:** thin, with SQLite embedded (`bundled`, which already includes JSON1). The API is synchronous.
 
-## Decisão
-`rusqlite` com a feature `bundled`, atrás de um `Store` síncrono protegido por mutex (WAL ligado). O daemon chama o `Store` por `spawn_blocking`. As consultas são curtas e locais, então o custo é baixo.
+## Decision
+`rusqlite` with the `bundled` feature, behind a synchronous `Store` protected by a mutex (WAL on). The daemon calls the `Store` through `spawn_blocking`. Queries are short and local, so the cost is low.
 
-Migrações são arquivos `NNNN_nome.sql` em `crates/aidle-store/migrations/`, embutidos no binário e aplicados em ordem, cada um numa transação, com a versão em `PRAGMA user_version`. Só para frente: uma migração publicada nunca é editada. Um banco de versão maior que a conhecida é recusado, para uma versão antiga não corromper dados de uma nova.
+Migrations are `NNNN_name.sql` files in `crates/aidle-store/migrations/`, embedded in the binary and applied in order, each in a transaction, with the version in `PRAGMA user_version`. Forward only: a published migration is never edited. A database newer than the known version is refused, so an old build cannot corrupt data from a new one.
 
-## Consequências
-- (+) Sem dependência do sistema; build igual nos três SOs. O `bundled` compila o SQLite em C, então o CI precisa de compilador C (já presente nos runners).
-- (+) Sem ferramenta externa de migração.
-- (−) Código SQL escrito à mão e sem checagem em compilação; os testes de integração cobrem isso.
-- (−) A API síncrona obriga o daemon a lembrar do `spawn_blocking`. Se isso virar atrito, o `Store` ganha uma camada async sem mudar o schema.
+## Consequences
+- (+) No system dependency; same build on all three OSes. `bundled` compiles SQLite from C, so CI needs a C compiler (already on the runners).
+- (+) No external migration tool.
+- (−) Hand-written SQL without compile-time checking; integration tests cover it.
+- (−) The synchronous API forces the daemon to remember `spawn_blocking`. If that becomes friction, the `Store` gets an async layer without changing the schema.

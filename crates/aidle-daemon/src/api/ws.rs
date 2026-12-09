@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! WebSocket de eventos (`/ws?token=…&lastEventId=…`). Só o daemon fala; comandos vão por REST.
 //!
 //! Protocolo:
@@ -123,7 +125,18 @@ async fn serve(core: Core, mut socket: WebSocket, from: Option<i64>) -> anyhow::
                             session_id: session_id.clone(),
                             text: text.clone(),
                         },
+                        ServerEvent::SessionUsage { session_id, context, limits } => {
+                            ServerMessage::SessionUsage {
+                                session_id: session_id.clone(),
+                                context_tokens: context.tokens,
+                                context_window: context.window,
+                                limits: limits.map(Into::into),
+                            }
+                        }
                         ServerEvent::RoutinesChanged => ServerMessage::RoutinesChanged,
+                        ServerEvent::SectionsChanged(list) => ServerMessage::SectionsChanged {
+                            sections: list.iter().cloned().map(Into::into).collect(),
+                        },
                     },
                     Err(RecvError::Lagged(_)) => ServerMessage::Resync,
                     Err(RecvError::Closed) => break,

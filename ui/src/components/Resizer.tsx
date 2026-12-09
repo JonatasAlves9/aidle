@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Alça para redimensionar um painel arrastando (ou com as setas). A largura vira uma variável CSS
 // na raiz e fica guardada; duplo clique volta ao padrão.
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'

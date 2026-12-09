@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/public-sans/400.css'
@@ -11,19 +12,25 @@ import App from './App.tsx'
 import { restoreWidths } from './state/panelWidth'
 
 restoreWidths()
+import { dismissSplash, prepareSplash } from './splash'
+
+prepareSplash()
 
 const root = createRoot(document.getElementById('root')!)
 
 // No app desktop, a UI só começa depois que o daemon está no ar.
 const start = () =>
   connectDaemon().then(
-    () =>
+    () => {
       root.render(
         <StrictMode>
           <App />
         </StrictMode>,
-      ),
-    (error: unknown) =>
+      )
+      dismissSplash()
+    },
+    (error: unknown) => {
+      dismissSplash()
       root.render(
         <div className="boot-error">
           <div className="drag-strip" data-tauri-drag-region />
@@ -33,7 +40,8 @@ const start = () =>
             Try again
           </button>
         </div>,
-      ),
+      )
+    },
   )
 
 void start()

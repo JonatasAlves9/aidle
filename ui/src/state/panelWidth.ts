@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Larguras dos painéis redimensionáveis, guardadas no navegador.
 export type Panel = { name: string; css: string; min: number; max: number; from: 'left' | 'right' }
 

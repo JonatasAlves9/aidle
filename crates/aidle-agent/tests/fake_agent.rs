@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Testes do adapter do Claude Code contra o agente falso (rodam sem o `claude` real).
 
 use std::time::{Duration, Instant};
@@ -18,6 +20,7 @@ fn opts(cwd: &std::path::Path) -> StartOpts {
         partial_messages: false,
         system_prompt: None,
         allowed_tools: vec![],
+        spool: None,
     }
 }
 
@@ -239,6 +242,7 @@ fn argumentos_por_modo_e_validacao() {
         (AgentPermissionMode::Ask, "manual"),
         (AgentPermissionMode::Plan, "plan"),
         (AgentPermissionMode::AcceptEdits, "acceptEdits"),
+        (AgentPermissionMode::Auto, "auto"),
     ] {
         o.permission_mode = mode;
         let args = ClaudeAdapter::build_args(&o).unwrap();

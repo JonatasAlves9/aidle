@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! API local: REST para comandos e consultas, WebSocket para eventos.
 
 mod auth;
@@ -49,6 +51,11 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/snapshot", get(r::snapshot))
         .route("/ws", get(ws::handler))
         .route("/history", get(r::history))
+        .route("/sections", post(r::create_section))
+        .route(
+            "/sections/{id}",
+            patch(r::rename_section).delete(r::delete_section),
+        )
         .route("/routines", get(r::list_routines).post(r::create_routine))
         .route(
             "/routines/{id}",
@@ -75,6 +82,11 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
             "/workspaces/{id}",
             get(r::get_workspace).patch(r::update_workspace),
         )
+        .route("/editors", get(r::list_editors))
+        .route("/workspaces/{id}/open", post(r::open_workspace))
+        .route("/workspaces/{id}/catalog", get(r::workspace_catalog))
+        .route("/workspaces/{id}/mcp", post(r::add_mcp_server))
+        .route("/workspaces/{id}/mcp/{name}", delete(r::remove_mcp_server))
         .route("/workspaces/{id}/changes", get(r::workspace_changes))
         .route("/workspaces/{id}/diff", get(r::workspace_diff))
         .route("/workspaces/{id}/files", get(r::workspace_files))
@@ -94,6 +106,11 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/workspaces/{id}/pr/push", post(r::push_pull_request))
         .route("/workspaces/{id}/pr/merge", post(r::merge_pull_request))
         .route("/workspaces/{id}/setup-log", get(r::setup_log))
+        .route("/workspaces/{id}/config", get(r::workspace_config))
+        .route(
+            "/workspaces/{id}/config/trust",
+            post(r::trust_workspace_config),
+        )
         .route(
             "/workspaces/{id}/terminals",
             get(r::list_terminals).post(r::create_terminal),
