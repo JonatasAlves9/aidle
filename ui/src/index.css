@@ -4543,6 +4543,7 @@ body.is-resizing {
   .resizer {
     display: none;
   }
+}
 
 /* ── Cores por tipo de arquivo ─────────────────────────────────────────────────────── */
 .file-icon[data-hue='blue'] {
