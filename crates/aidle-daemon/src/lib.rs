@@ -1,15 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Núcleo do daemon do Aidle: orquestra store, git e agentes, e expõe a API local.
 
 mod api;
 mod attachments;
 mod bus;
+mod catalog;
 mod config;
 mod core;
+mod editors;
 mod error;
 mod files;
 mod pr_watcher;
 mod pull_requests;
+mod repo_config;
 mod routines;
+mod sections;
 mod sessions;
 mod terminals;
 mod workspaces;
@@ -21,6 +27,7 @@ pub use attachments::AttachmentDto;
 pub use bus::{Bus, ServerEvent};
 pub use config::Config;
 pub use core::Core;
+pub use editors::{EditorDto, OpenWorkspaceBody};
 pub use error::{CoreError, Result};
 pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
 pub use pr_watcher::PrCheckReport;
@@ -28,6 +35,7 @@ pub use pull_requests::{
     CheckDto, CommitDto, ContinueOutcome, NewPullRequestRequest, PullRequestDto,
     PullRequestStatusDto,
 };
+pub use repo_config::{CONFIG_FILE, RepoConfig};
 pub use routines::RoutineInput;
 pub use sessions::NewSessionRequest;
 pub use terminals::{NewTerminalRequest, Terminal, TerminalEvent, TerminalKind};

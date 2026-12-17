@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 #![allow(dead_code)] // cada teste de integração usa uma parte
 
 use std::path::{Path, PathBuf};

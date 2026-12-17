@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,10 +9,13 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command as Proc;
 use tokio::sync::mpsc;
 
-use crate::AgentAdapter;
+use crate::catalog::{self, Catalog, McpScope};
 use crate::event::AgentEvent;
 use crate::normalize::Normalizer;
-use crate::process::{AgentError, AgentPermissionMode, AgentProcess, Command, Pending, StartOpts};
+use crate::process::{
+    AgentError, AgentPermissionMode, AgentProcess, Command, Pending, StartOpts, context_request,
+};
+use crate::{AgentAdapter, AgentFuture};
 
 /// Fim do stderr guardado para diagnóstico.
 const STDERR_TAIL: usize = 8 * 1024;
@@ -20,13 +24,14 @@ const STDERR_TAIL: usize = 8 * 1024;
 #[derive(Debug, Clone)]
 pub struct ClaudeAdapter {
     program: PathBuf,
+    host: Option<PathBuf>,
 }
 
 impl ClaudeAdapter {
     /// Procura `claude` no PATH (resolve `claude.exe` e `claude.cmd` no Windows).
     pub fn detect() -> Result<Self, AgentError> {
         which::which("claude")
-            .map(|program| Self { program })
+            .map(Self::with_program)
             .map_err(|_| AgentError::NotInstalled)
     }
 
@@ -34,7 +39,15 @@ impl ClaudeAdapter {
     pub fn with_program(program: impl Into<PathBuf>) -> Self {
         Self {
             program: program.into(),
+            host: None,
         }
+    }
+
+    /// Executável que sabe ser supervisor ([`run_host`](crate::run_host)): com ele, o agente
+    /// sobrevive ao reinício do daemon.
+    pub fn with_host(mut self, host: impl Into<PathBuf>) -> Self {
+        self.host = Some(host.into());
+        self
     }
 
     /// Argumentos da linha de comando. As permissões sempre passam pelo daemon
@@ -58,6 +71,7 @@ impl ClaudeAdapter {
                 AgentPermissionMode::Ask => "manual",
                 AgentPermissionMode::Plan => "plan",
                 AgentPermissionMode::AcceptEdits => "acceptEdits",
+                AgentPermissionMode::Auto => "auto",
             }
             .into(),
         );
@@ -104,15 +118,45 @@ impl AgentAdapter for ClaudeAdapter {
         "claude-code"
     }
 
+    fn catalog<'a>(
+        &'a self,
+        cwd: &'a Path,
+        partial: mpsc::UnboundedSender<Catalog>,
+    ) -> AgentFuture<'a, Catalog> {
+        Box::pin(catalog::read(&self.program, cwd, partial))
+    }
+
+    fn add_mcp<'a>(
+        &'a self,
+        cwd: &'a Path,
+        scope: McpScope,
+        name: &'a str,
+        config: &'a serde_json::Value,
+    ) -> AgentFuture<'a, ()> {
+        Box::pin(catalog::add_mcp(&self.program, cwd, scope, name, config))
+    }
+
+    fn remove_mcp<'a>(
+        &'a self,
+        cwd: &'a Path,
+        scope: McpScope,
+        name: &'a str,
+    ) -> AgentFuture<'a, ()> {
+        Box::pin(catalog::remove_mcp(&self.program, cwd, scope, name))
+    }
+
     fn start(&self, opts: StartOpts) -> Result<AgentProcess, AgentError> {
         let args = Self::build_args(&opts)?;
+        if let (Some(host), Some(dir)) = (&self.host, &opts.spool) {
+            return crate::spool::start(host, &self.program, &args, &opts.cwd, dir);
+        }
         let mut child = Proc::new(&self.program)
             .args(&args)
             .current_dir(&opts.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            // Se o daemon cair, o agente morre junto. Sobreviver a reinícios é do M3.
+            // Sem supervisor, o agente morre junto com o daemon.
             .kill_on_drop(true)
             .spawn()?;
 
@@ -127,11 +171,19 @@ impl AgentAdapter for ClaudeAdapter {
         // stdout → eventos normalizados
         let reader = {
             let (tx, pending) = (ev_tx.clone(), pending.clone());
+            // fraco, para soltar o handle continuar matando o processo
+            let ask = commands.downgrade();
             tokio::spawn(async move {
                 let mut normalizer = Normalizer::default();
                 let mut lines = BufReader::new(stdout).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     for ev in normalizer.feed(&line) {
+                        // no começo do turno: o tamanho da janela, que só viria no fim
+                        if matches!(ev, AgentEvent::Started { .. })
+                            && let Some(commands) = ask.upgrade()
+                        {
+                            let _ = commands.send(Command::Line(context_request()));
+                        }
                         if let AgentEvent::PermissionRequest {
                             request_id,
                             input,
@@ -144,7 +196,7 @@ impl AgentAdapter for ClaudeAdapter {
                                 .unwrap_or_else(|e| e.into_inner())
                                 .insert(request_id.clone(), (input.clone(), suggestions.clone()));
                         }
-                        if tx.send(ev).is_err() {
+                        if tx.send((ev, None)).is_err() {
                             return; // ninguém mais ouve
                         }
                     }
@@ -182,8 +234,8 @@ impl AgentAdapter for ClaudeAdapter {
                                 break child.wait().await.ok();
                             }
                         }
-                        // `Kill` explícito, ou o handle foi solto
-                        Some(Command::Kill) | None => {
+                        // `Kill` explícito, o handle foi solto, ou um `Detach` sem supervisor
+                        Some(Command::Kill | Command::Detach) | None => {
                             let _ = child.start_kill();
                             break child.wait().await.ok();
                         }
@@ -196,16 +248,17 @@ impl AgentAdapter for ClaudeAdapter {
             // travar se um processo neto herdou o stdout e o mantém aberto.
             let _ = tokio::time::timeout(Duration::from_secs(2), reader).await;
             let stderr_tail = stderr_task.await.unwrap_or_default();
-            let _ = ev_tx.send(AgentEvent::Exited {
+            let exited = AgentEvent::Exited {
                 code: status.and_then(|s| s.code()),
                 stderr_tail,
-            });
+            };
+            let _ = ev_tx.send((exited, None));
         });
 
-        Ok(AgentProcess {
-            commands,
-            events,
-            pending,
-        })
+        Ok(AgentProcess::new(commands, events, pending, None))
+    }
+
+    fn attach(&self, spool: &Path, open_requests: &[String]) -> Option<AgentProcess> {
+        crate::spool::attach(spool, open_requests)
     }
 }

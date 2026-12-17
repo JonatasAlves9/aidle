@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 /** Botão que abre um painel acima dele. Fecha com Esc ou clicando fora. */

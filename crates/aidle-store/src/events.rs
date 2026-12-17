@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use rusqlite::{Row, params};
 
 use crate::{EventType, Result, SessionEvent, Store, StoreError, now_ms, parse_col};

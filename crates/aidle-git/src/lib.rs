@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Gerenciador de worktrees do Aidle.
 //!
 //! Usa o `git` do sistema por CLI (mais compatível com worktrees que libgit2). Operações que

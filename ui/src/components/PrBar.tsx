@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Topo do painel direito: criar o pull request, ou uma faixa na cor da situação do que já existe.
 // Depois do merge, o próximo passo é seguir numa branch nova (Continue) ou finalizar.
 import { useEffect, useRef, useState } from 'react'

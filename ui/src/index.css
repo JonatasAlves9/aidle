@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Aidle UI — estilo "data terminal" (escuro por padrão) com variação clara.
    A regra do estilo: toda seleção (aba, item de navegação, opção) é uma linha de 1px na cor
    de destaque, do tamanho do rótulo. A cor de destaque nunca é mais do que isso. */
@@ -34,6 +35,15 @@
   --diff-add: #17262a;
   --diff-del: #2a1a20;
   --shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
+  /* tipos de arquivo e sintaxe */
+  --hue-blue: #6cb0f5;
+  --hue-cyan: #5cc8d8;
+  --hue-green: #8ccf7e;
+  --hue-yellow: #e5c76b;
+  --hue-orange: #ef9f6a;
+  --hue-red: #ee7480;
+  --hue-purple: #c49bf5;
+  --hue-pink: #ee8fc4;
 
   --radius-card: 6px;
   --radius-control: 999px;
@@ -87,6 +97,14 @@
   --diff-del: #fdeeee;
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   color-scheme: light;
+  --hue-blue: #1d5fc4;
+  --hue-cyan: #0b7285;
+  --hue-green: #2f7a2b;
+  --hue-yellow: #8a6100;
+  --hue-orange: #b04a0c;
+  --hue-red: #b8232f;
+  --hue-purple: #7438c2;
+  --hue-pink: #b02a78;
 }
 
 * {
@@ -174,14 +192,16 @@ svg.icon {
 /* ── Shell ─────────────────────────────────────────────────────────────────────────── */
 .app {
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--sidebar-width)) minmax(0, 1fr);
   height: 100%;
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
+  position: relative;
   min-height: 0;
+  min-width: 0;
   background: var(--ground);
   border-right: 1px solid var(--border);
 }
@@ -235,6 +255,7 @@ svg.icon {
 .sidebar-scroll {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 4px 12px 12px;
 }
@@ -286,6 +307,131 @@ svg.icon {
   color: var(--faint);
   display: flex;
   justify-content: space-between;
+}
+
+.group-label {
+  align-items: center;
+  gap: 6px;
+}
+
+.group-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.group-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-toggle:hover {
+  color: var(--text);
+}
+
+.side-head {
+  justify-content: space-between;
+}
+
+.side-head .icon-btn,
+.section-actions .icon-btn {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+}
+
+.side-group {
+  border-radius: var(--radius-card);
+}
+
+.side-group[data-over='true'],
+.drop-out:hover {
+  outline: 1px dashed var(--accent);
+}
+
+.group-empty,
+.drop-out {
+  padding: 6px 10px;
+  color: var(--faint);
+  font-size: var(--fs-small);
+}
+
+.drop-out {
+  margin-top: 12px;
+  padding: 14px 10px;
+  border: 1px dashed var(--control);
+  border-radius: var(--radius-card);
+  text-align: center;
+}
+
+.ws-row {
+  position: relative;
+}
+
+.ws-move {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--muted);
+  opacity: 0;
+}
+
+.ws-row:hover .ws-move,
+.ws-move:focus-within {
+  opacity: 1;
+}
+
+.ws-move select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Aparecem ao passar o mouse ou focar, sem tirar lugar do nome o resto do tempo. */
+.section-actions {
+  display: flex;
+  opacity: 0;
+}
+
+.side-group .group-label:hover .section-actions,
+.section-actions:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .section-actions,
+  .ws-move {
+    opacity: 1;
+  }
+}
+
+.section-form {
+  margin: 12px 6px 4px;
+}
+
+.section-form input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  font: inherit;
+  font-size: var(--fs-small);
 }
 
 .ws-item {
@@ -895,7 +1041,7 @@ button.lane:hover .lane-name {
 }
 
 .ws[data-ready='true'] {
-  grid-template-columns: minmax(0, 1fr) minmax(440px, 46%);
+  grid-template-columns: minmax(0, 1fr) var(--right-width, minmax(320px, 46%));
 }
 
 .ws-main {
@@ -1001,6 +1147,8 @@ button.lane:hover .lane-name {
 .transcript {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 24px var(--pad) 8px;
   display: flex;
@@ -1015,6 +1163,10 @@ button.lane:hover .lane-name {
   background: var(--raised);
   border-radius: var(--radius-card);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* O WebKit não conta o `anywhere` no tamanho mínimo de um item flex. */
+  word-break: break-word;
+  min-width: 0;
   font-size: 14px;
   line-height: 21px;
 }
@@ -1023,7 +1175,9 @@ button.lane:hover .lane-name {
   font-size: 14px;
   line-height: 22px;
   max-width: 68ch;
+  min-width: 0;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .msg-assistant code,
@@ -1197,6 +1351,7 @@ button.lane:hover .lane-name {
   border: 1px solid var(--control);
   border-radius: var(--radius-card);
   padding: 14px 16px 16px;
+  overflow-wrap: anywhere;
 }
 
 .perm[data-status='pending'] {
@@ -1240,6 +1395,7 @@ button.lane:hover .lane-name {
 }
 
 .composer {
+  position: relative;
   flex: none;
   margin: 8px var(--pad) 20px;
   background: var(--raised);
@@ -1257,7 +1413,7 @@ button.lane:hover .lane-name {
   display: block;
   width: 100%;
   min-height: 84px;
-  max-height: 200px;
+  max-height: 40vh;
   resize: none;
   padding: 16px 18px 4px;
   border: 0;
@@ -1403,6 +1559,102 @@ button.lane:hover .lane-name {
   padding: 4px 18px 0;
 }
 
+/* ── Autocomplete ──────────────────────────────────────────────────────────────────── */
+.suggest {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: -1px;
+  right: -1px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, 50vh);
+  padding: 4px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+:root[data-theme='light'] .suggest {
+  background: var(--surface);
+}
+
+.suggest-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.suggest h3 {
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: var(--faint);
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+.suggest-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-card);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.suggest-row[aria-selected='true'] {
+  background: var(--hover);
+}
+
+.suggest-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.suggest-hint,
+.suggest-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: var(--fs-small);
+}
+
+.suggest-hint {
+  flex: 0 1 auto;
+  max-width: 30%;
+  font-family: var(--mono);
+}
+
+.suggest-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.suggest-about {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 4px 0 0;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--control);
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.argument-hint {
+  margin: 0;
+  padding: 0 18px 4px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+}
+
 /* ── Menus do campo de mensagem ────────────────────────────────────────────────────── */
 .popover {
   position: relative;
@@ -1438,7 +1690,7 @@ button.lane:hover .lane-name {
 }
 
 .menu-row,
-.mcp-list li,
+.mcp-row,
 .menu-search {
   display: flex;
   align-items: center;
@@ -1451,7 +1703,7 @@ button.lane:hover .lane-name {
 }
 
 .menu-row:hover:not(:disabled),
-.mcp-list li:hover {
+.mcp-row:hover {
   background: var(--hover);
 }
 
@@ -1537,6 +1789,60 @@ button.lane:hover .lane-name {
   text-align: center;
 }
 
+.mcp-list {
+  width: 320px;
+  max-width: 100%;
+}
+
+.mcp-action {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-chip);
+  color: var(--faint);
+}
+
+.mcp-action:hover {
+  color: var(--text);
+}
+
+.mcp-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 8px 36px;
+  font-size: var(--fs-small);
+}
+
+.mcp-confirm span {
+  flex: 1;
+}
+
+.mcp-error {
+  padding: 0 10px 6px;
+}
+
+.mcp-dialog {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.mcp-dialog textarea {
+  width: 100%;
+  padding: 8px 12px;
+  resize: vertical;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-card);
+}
+
+.mcp-dialog legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 500;
+}
+
 .modes {
   display: flex;
   gap: 14px;
@@ -1570,6 +1876,7 @@ button.lane:hover .lane-name {
 
 /* ── Painel direito ────────────────────────────────────────────────────────────────── */
 .right-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2062,6 +2369,11 @@ button.lane:hover .lane-name {
 }
 
 .file-head {
+  /* fica no topo enquanto o diff do arquivo rola */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ground);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2281,6 +2593,24 @@ button.lane:hover .lane-name {
 
 .setup-steps li[data-s='todo'] {
   color: var(--faint);
+}
+
+.repo-config {
+  margin-top: 12px;
+}
+
+.repo-config pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .setup-error {
@@ -2571,6 +2901,7 @@ fieldset.field {
   line-height: 18px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .msg-user pre {
@@ -2659,7 +2990,11 @@ fieldset.field {
   margin: 0;
 }
 
+/* `.btn` não encolhe nem quebra linha; a regra pode ser um comando enorme */
 .perm-rule {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
   text-align: left;
   white-space: normal;
@@ -4161,4 +4496,278 @@ button.history-row:hover {
   .ws-title {
     flex: 1;
   }
+}
+
+/* ── Alças de redimensionar ────────────────────────────────────────────────────────── */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer[data-edge='left'] {
+  right: -5px;
+}
+
+.resizer[data-edge='right'] {
+  left: -5px;
+}
+
+.resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: var(--accent, currentColor);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.resizer:hover::after,
+.resizer:focus-visible::after,
+.resizer[data-dragging='true']::after {
+  opacity: 0.6;
+}
+
+body.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Telas estreitas trocam de painel em vez de redimensionar. */
+@media (max-width: 1100px) {
+  .resizer[data-edge='right'] {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .resizer {
+    display: none;
+  }
+}
+
+/* ── Cores por tipo de arquivo ─────────────────────────────────────────────────────── */
+.file-icon[data-hue='blue'] {
+  color: var(--hue-blue);
+}
+
+.file-icon[data-hue='cyan'] {
+  color: var(--hue-cyan);
+}
+
+.file-icon[data-hue='green'] {
+  color: var(--hue-green);
+}
+
+.file-icon[data-hue='yellow'] {
+  color: var(--hue-yellow);
+}
+
+.file-icon[data-hue='orange'] {
+  color: var(--hue-orange);
+}
+
+.file-icon[data-hue='red'] {
+  color: var(--hue-red);
+}
+
+.file-icon[data-hue='purple'] {
+  color: var(--hue-purple);
+}
+
+.file-icon[data-hue='pink'] {
+  color: var(--hue-pink);
+}
+
+.file-icon[data-hue='gray'] {
+  color: var(--faint);
+}
+
+.file-icon[data-hue='folder'] {
+  color: var(--hue-blue);
+}
+
+.tree-row[data-change='added'] .tree-name {
+  color: var(--positive);
+}
+
+.tree-row[data-change='modified'] .tree-name,
+.tree-row[data-change='renamed'] .tree-name {
+  color: var(--warning);
+}
+
+/* ── Sintaxe (classes do highlight.js) ─────────────────────────────────────────────── */
+.hljs-comment,
+.hljs-quote {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag {
+  color: var(--hue-purple);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--hue-green);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--hue-orange);
+}
+
+.hljs-title,
+.hljs-section {
+  color: var(--hue-blue);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--hue-yellow);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--hue-cyan);
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-name,
+.hljs-tag,
+.hljs-deletion {
+  color: var(--hue-red);
+}
+
+.hljs-meta,
+.hljs-link {
+  color: var(--hue-pink);
+}
+
+.hljs-section,
+.hljs-strong {
+  font-weight: 500;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.md :not(pre) > code {
+  color: var(--hue-cyan);
+}
+
+/* ── Aba provisória, Changes e "abrir no editor" ───────────────────────────────────── */
+.tab[data-preview] .tab-title {
+  font-style: italic;
+}
+
+.file-toggle,
+.file-name,
+.file-meta {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 10px;
+}
+
+.file-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.file-name:hover .file-path {
+  text-decoration: underline;
+}
+
+.file-meta {
+  flex: 1 0 auto;
+  justify-content: flex-end;
+}
+
+.file-viewed {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.file-viewed input {
+  accent-color: var(--accent);
+}
+
+.file[data-viewed] :is(.file-toggle, .file-name, .file-meta) {
+  opacity: 0.55;
+}
+
+.fstat .add {
+  color: var(--positive);
+}
+
+.fstat .del {
+  color: var(--negative);
+}
+
+.open-in {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  margin-right: 4px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+}
+
+.open-in-main,
+.open-in-caret {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.open-in-main {
+  padding: 0 8px 0 12px;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.open-in-caret {
+  padding: 0 8px 0 6px;
+  border-left: 1px solid var(--control);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+
+.open-in-main:hover,
+.open-in-caret:hover {
+  background: var(--raised);
+}
+
+/* o painel do Popover abre para cima; aqui o botão está no topo */
+.open-in .popover-panel {
+  top: calc(100% + 6px);
+  bottom: auto;
+  min-width: 200px;
 }

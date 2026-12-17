@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! O shell desktop do Aidle: abre a UI numa janela e cuida de o daemon estar no ar.
 //! Sem lógica de negócio (docs/architecture.md).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]

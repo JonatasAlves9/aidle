@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
 /** "20 min", "1 h 05 min" */
@@ -45,6 +46,7 @@ export const MODES = [
   { value: 'ask', label: 'Ask' },
   { value: 'plan', label: 'Plan' },
   { value: 'accept-edits', label: 'Accept edits' },
+  { value: 'auto', label: 'Auto' },
 ] as const
 
 /** Título de sessão a partir da primeira mensagem. */

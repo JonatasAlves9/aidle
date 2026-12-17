@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Antes de empacotar: compila a UI e o daemon e põe o daemon onde o Tauri procura os
 // executáveis que vão junto (`binaries/<nome>-<target>`).
 import { execFileSync } from 'node:child_process'

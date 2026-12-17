@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Rotinas: a lista, o que cada uma fez por último e o histórico das execuções.
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'

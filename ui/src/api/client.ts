@@ -1,5 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
+import type { RepoConfigDto } from './generated/RepoConfigDto'
+import type { SectionDto } from './generated/SectionDto'
+import type { CatalogDto } from './generated/CatalogDto'
+import type { McpScopeDto } from './generated/McpScopeDto'
+import type { McpServerBody } from './generated/McpServerBody'
 import type { ArchiveResponse } from './generated/ArchiveResponse'
 import type { WorkspaceHistoryDto } from './generated/WorkspaceHistoryDto'
 import type { AttachmentDto } from './generated/AttachmentDto'
@@ -8,6 +14,7 @@ import type { ArtifactDto } from './generated/ArtifactDto'
 import type { ChangeDto } from './generated/ChangeDto'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
 import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
+import type { EditorDto } from './generated/EditorDto'
 import type { FileContentDto } from './generated/FileContentDto'
 import type { FileDiffDto } from './generated/FileDiffDto'
 import type { PermissionBody } from './generated/PermissionBody'
@@ -84,6 +91,9 @@ export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
 
+  editors: () => request<EditorDto[]>('GET', '/editors'),
+  openWorkspace: (ws: string, editor: string) => request<void>('POST', `/workspaces/${id(ws)}/open`, { editor }),
+
   finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
 
   addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),
@@ -96,6 +106,11 @@ export const api = {
   createWorkspace: (body: CreateWorkspaceBody) => request<WorkspaceDto>('POST', '/workspaces', body),
   setStatus: (ws: string, status: WorkspaceDto['status']) =>
     request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { status }),
+  setSection: (ws: string, sectionId: string | null) =>
+    request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { sectionId }),
+  createSection: (name: string) => request<SectionDto>('POST', '/sections', { name }),
+  renameSection: (section: string, name: string) => request<void>('PATCH', `/sections/${id(section)}`, { name }),
+  deleteSection: (section: string) => request<void>('DELETE', `/sections/${id(section)}`),
   retrySetup: (ws: string) => request<WorkspaceDto>('POST', `/workspaces/${id(ws)}/retry-setup`),
   continueWorkspace: (ws: string) => request<ContinueResponse>('POST', `/workspaces/${id(ws)}/continue`),
   archive: (ws: string, force: boolean) => request<ArchiveResponse>('POST', `/workspaces/${id(ws)}/archive`, { force }),
@@ -142,12 +157,23 @@ export const worktree = {
   artifacts: (workspace: string) => request<ArtifactDto[]>('GET', `${ws(workspace)}/artifacts`),
 }
 
+export const catalogs = {
+  get: (workspace: string, refresh: boolean) =>
+    request<CatalogDto>('GET', `${ws(workspace)}/catalog?refresh=${refresh}`),
+  addMcp: (workspace: string, body: McpServerBody) => request<void>('POST', `${ws(workspace)}/mcp`, body),
+  removeMcp: (workspace: string, name: string, scope: McpScopeDto) =>
+    request<void>('DELETE', `${ws(workspace)}/mcp/${id(name)}?scope=${scope}`),
+}
+
 export const terminals = {
   list: (workspace: string) => request<TerminalDto[]>('GET', `${ws(workspace)}/terminals`),
   create: (workspace: string, kind: TerminalDto['kind']) =>
     request<TerminalDto>('POST', `${ws(workspace)}/terminals`, { kind }),
   remove: (terminal: string) => request<void>('DELETE', `/terminals/${id(terminal)}`),
   stop: (terminal: string) => request<void>('POST', `/terminals/${id(terminal)}/stop`),
+  config: (workspace: string) => request<RepoConfigDto>('GET', `${ws(workspace)}/config`),
+  trustConfig: (workspace: string, content: string) =>
+    request<RepoConfigDto>('POST', `${ws(workspace)}/config/trust`, { content }),
   setupLog: (workspace: string) => request<SetupLogDto>('GET', `${ws(workspace)}/setup-log`),
   socket: (terminal: string) => socketUrl(`/terminals/${id(terminal)}/ws`),
 }

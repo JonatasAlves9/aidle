@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Parte de baixo do painel direito: Setup, Run e os terminais do workspace.
 import { lazy, Suspense, useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronDown, ChevronUp, Play, Plus, RotateCcw, Square, X } from 'lucide-react'
@@ -6,6 +7,8 @@ import type { TerminalDto } from '../api/generated/TerminalDto'
 import { useStore } from '../state/ctx'
 import { message } from '../state/format'
 import type { Workspace } from '../types'
+import { needsApproval, useRepoConfig } from '../state/repoConfig'
+import { ApproveConfig } from './RepoConfig'
 
 // O xterm é grande: só é carregado quando um terminal aparece.
 const TerminalView = lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })))
@@ -34,6 +37,7 @@ function firstShell(workspaceId: string) {
 
 function ScriptPane({
   kind,
+  active,
   workspace,
   terminal,
   onStart,
@@ -41,6 +45,7 @@ function ScriptPane({
   onExit,
 }: {
   kind: 'setup' | 'run'
+  active: boolean
   workspace: Workspace
   terminal: TerminalDto | undefined
   onStart: () => void
@@ -49,11 +54,30 @@ function ScriptPane({
 }) {
   const { state, actions } = useStore()
   const repo = state.repositories.find((r) => r.id === workspace.repositoryId)
-  const script = (kind === 'run' ? repo?.runScript : repo?.setupScript)?.trim()
+  // `repo` nas dependências: salvar os scripts em Settings atualiza o que aparece aqui.
+  const { config, error, trust } = useRepoConfig(workspace.id, `${active} ${JSON.stringify(repo)}`)
+  const script = (kind === 'run' ? config?.runScript : config?.setupScript)?.trim()
   const [log, setLog] = useState<string | null>(null)
   useEffect(() => {
     if (kind === 'setup') terminals.setupLog(workspace.id).then((r) => setLog(r.log), () => setLog(null))
   }, [kind, workspace.id])
+
+  if (!terminal && needsApproval(config))
+    return (
+      <div className="script-pane">
+        <ApproveConfig file={config.file} label="Approve" onApprove={() => trust(config.file)} />
+        {error && <p className="form-error">{error}</p>}
+      </div>
+    )
+
+  if (!terminal && config?.error)
+    return (
+      <div className="script-pane">
+        <p className="form-error">{config.error}</p>
+      </div>
+    )
+
+  if (!config && !terminal) return <div className="script-pane">{error && <p className="form-error">{error}</p>}</div>
 
   if (!script && !terminal)
     return (
@@ -222,6 +246,7 @@ export function Dock({ workspace }: { workspace: Workspace }) {
               <div key={kind} hidden={current !== kind}>
                 <ScriptPane
                   kind={kind}
+                  active={current === kind}
                   workspace={workspace}
                   terminal={list?.find((t) => t.kind === kind)}
                   onStart={() => start(kind)}

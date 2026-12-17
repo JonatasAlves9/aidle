@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! WebSocket de um terminal (`/terminals/{id}/ws`). Ao conectar, o daemon manda a saída guardada
 //! e segue ao vivo, em quadros binários; o fim do processo vem como texto. O navegador manda
 //! [`TerminalInput`].

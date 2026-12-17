@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Um arquivo do worktree numa aba, ao lado das sessões.
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { worktree } from '../api/client'
+import { highlight, languageOf } from '../state/highlight'
 import { useLoad, useWorktreeVersion } from '../state/useWorktree'
 import { Markdown } from './Markdown'
 
@@ -8,17 +10,20 @@ import { Markdown } from './Markdown'
 const sandboxed = (html: string) =>
   `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">${html}`
 
-function Source({ text }: { text: string }) {
-  const lines = text.replace(/\n$/, '').split('\n')
+// `memo`: colorir de novo a cada evento do agente seria desperdício.
+const Source = memo(function Source({ path, text }: { path: string; text: string }) {
+  const code = text.replace(/\n$/, '')
+  const lines = code.split('\n')
+  const html = highlight(code, languageOf(path))
   return (
     <div className="source">
       <pre className="source-numbers" aria-hidden="true">
         {lines.map((_, i) => i + 1).join('\n')}
       </pre>
-      <pre className="source-code">{lines.join('\n')}</pre>
+      <pre className="source-code" dangerouslySetInnerHTML={{ __html: html }} />
     </div>
   )
-}
+})
 
 export function FileView({ workspaceId, path }: { workspaceId: string; path: string }) {
   const [version] = useWorktreeVersion(workspaceId)
@@ -41,7 +46,7 @@ export function FileView({ workspaceId, path }: { workspaceId: string; path: str
       ) : (
         <iframe className="preview-frame" sandbox="" srcDoc={sandboxed(data.content)} title={path} />
       )
-    return <Source text={data.content} />
+    return <Source path={path} text={data.content} />
   }
 
   return (

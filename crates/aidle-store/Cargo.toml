@@ -1,10 +1,13 @@
 [package]
 name = "aidle-store"
-description = "Armazenamento SQLite do Aidle: migrações e repositórios das entidades."
+description = "Aidle SQLite storage: migrations and entity repositories."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
 
 [lints]
 workspace = true

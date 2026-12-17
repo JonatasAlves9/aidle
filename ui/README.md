@@ -1,4 +1,4 @@
 # ui/
 
-UI web do Aidle (Vite + React + TypeScript). Em desenvolvimento faz proxy de `/api` para o daemon.
-Veja `CONTRIBUTING.md` na raiz para os comandos.
+Aidle's web UI (Vite, React, TypeScript). In development it proxies `/api` to the daemon.
+See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the commands and [`docs/ui.md`](../docs/ui.md) for what it does.

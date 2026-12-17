@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Pull requests de um workspace: commit, push e o que o `GitHost` sabe do PR.
 //!
 //! O status do quadro acompanha o PR só quando o estado dele **muda**: um PR que aparece move

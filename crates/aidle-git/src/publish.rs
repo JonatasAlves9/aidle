@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! O que é preciso para publicar o trabalho de um worktree (commit e push, nunca `--force`) e
 //! para seguir nele numa branch nova depois do merge.
 
