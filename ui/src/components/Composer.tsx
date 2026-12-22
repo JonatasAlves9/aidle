@@ -14,6 +14,7 @@ import {
   Paperclip,
   Plus,
   Search,
+  SendHorizontal,
   Slash,
   Square,
   X,
@@ -24,6 +25,7 @@ import { splitAttachments } from '../state/attachments'
 import { loadCatalog, useCatalog } from '../state/catalog'
 import { updateDraft, useMessageDraft, type Attached } from '../state/drafts'
 import { useStore } from '../state/ctx'
+import { dequeue, enqueue, promote, requeue, useQueue, type Queued } from '../state/queue'
 import { EFFORTS, MODELS, MODES } from '../state/format'
 import type { Draft, Handoff } from '../state/store'
 import { apply, optionId, suggestionsFor, triggerAt, type Suggestion } from '../state/suggest'
@@ -212,7 +214,14 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   const [recalled, setRecalled] = useState<number | null>(null)
   const nextCaret = useRef<number | null>(null)
   const [rejected, setRejected] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
+  /** Uma mensagem está a caminho; a próxima espera. */
+  const sending = useRef(false)
+  /** Por que a fila não anda sozinha: o usuário parou o Claude, ou uma mensagem não saiu (sem laço de erro). */
+  const [held, setHeld] = useState<'stopped' | 'failed' | null>(null)
+  /** Enviada, mas o Claude ainda não mostrou que começou: a próxima espera, no máximo alguns segundos. */
+  const starting = useRef(false)
+  const [tick, wake] = useState(0)
+  const queue = useQueue(workspaceId)
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   // Antes da primeira mensagem não há sessão: modelo e modo ficam aqui.
@@ -308,20 +317,71 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   }
   const toggle = (value: PermissionMode) => setMode(mode === value ? 'ask' : value)
 
-  const canSend = (!!text.trim() || !!files.length) && !busy && !sending
+  const hasContent = !!text.trim() || !!files.length
+  const canSend = hasContent
+  /** Envia já. Se não saiu, a mensagem volta para onde estava: o campo, ou a frente da fila. */
+  const deliver = (item: Queued, fromQueue: boolean) => {
+    sending.current = true
+    void actions.send(workspaceId, session?.id, item.text, draft, item.files.map((a) => a.file)).then((sent) => {
+      sending.current = false
+      if (sent) {
+        release(item.files)
+        // um turno muito curto pode terminar sem a tela ver `busy`: não deixa a fila esperando para sempre
+        starting.current = true
+        setTimeout(() => {
+          starting.current = false
+          wake((n) => n + 1)
+        }, 3000)
+        return
+      }
+      if (fromQueue) {
+        requeue(workspaceId, item)
+        setHeld('failed')
+      } else {
+        updateDraft(workspaceId, (d) => ({ text: d.text || item.text, files: [...item.files, ...d.files] }))
+      }
+    })
+  }
   const submit = () => {
     if (!canSend) return
-    const value = text.trim()
-    const sentFiles = files
-    setSending(true)
+    const item = { text: text.trim(), files }
     updateDraft(workspaceId, () => ({ text: '', files: [] }))
     setRejected(null)
-    const uploads = sentFiles.map((a) => a.file)
-    void actions.send(workspaceId, session?.id, value, draft, uploads).then((sent) => {
-      setSending(false)
-      if (sent) return release(sentFiles)
-      updateDraft(workspaceId, (d) => ({ text: d.text || value, files: [...sentFiles, ...d.files] }))
-    })
+    // com o Claude ocupado, a mensagem entra na fila em vez de ser recusada
+    if (busy || sending.current || starting.current || queue.length) return enqueue(workspaceId, item)
+    deliver({ id: crypto.randomUUID(), ...item }, false)
+  }
+
+  useEffect(() => {
+    if (busy) starting.current = false
+  }, [busy])
+
+  // A vez da próxima da fila: quando o Claude termina o que estava fazendo.
+  const next = queue[0]
+  useEffect(() => {
+    if (!next || busy || sending.current || starting.current || held) return
+    dequeue(workspaceId, next.id)
+    deliver(next, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [next, busy, held, tick])
+
+  /** Não espera a vez: interrompe o que o Claude faz e manda esta primeiro. */
+  const sendNow = (item: Queued) => {
+    promote(workspaceId, item.id)
+    starting.current = false
+    setHeld(null)
+    if (busy && session) actions.stop(session.id)
+  }
+  const discard = (item: Queued) => {
+    release(item.files)
+    dequeue(workspaceId, item.id)
+    setHeld(null)
+  }
+  /** Parar o Claude não deve disparar o que estava na fila: ela espera o usuário decidir. */
+  const stop = () => {
+    if (!session) return
+    if (queue.length) setHeld('stopped')
+    actions.stop(session.id)
   }
 
   /** As setas na lista de sugestões. `true` se a tecla já foi usada. */
@@ -407,6 +467,31 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
       onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={onDrop}
     >
+      {!!queue.length && (
+        <ul className="queue" aria-label="Queued messages">
+          {queue.map((item, i) => (
+            <li key={item.id}>
+              <span className="queue-text" title={item.text}>
+                {item.text || item.files.map((a) => a.file.name).join(', ')}
+              </span>
+              {!!item.files.length && !!item.text && (
+                <span className="faint">
+                  <Paperclip size={12} className="icon" aria-hidden="true" /> {item.files.length}
+                </span>
+              )}
+              {i === 0 && held === 'failed' && <span className="queue-failed">Not sent</span>}
+              {i === 0 && held === 'stopped' && <span className="faint">Paused</span>}
+              <button type="button" className="queue-action" onClick={() => sendNow(item)}>
+                <SendHorizontal size={14} className="icon" aria-hidden="true" />
+                {busy ? 'Send now' : held === 'failed' ? 'Retry' : 'Send'}
+              </button>
+              <button type="button" className="composer-icon" aria-label="Remove from queue" onClick={() => discard(item)}>
+                <X size={14} className="icon" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {showList && <Suggestions items={items} active={selected} status={status} onHover={setActive} onPick={pick} />}
       <label>
         <span className="sr-only">Message to Claude</span>
@@ -575,22 +660,23 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
               e.target.value = ''
             }}
           />
-          {busy ? (
+          {busy && (
             <button
               type="button"
               className="send-btn"
               aria-label="Stop"
               title="Stop"
-              onClick={() => session && actions.stop(session.id)}
+              onClick={stop}
             >
               <Square size={14} className="icon" fill="currentColor" aria-hidden="true" />
             </button>
-          ) : (
+          )}
+          {(!busy || hasContent) && (
             <button
               type="button"
               className="send-btn"
-              aria-label="Send"
-              title="Send"
+              aria-label={busy ? 'Add to queue' : 'Send'}
+              title={busy ? 'Add to queue' : 'Send'}
               disabled={!canSend}
               onClick={submit}
             >

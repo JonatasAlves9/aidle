@@ -10,6 +10,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 - Autocomplete in the message field: `/` for Claude Code commands and skills, `@` for worktree files and agents
 - Add and remove MCP servers from the message field
 - Arrow up on an empty field brings back messages already sent
+- Messages written while Claude is working wait in a queue and go out in order; "Send now" interrupts the current turn and sends one first
 
 ### Changed
 - A turn in progress now survives a daemon restart
