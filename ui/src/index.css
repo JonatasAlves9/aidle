@@ -252,61 +252,6 @@ svg.icon {
   color: var(--text);
 }
 
-.folders {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 4px 12px 8px;
-  padding: 6px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
-  backdrop-filter: blur(8px);
-}
-
-.folder {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--radius-card);
-  color: var(--muted);
-  text-align: left;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-
-.folder:hover {
-  background: color-mix(in srgb, var(--folder) 12%, transparent);
-  color: var(--text);
-}
-
-.folder[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--folder) 20%, transparent);
-  color: var(--text);
-}
-
-.folder-icon {
-  color: var(--folder);
-  fill: color-mix(in srgb, var(--folder) 28%, transparent);
-  flex: none;
-}
-
-.folder-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-count {
-  font-size: var(--fs-small);
-  color: var(--faint);
-}
-
 .sidebar-scroll {
   flex: 1;
   min-height: 0;
@@ -402,6 +347,39 @@ svg.icon {
 
 .side-group {
   border-radius: var(--radius-card);
+}
+
+/* As pastas do usuário ficam num fundo translúcido, cada uma com a sua cor. */
+.section-box {
+  margin: 4px 0 8px;
+  padding: 2px 6px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.section-box .group-label {
+  margin: 8px 4px 2px;
+}
+
+.side-group[data-folder] {
+  --folder-tint: color-mix(in srgb, var(--folder) 14%, transparent);
+}
+
+.side-group[data-folder] > .group-label {
+  padding: 2px 4px;
+  border-radius: var(--radius-card);
+  background: var(--folder-tint);
+}
+
+.folder-icon {
+  color: var(--folder);
+  fill: color-mix(in srgb, var(--folder) 28%, transparent);
+  flex: none;
+}
+
+.side-group[data-folder][data-over='true'] {
+  outline-color: var(--folder);
 }
 
 .side-group[data-over='true'],

@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Grupos da sidebar (seções do usuário e status): recolher, receber um workspace arrastado,
 // criar, renomear e excluir.
-import { useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Folder, Pencil, Trash2 } from 'lucide-react'
+import { useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, Folder, FolderOpen, Pencil, Trash2 } from 'lucide-react'
 import { useStore } from '../state/ctx'
 import { message } from '../state/format'
 import { DRAG_TYPE } from '../state/groups'
 import type { Section, Workspace } from '../types'
+
+/** Cor estável por seção: o mesmo id sempre cai na mesma cor. */
+const FOLDER_COLORS = ['#4cb8d4', '#e5a23c', '#b48bf7', '#5fc39c', '#e5566f', '#6e9bf5', '#e58ac1', '#a3c24a']
+function folderColor(key: string): string {
+  let h = 0
+  for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return FOLDER_COLORS[h % FOLDER_COLORS.length]
+}
 
 /** Campo de nome: Enter envia, Esc ou sair vazio cancela. Mostra o erro do daemon. */
 export function NameForm({
@@ -51,6 +59,7 @@ export function Group({
   onToggle,
   onDropWorkspace,
   actions,
+  color,
   children,
 }: {
   title: string
@@ -59,15 +68,20 @@ export function Group({
   onToggle: () => void
   onDropWorkspace: (workspaceId: string) => void
   actions?: ReactNode
+  /** Com cor, o grupo é uma pasta: ícone de pasta e realce nessa cor. */
+  color?: string
   children: ReactNode
 }) {
   const [over, setOver] = useState(false)
   const accepts = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE)
   const Chevron = open ? ChevronDown : ChevronRight
+  const FolderIcon = open ? FolderOpen : Folder
   return (
     <section
       className="side-group"
       data-over={over}
+      data-folder={color ? true : undefined}
+      style={color ? ({ '--folder': color } as CSSProperties) : undefined}
       onDragOver={(e) => {
         if (!accepts(e)) return
         e.preventDefault()
@@ -85,6 +99,7 @@ export function Group({
       <div className="group-label">
         <button className="group-toggle" aria-expanded={open} title={title} onClick={onToggle}>
           <Chevron size={12} className="icon" aria-hidden="true" />
+          {color && <FolderIcon size={14} className="icon folder-icon" aria-hidden="true" />}
           <span>{title}</span>
         </button>
         {actions}
@@ -131,6 +146,7 @@ export function SectionGroup({
       open={open}
       onToggle={onToggle}
       onDropWorkspace={onDropWorkspace}
+      color={folderColor(section.id)}
       actions={
         <span className="section-actions">
           <button className="icon-btn" aria-label={`Rename ${section.name}`} title="Rename" onClick={() => setEditing(true)}>

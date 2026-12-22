@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState, type CSSProperties } from 'react'
-import {
-  CalendarClock,
-  CircleCheckBig,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  LayoutDashboard,
-  Moon,
-  Plus,
-  Settings,
-  Sun,
-} from 'lucide-react'
+import { useState } from 'react'
+import { CalendarClock, ChevronDown, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import { DRAG_TYPE, useCollapsed } from '../state/groups'
@@ -28,14 +17,6 @@ const shortState: Partial<Record<DisplayState, string>> = {
   failed: 'failed',
   error: 'error',
   creating: 'creating',
-}
-
-/** Cor estável por repositório: o mesmo nome sempre cai na mesma cor. */
-const FOLDER_COLORS = ['#4cb8d4', '#e5a23c', '#b48bf7', '#5fc39c', '#e5566f', '#6e9bf5', '#e58ac1', '#a3c24a']
-function folderColor(key: string): string {
-  let h = 0
-  for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return FOLDER_COLORS[h % FOLDER_COLORS.length]
 }
 
 export function Sidebar() {
@@ -110,26 +91,18 @@ export function Sidebar() {
         <span className="brand-name">Aidle</span>
       </div>
 
-      <nav className="folders" aria-label="Repositories">
-        {[{ id: 'all', name: 'All repositories' }, ...repositories].map((r) => {
-          const active = repo === r.id
-          const count = r.id === 'all' ? workspaces.length : workspaces.filter((w) => w.repositoryId === r.id).length
-          const Icon = active ? FolderOpen : Folder
-          return (
-            <button
-              key={r.id}
-              className="folder"
-              style={{ '--folder': folderColor(r.id === 'all' ? 'all' : r.name) } as CSSProperties}
-              aria-pressed={active}
-              onClick={() => setScope(r.id)}
-            >
-              <Icon size={16} className="icon folder-icon" aria-hidden="true" />
-              <span className="folder-name">{r.name}</span>
-              <span className="mono folder-count">{count}</span>
-            </button>
-          )
-        })}
-      </nav>
+      <label className="scope">
+        <span className="sr-only">Repository</span>
+        <select value={repo} onChange={(e) => setScope(e.target.value)}>
+          <option value="all">All repositories</option>
+          {repositories.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={14} className="icon" aria-hidden="true" />
+      </label>
 
       <div className="sidebar-scroll">
         <button
@@ -178,22 +151,26 @@ export function Sidebar() {
           />
         )}
 
-        {sections.map((section) => {
-          const items = visible.filter((w) => w.sectionId === section.id)
-          // Vazia só aparece sem filtro, para poder renomear ou excluir.
-          if (!items.length && repo !== 'all') return null
-          return (
-            <SectionGroup
-              key={section.id}
-              section={section}
-              items={items}
-              open={collapsed.isOpen(section.id)}
-              onToggle={() => collapsed.toggle(section.id)}
-              onDropWorkspace={(id) => move(id, section.id)}
-              row={row}
-            />
-          )
-        })}
+        {sections.length > 0 && (
+          <div className="section-box">
+          {sections.map((section) => {
+            const items = visible.filter((w) => w.sectionId === section.id)
+            // Vazia só aparece sem filtro, para poder renomear ou excluir.
+            if (!items.length && repo !== 'all') return null
+            return (
+              <SectionGroup
+                key={section.id}
+                section={section}
+                items={items}
+                open={collapsed.isOpen(section.id)}
+                onToggle={() => collapsed.toggle(section.id)}
+                onDropWorkspace={(id) => move(id, section.id)}
+                row={row}
+              />
+            )
+          })}
+          </div>
+        )}
 
         {statusOrder.map((status) => {
           const items = loose.filter((w) => w.status === status)
