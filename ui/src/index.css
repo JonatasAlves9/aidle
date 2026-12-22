@@ -4804,3 +4804,52 @@ body.is-resizing {
   bottom: auto;
   min-width: 200px;
 }
+
+/* ── Fila de mensagens ─────────────────────────────────────────────────────────────── */
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 10px 0;
+  list-style: none;
+  border-bottom: 1px solid var(--control);
+}
+
+.queue li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-card);
+  font-size: var(--fs-small);
+}
+
+.queue-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-failed {
+  color: var(--negative);
+}
+
+.queue-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-card);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.queue-action:hover {
+  background: var(--control);
+  color: var(--text);
+}
