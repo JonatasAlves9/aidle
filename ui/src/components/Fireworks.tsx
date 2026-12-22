@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Três estouros curtos sobre o topo da tela de sucesso. Uma vez só, e nada com movimento reduzido.
 import { useEffect, useRef } from 'react'
 

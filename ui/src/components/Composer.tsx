@@ -1,34 +1,45 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import {
   ArrowUp,
   Blocks,
   Check,
   ChevronDown,
   ChevronLeft,
+  AtSign,
   ChevronRight,
-  CircleAlert,
   FileText,
   ListChecks,
   Map,
   Paperclip,
   Plus,
   Search,
+  Slash,
   Square,
   X,
+  Zap,
 } from 'lucide-react'
-import { sessionsOf } from '../state/derive'
+import { worktree } from '../api/client'
+import { splitAttachments } from '../state/attachments'
+import { loadCatalog, useCatalog } from '../state/catalog'
+import { updateDraft, useMessageDraft, type Attached } from '../state/drafts'
 import { useStore } from '../state/ctx'
-import { EFFORTS, MODELS, MODES, plural } from '../state/format'
-import type { Draft } from '../state/store'
-import { mcpOf, usageOf, type McpServer } from '../state/usage'
+import { EFFORTS, MODELS, MODES } from '../state/format'
+import type { Draft, Handoff } from '../state/store'
+import { apply, optionId, suggestionsFor, triggerAt, type Suggestion } from '../state/suggest'
+import { usageOf } from '../state/usage'
+import { useLoad } from '../state/useWorktree'
 import type { PermissionMode, Session } from '../types'
+import { McpMenu } from './Mcp'
 import { Popover } from './Popover'
+import { Suggestions } from './Suggestions'
 
 /** O mesmo limite do daemon. */
 const MAX_ATTACHMENT = 10 * 1024 * 1024
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 
-type Attached = { id: string; file: File; preview: string | null }
+/** Avisos já levados ao rascunho: o efeito pode rodar duas vezes. */
+const received = new WeakSet<Handoff>()
 
 const attach = (file: File): Attached => ({
   id: crypto.randomUUID(),
@@ -167,54 +178,6 @@ function ModelMenu({
   )
 }
 
-const MCP_STATUS: Record<string, string> = {
-  'needs-auth': 'Needs auth',
-  pending: 'Connecting',
-  failed: 'Failed',
-  disabled: 'Disabled',
-}
-
-function McpList({ servers }: { servers: McpServer[] | null }) {
-  return (
-    <div className="menu-list mcp-list">
-      <h3>MCPs</h3>
-      {!servers && <p className="menu-empty">Listed after the first turn of a session.</p>}
-      {servers?.length === 0 && <p className="menu-empty">Claude Code has no MCP servers here.</p>}
-      {!!servers?.length && (
-        <ul>
-          {servers.map((m) => (
-            <li key={m.name}>
-              <span className="mcp-initial" aria-hidden="true">
-                {m.name[0]?.toUpperCase()}
-              </span>
-              <span className="menu-label" title={m.name}>
-                {m.name}
-              </span>
-              {m.status === 'connected' ? (
-                <>
-                  <span className="faint">{plural(m.tools, 'tool')}</span>
-                  <Check size={14} className="icon" stroke="var(--positive)" aria-label="Connected" role="img" />
-                </>
-              ) : (
-                <>
-                  <span className="faint">{MCP_STATUS[m.status] ?? m.status}</span>
-                  <CircleAlert
-                    size={14}
-                    className="icon"
-                    stroke={m.status === 'failed' ? 'var(--negative)' : 'var(--warning)'}
-                    aria-hidden="true"
-                  />
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!!servers?.length && <p className="menu-note">As of the start of the last turn.</p>}
-    </div>
-  )
-}
-
 /** Anel com o quanto do contexto está ocupado. */
 function ContextRing({ used }: { used: number | null }) {
   const length = 2 * Math.PI * 6
@@ -238,8 +201,16 @@ function ContextRing({ used }: { used: number | null }) {
 
 export function Composer({ workspaceId, session }: { workspaceId: string; session: Session | undefined }) {
   const { state, actions } = useStore()
-  const [text, setText] = useState('')
-  const [files, setFiles] = useState<Attached[]>([])
+  const { text, files } = useMessageDraft(workspaceId)
+  const setText = (value: string) => updateDraft(workspaceId, () => ({ text: value }))
+  const [caret, setCaret] = useState(text.length)
+  const [focused, setFocused] = useState(false)
+  const [active, setActive] = useState(0)
+  /** O `/` ou `@` cuja lista o Esc fechou. */
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  /** Qual mensagem anterior a seta para cima trouxe. */
+  const [recalled, setRecalled] = useState<number | null>(null)
+  const nextCaret = useRef<number | null>(null)
   const [rejected, setRejected] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
@@ -255,30 +226,67 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   const mode = session?.permissionMode ?? draft.permissionMode
   const effort = session ? (session.effort ?? '') : draft.effort
 
-  const { context } = usageOf(session?.id, state.events)
+  const { context } = usageOf(session?.id, state.events, state.progress)
   const used = context ? context.tokens / context.window : null
-  const servers = mcpOf(
-    session?.id,
-    sessionsOf(workspaceId, state.sessions).map((s) => s.id),
-    state.events,
-  )
 
-  const attached = useRef(files)
+  const catalog = useCatalog(workspaceId)
+  const trigger = triggerAt(text, caret)
+  const key = trigger && `${trigger.kind}${trigger.from}`
+  const open = focused && !!trigger && key !== dismissed
+  const mentioning = open && trigger.kind === '@'
+  const paths = useLoad(workspaceId, String(mentioning), () =>
+    mentioning ? worktree.files(workspaceId) : Promise.resolve(null),
+  )
+  const items = open ? suggestionsFor(trigger, catalog.data, paths.data ?? []) : []
+  const selected = Math.min(active, items.length - 1)
+  const status = !open
+    ? null
+    : !catalog.data && catalog.loading
+      ? 'Asking Claude Code…'
+      : (catalog.error ?? (items.length ? null : 'Nothing matches.'))
+  // Um caminho ou uma palavra qualquer não deve deixar um aviso parado sobre a conversa.
+  const showList = open && (!!items.length || trigger.kind === '/' || !trigger.query)
   useEffect(() => {
-    attached.current = files
-  })
-  useEffect(() => () => release(attached.current), [])
+    if (open) loadCatalog(workspaceId)
+  }, [open, workspaceId])
+
+  // `/nome ` recém-escolhido: mostra o que o comando espera depois.
+  const typed = /^\/(\S+) $/.exec(text)?.[1]
+  const argumentHint = catalog.data?.commands.find((c) => c.name === typed)?.argumentHint
+
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    field.style.height = 'auto'
+    field.style.height = `${field.scrollHeight}px`
+    if (nextCaret.current === null) return
+    field.setSelectionRange(nextCaret.current, nextCaret.current)
+    nextCaret.current = null
+  }, [text])
+
+  /** Escreve no campo pelo app (sugestão, histórico, menu), com o cursor no lugar. */
+  const write = (value: string, at = value.length) => {
+    nextCaret.current = at
+    setText(value)
+    setCaret(at)
+    setActive(0)
+    input.current?.focus()
+  }
+  const pick = (item: Suggestion) => {
+    if (!trigger) return
+    const next = apply(text, trigger, item)
+    write(next.text, next.caret)
+  }
 
   // Um aviso que o app deixou para a próxima mensagem (ex.: depois do Continue).
   const handoff = state.handoff[workspaceId]
-  const [received, setReceived] = useState<typeof handoff>()
-  if (handoff && handoff !== received) {
-    setReceived(handoff)
-    setFiles([...files, ...handoff.files.map(attach)])
-    if (handoff.text && !text) setText(handoff.text)
-  }
   useEffect(() => {
-    if (!handoff) return
+    if (!handoff || received.has(handoff)) return
+    received.add(handoff)
+    updateDraft(workspaceId, (d) => ({
+      text: d.text || (handoff.text ?? ''),
+      files: [...d.files, ...handoff.files.map(attach)],
+    }))
     if (handoff.text) input.current?.focus()
     actions.takeHandoff(workspaceId)
   }, [handoff, workspaceId, actions])
@@ -287,11 +295,11 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     const big = list.filter((f) => f.size > MAX_ATTACHMENT)
     setRejected(big.length ? `${big.map((f) => f.name).join(', ')}: larger than 10 MB, not attached.` : null)
     const ok = list.filter((f) => f.size <= MAX_ATTACHMENT).map(attach)
-    setFiles((now) => [...now, ...ok])
+    updateDraft(workspaceId, (d) => ({ files: [...d.files, ...ok] }))
   }
   const remove = (gone: Attached) => {
     release([gone])
-    setFiles((now) => now.filter((a) => a.id !== gone.id))
+    updateDraft(workspaceId, (d) => ({ files: d.files.filter((a) => a.id !== gone.id) }))
   }
 
   const setMode = (value: PermissionMode) => {
@@ -306,19 +314,67 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     const value = text.trim()
     const sentFiles = files
     setSending(true)
-    setText('')
-    setFiles([])
+    updateDraft(workspaceId, () => ({ text: '', files: [] }))
     setRejected(null)
     const uploads = sentFiles.map((a) => a.file)
     void actions.send(workspaceId, session?.id, value, draft, uploads).then((sent) => {
       setSending(false)
       if (sent) return release(sentFiles)
-      setText(value)
-      setFiles(sentFiles)
+      updateDraft(workspaceId, (d) => ({ text: d.text || value, files: [...sentFiles, ...d.files] }))
     })
   }
 
+  /** As setas na lista de sugestões. `true` se a tecla já foi usada. */
+  const onListKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!showList || e.nativeEvent.isComposing) return false
+    if (e.key === 'Escape') {
+      setDismissed(key)
+      return true
+    }
+    if (!items.length) return false
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setActive((selected + step + items.length) % items.length)
+      return true
+    }
+    if ((e.key !== 'Enter' && e.key !== 'Tab') || e.shiftKey || e.metaKey || e.ctrlKey) return false
+    // o comando já está escrito por inteiro: Enter envia
+    if (e.key === 'Enter' && trigger.kind === '/' && items[selected].name === trigger.query) return false
+    pick(items[selected])
+    return true
+  }
+
+  /** Seta para cima num campo vazio traz as mensagens já enviadas nesta sessão. */
+  const onHistoryKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)
+      return false
+    const sent = ((session && state.events[session.id]) || [])
+      .filter((event) => event.type === 'user_message')
+      .map((event) => splitAttachments((event.payload as { text?: string }).text ?? '').text)
+      .reverse()
+    const browsing = recalled !== null && sent[recalled] === text
+    const { selectionStart, selectionEnd } = e.currentTarget
+    if (e.key === 'ArrowUp') {
+      const next = browsing ? recalled + 1 : text ? null : 0
+      if (next === null || !sent[next] || text.slice(0, selectionStart).includes('\n')) return false
+      setRecalled(next)
+      write(sent[next])
+      // um comando antigo não deve abrir a lista, que tomaria as setas
+      setDismissed(sent[next].startsWith('/') ? '/0' : null)
+      return true
+    }
+    if (!browsing || text.slice(selectionEnd).includes('\n')) return false
+    setRecalled(recalled ? recalled - 1 : null)
+    write(recalled ? sent[recalled - 1] : '')
+    return true
+  }
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (onListKey(e) || onHistoryKey(e)) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     if (e.key === 'Tab' && e.shiftKey) {
       e.preventDefault()
       toggle('plan')
@@ -351,21 +407,38 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
       onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={onDrop}
     >
+      {showList && <Suggestions items={items} active={selected} status={status} onHover={setActive} onPick={pick} />}
       <label>
         <span className="sr-only">Message to Claude</span>
         <textarea
           ref={input}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value)
+            setCaret(e.target.selectionStart)
+            setActive(0)
+            if (!triggerAt(e.target.value, e.target.selectionStart)) setDismissed(null)
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onFocus={() => {
+            setFocused(true)
+            // adianta a lista: perguntar ao Claude Code leva alguns segundos
+            loadCatalog(workspaceId)
+          }}
+          onBlur={() => setFocused(false)}
+          aria-autocomplete="list"
+          aria-controls={showList ? 'suggestions' : undefined}
+          aria-activedescendant={showList && items.length ? optionId(selected) : undefined}
           onKeyDown={onKey}
           onPaste={onPaste}
           placeholder={
             session?.state === 'waiting_for_user'
               ? 'Answer the request above, or press Stop to redirect Claude…'
-              : 'What do you want to work on?'
+              : 'What do you want to work on? Type / or @'
           }
         />
       </label>
+      {argumentHint && <p className="argument-hint">{argumentHint}</p>}
 
       {!!files.length && (
         <ul className="attachments" aria-label="Attachments">
@@ -411,7 +484,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
 
         <div className="composer-right">
           <Popover label="MCP servers" trigger={<Blocks size={18} className="icon" aria-hidden="true" />}>
-            {() => <McpList servers={servers} />}
+            {(close) => <McpMenu workspaceId={workspaceId} close={close} />}
           </Popover>
           <button
             type="button"
@@ -430,6 +503,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
                   [
                     { value: 'plan', label: 'Plan mode', icon: Map, hint: '⇧Tab' },
                     { value: 'accept-edits', label: 'Accept edits', icon: ListChecks, hint: '' },
+                    { value: 'auto', label: 'Auto (runs without asking)', icon: Zap, hint: '' },
                   ] as const
                 ).map((o) => (
                   <button
@@ -448,6 +522,34 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
                     {mode !== o.value && o.hint && <kbd>{o.hint}</kbd>}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="menu-row"
+                  // um comando só vale no começo da mensagem
+                  disabled={!!text}
+                  onClick={() => {
+                    setDismissed(null)
+                    write('/')
+                    close()
+                  }}
+                >
+                  <Slash size={16} className="icon" aria-hidden="true" />
+                  <span className="menu-label">Commands and skills</span>
+                  <kbd>/</kbd>
+                </button>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    setDismissed(null)
+                    write(`${text}${text && !/\s$/.test(text) ? ' ' : ''}@`)
+                    close()
+                  }}
+                >
+                  <AtSign size={16} className="icon" aria-hidden="true" />
+                  <span className="menu-label">Mention file or agent</span>
+                  <kbd>@</kbd>
+                </button>
                 <button
                   type="button"
                   className="menu-row"

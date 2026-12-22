@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Plus, Search } from 'lucide-react'
 import { useStore } from '../state/ctx'

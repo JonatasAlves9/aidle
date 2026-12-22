@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Topo do painel direito: criar o pull request, ou uma faixa na cor da situação do que já existe.
 // Depois do merge, o próximo passo é seguir numa branch nova (Continue) ou finalizar.
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ArrowUpRight, ChevronDown, CircleCheckBig, FastForward, GitPullRequest, GitPullRequestArrow } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, ChevronDown, CircleCheckBig, FastForward, GitMerge, GitPullRequest, GitPullRequestArrow } from 'lucide-react'
 import { useStore } from '../state/ctx'
 import { sessionsOf } from '../state/derive'
 import type { PrAsk } from '../state/prRequest'
@@ -124,6 +125,17 @@ function Banner({ workspace, pr, uncommitted, unpushed }: BannerProps) {
         >
           <ArrowUp size={16} className="icon" aria-hidden="true" />
           {uncommitted ? 'Commit and push' : 'Push'}
+        </button>
+      )}
+      {pr.state === 'open' && !unsent && pr.conflicts && (
+        <button
+          className="pr-action pr-action--solid"
+          disabled={!!wait}
+          title={wait ?? `Claude merges ${workspace.baseBranch} into this branch, resolves the conflicts and pushes`}
+          onClick={() => ask('resolve')}
+        >
+          <GitMerge size={16} className="icon" aria-hidden="true" />
+          Resolve conflicts
         </button>
       )}
       {/* Com algo ainda não enviado, o merge fica para depois do push. */}

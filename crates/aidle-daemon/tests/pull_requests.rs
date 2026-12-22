@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! O fluxo de PR de ponta a ponta, com um `origin` local e o `gh` falso. Nada sai da máquina.
 
 mod common;

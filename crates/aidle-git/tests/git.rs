@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -514,4 +515,57 @@ async fn remover_um_worktree_nao_mexe_nos_registros_dos_outros() {
     let registered = |name: &str| repo.join(".git").join("worktrees").join(name).exists();
     assert!(!registered("ours"), "o nosso sai do registro");
     assert!(registered("other"), "o dos outros fica");
+}
+
+/// Clone de `repo` (o "GitHub") com `main` local; devolve o clone.
+fn clone_of(d: &tempfile::TempDir, repo: &Path) -> PathBuf {
+    let clone = d.path().join("clone");
+    sh_git(
+        d.path(),
+        &["clone", repo.to_str().unwrap(), clone.to_str().unwrap()],
+    );
+    clone
+}
+
+#[tokio::test]
+async fn worktree_parte_da_main_do_remoto_quando_a_local_esta_atras() {
+    let (d, origin) = init_repo();
+    let repo = clone_of(&d, &origin);
+    // Um PR é mergeado no remoto; a `main` local do clone não sabe.
+    std::fs::write(origin.join("novo.txt"), "do merge\n").unwrap();
+    sh_git(&origin, &["add", "."]);
+    sh_git(&origin, &["commit", "-m", "merge de PR"]);
+
+    let wt = d.path().join("wt");
+    let git = Git::new();
+    git.create_worktree(CreateWorktree {
+        repo: &repo,
+        path: &wt,
+        branch: "aidle/x",
+        base: "main",
+    })
+    .await
+    .unwrap();
+    assert!(wt.join("novo.txt").exists(), "worktree deveria ter o merge");
+}
+
+#[tokio::test]
+async fn worktree_mantem_a_main_local_quando_ela_tem_commits_a_frente() {
+    let (d, origin) = init_repo();
+    let repo = clone_of(&d, &origin);
+    std::fs::write(repo.join("local.txt"), "so local\n").unwrap();
+    sh_git(&repo, &["add", "."]);
+    sh_git(&repo, &["commit", "-m", "local"]);
+
+    let wt = d.path().join("wt");
+    Git::new()
+        .create_worktree(CreateWorktree {
+            repo: &repo,
+            path: &wt,
+            branch: "aidle/x",
+            base: "main",
+        })
+        .await
+        .unwrap();
+    assert!(wt.join("local.txt").exists());
 }

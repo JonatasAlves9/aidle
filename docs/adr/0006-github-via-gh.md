@@ -1,24 +1,24 @@
-# ADR 0006: GitHub pelo `gh`, atrás de uma interface
+# ADR 0006: GitHub through `gh`, behind an interface
 
-Status: aceito (para o uso atual, projeto privado e um único usuário). Revisitar antes de abrir o código.
+Status: accepted (for the current single-user, local use). Revisit before shipping packaged releases.
 
-## Contexto
-O Aidle precisa criar PR, ler checks e revisores e vincular o PR ao workspace. O usuário não quer configurar nada antes de usar. Opções:
+## Context
+Aidle needs to create PRs, read checks and reviewers, and link the PR to the workspace. The user should not have to configure anything before using it. Options:
 
-| Opção | Configuração prévia | Observações |
+| Option | Prior setup | Notes |
 |---|---|---|
-| `gh` CLI | Ter o `gh` instalado e logado | Zero registro de app. O token vive no chaveiro do `gh`. |
-| GitHub App próprio + device flow | O mantenedor registra o app uma vez; o usuário só clica em "Sign in" | Melhor experiência para um produto público. Permissões finas, mas o app precisa ser instalado na conta ou organização, e org pode exigir aprovação. Forks precisam do próprio app. |
-| Emprestar o `client_id` de outra ferramenta (`gh`, VS Code) | Nenhuma | Frágil e contra os termos do GitHub. Descartado. |
+| `gh` CLI | Have `gh` installed and logged in | No app registration. The token lives in `gh`'s keychain. |
+| Own GitHub App + device flow | The maintainer registers the app once; the user just clicks "Sign in" | Best experience for a public product. Fine-grained permissions, but the app must be installed on the account or organization, and an org may require approval. Forks need their own app. |
+| Borrowing another tool's `client_id` (`gh`, VS Code) | None | Fragile and against GitHub's terms. Rejected. |
 
-## Decisão
-1. **Usar o `gh`** para tudo que fala com o GitHub: `gh auth status`, `gh pr create`, `gh pr view --json`, `gh pr checks`, `gh pr merge`. Sem registrar app e sem guardar token no Aidle.
-2. **O login pode ser feito pela interface.** O daemon executa `gh auth login --web`, lê o código de uso único que o `gh` imprime, mostra na tela do Aidle e espera a autorização no navegador. **Hipótese não validada:** o `gh` pode não imprimir o código de forma legível sem um terminal interativo. Validar num spike antes de construir. Plano B: a tela mostra o comando `gh auth login` para colar no terminal e detecta o login sozinha.
-3. **Atrás de uma interface `GitHost`** no daemon (autenticação, criar PR, ler PR e checks, merge). Hoje a implementação é o `gh`. Quando o projeto for público, entra uma implementação com GitHub App e device flow, sem mudar o resto.
-4. **Se o `gh` não estiver instalado**, a tela de contas mostra como instalar e desabilita as ações de PR. O resto do Aidle funciona.
-5. `git push` e `clone` continuam pelo `git` do sistema, com as credenciais que o usuário já tem.
+## Decision
+1. **Use `gh`** for everything that talks to GitHub: `gh auth status`, `gh pr create`, `gh pr view --json`, `gh pr checks`, `gh pr merge`. No app to register and no token stored by Aidle.
+2. **Login can happen in the interface.** The daemon runs `gh auth login --web`, reads the one-time code `gh` prints, shows it in Aidle and waits for authorization in the browser. **Unvalidated hypothesis:** `gh` may not print the code in a readable way without an interactive terminal. Validate with a spike before building. Plan B: the screen shows the `gh auth login` command to paste into a terminal and detects the login on its own.
+3. **Behind a `GitHost` interface** in the daemon (authentication, create PR, read PR and checks, merge). Today the implementation is `gh`. A GitHub App implementation with device flow can be added without changing the rest.
+4. **If `gh` is not installed**, the accounts screen explains how to install it and disables PR actions. The rest of Aidle works.
+5. `git push` and `clone` still use the system `git`, with the credentials the user already has.
 
-## Consequências
-- Nenhum segredo nem `client_id` no repositório.
-- O Aidle depende de uma ferramenta externa e do formato da saída dela. Usar sempre `--json` onde existir, e fixar a versão mínima do `gh` na documentação.
-- Windows e Linux dependem do `gh` estar no `PATH` do daemon. Se o daemon rodar como serviço, o `PATH` dele pode ser diferente do terminal do usuário.
+## Consequences
+- No secret or `client_id` in the repository.
+- Aidle depends on an external tool and its output format. Always use `--json` where it exists, and document the minimum `gh` version.
+- Windows and Linux depend on `gh` being on the daemon's `PATH`. If the daemon runs as a service, its `PATH` may differ from the user's terminal.

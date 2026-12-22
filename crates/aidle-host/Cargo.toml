@@ -1,10 +1,13 @@
 [package]
 name = "aidle-host"
-description = "Hospedagem de código (pull requests no GitHub pelo `gh`), atrás da interface `GitHost`."
+description = "Code hosting (GitHub pull requests through `gh`), behind the `GitHost` interface."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
 
 [lints]
 workspace = true

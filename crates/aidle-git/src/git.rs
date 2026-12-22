@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -135,14 +136,88 @@ impl Git {
             tokio::fs::create_dir_all(parent).await?;
         }
         let path = req.path.to_string_lossy();
+        let start = self.fresh_start_point(req.repo, req.base).await;
         let lock = self.lock_for(req.repo);
         let _guard = lock.lock().await;
+        // `--no-track`: partindo de `origin/x`, o git faria a branch nova acompanhar `origin/x`.
         git(
             req.repo,
-            &["worktree", "add", "-b", req.branch, &path, req.base],
+            &[
+                "worktree",
+                "add",
+                "--no-track",
+                "-b",
+                req.branch,
+                &path,
+                &start,
+            ],
         )
         .await?;
         Ok(())
+    }
+
+    /// Ponto de partida mais novo para `base`. Faz `git fetch origin <base>` (best-effort:
+    /// offline, sem remoto ou sem a branch lá, segue com o que existe) e, se a `base` local
+    /// estiver atrás de `origin/<base>` (ex.: PRs mergeados no GitHub), usa a remota.
+    /// Se a local tem commits que a remota não tem, ela é mantida.
+    async fn fresh_start_point(&self, repo: &Path, base: &str) -> String {
+        // `origin/main` → remoto `main`; `main` → `main`. Tags e commits não são candidatos.
+        let short = base.strip_prefix("origin/").unwrap_or(base);
+        let is_local = git(
+            repo,
+            &[
+                "show-ref",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{short}"),
+            ],
+        )
+        .await
+        .is_ok();
+        let is_remote = base.starts_with("origin/");
+        if !is_local && !is_remote {
+            return base.to_string();
+        }
+        if short.is_empty() || short.starts_with('-') {
+            return base.to_string();
+        }
+
+        let fetch = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            git(repo, &["fetch", "--quiet", "origin", short]),
+        )
+        .await;
+        if !matches!(fetch, Ok(Ok(_))) {
+            return base.to_string();
+        }
+        if is_remote {
+            return base.to_string(); // o fetch já atualizou `origin/<short>`
+        }
+
+        let remote = format!("refs/remotes/origin/{short}");
+        if git(repo, &["show-ref", "--verify", "--quiet", &remote])
+            .await
+            .is_err()
+        {
+            return base.to_string();
+        }
+        // Local é ancestral da remota (atrás ou igual) → a remota é a mais nova.
+        let behind = git(
+            repo,
+            &[
+                "merge-base",
+                "--is-ancestor",
+                &format!("refs/heads/{short}"),
+                &remote,
+            ],
+        )
+        .await
+        .is_ok();
+        if behind {
+            format!("origin/{short}")
+        } else {
+            base.to_string()
+        }
     }
 
     /// Remove o worktree. A **branch é mantida** (o trabalho não se perde ao arquivar).

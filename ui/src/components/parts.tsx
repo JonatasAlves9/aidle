@@ -1,23 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { CircleAlert, CircleCheck, Circle, LoaderCircle, TriangleAlert } from 'lucide-react'
 import type { DisplayState } from '../state/derive'
 
-/** A marca: três faixas em paralelo, de comprimentos diferentes, como as faixas do Overview. */
+/** A marca: o mesmo desenho do ícone do app (desktop/icon.svg). */
 export function BrandMark({ size = 22 }: { size?: number }) {
   return (
-    <svg
-      className="brand-mark"
-      width={size}
-      height={size}
-      viewBox="0 0 22 22"
-      aria-hidden="true"
-      fill="none"
-      stroke="var(--accent)"
-      strokeLinecap="round"
-    >
-      <rect x="1" y="1" width="20" height="20" rx="5.5" strokeWidth="1.5" />
-      <path d="M6 7.5h10" strokeWidth="1.8" />
-      <path d="M6 11h5.5" strokeWidth="1.8" />
-      <path d="M6 14.5h8" strokeWidth="1.8" />
+    <svg className="brand-mark" width={size} height={size} viewBox="100 100 824 824" aria-hidden="true" fill="none">
+      <rect x="112" y="112" width="800" height="800" rx="180" fill="#171719" stroke="#3a3a3e" strokeWidth="24" />
+      <g strokeWidth="108" strokeLinecap="round">
+        <path d="M300 354h300" stroke="#4cb8d4" />
+        <path d="M420 512h304" stroke="#f2f2f3" />
+        <path d="M300 670h220" stroke="#4cb8d4" />
+      </g>
     </svg>
   )
 }

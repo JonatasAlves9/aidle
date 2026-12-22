@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Um terminal do daemon desenhado com o xterm.js.
 import { useEffect, useRef } from 'react'
 import { FitAddon } from '@xterm/addon-fit'

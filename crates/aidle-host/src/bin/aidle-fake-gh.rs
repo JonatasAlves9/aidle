@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! `gh` falso para testes: os mesmos subcomandos que o Aidle usa, com os PRs guardados em
 //! `fake-gh.json` no `.git` do repositório. O "remoto" é o `origin` local do teste.
 //! Cada chamada `pr ...` é anotada, uma por linha, em `fake-gh-calls.log` no mesmo lugar, para

@@ -3,6 +3,8 @@ name = "aidle-desktop"
 version = "0.0.1"
 edition = "2024"
 publish = false
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/JonatasAlves9/aidle"
 
 # Fora do workspace principal: o CI e o `cargo test` da raiz não precisam das
 # dependências de interface (WebKitGTK no Linux).

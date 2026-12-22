@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Achar o daemon no ar ou subi-lo. Ele roda separado do app: fechar a janela não mata agentes.
 
 use std::fs;

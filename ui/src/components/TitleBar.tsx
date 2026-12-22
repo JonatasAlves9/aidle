@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A barra do topo faz as vezes da barra de título: arrasta a janela (no app) e carrega os
 // controles de navegação e de painéis. No macOS os botões da janela ficam por cima dela.
 import type { ReactNode } from 'react'

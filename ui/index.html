@@ -5,9 +5,58 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Aidle</title>
+      <!-- Splash: no próprio HTML, para aparecer antes do JavaScript e cobrir a espera do daemon. -->
+    <style>
+      html { background: #171719; }
+      html[data-theme='light'] { background: #f9fafb; }
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: grid;
+        place-items: center;
+        background-color: #171719;
+        transition: opacity 0.25s ease;
+      }
+      #splash[data-out] { opacity: 0; pointer-events: none; }
+      #splash svg { width: 72px; fill: none; stroke: #4cb8d4; stroke-width: 108; stroke-linecap: round; pointer-events: none; }
+      #splash path {
+        stroke-dasharray: 1 2;
+        animation:
+          splash-draw 0.5s cubic-bezier(0.6, 0, 0.2, 1) both,
+          splash-wait 1.5s ease-in-out infinite;
+      }
+      #splash path:nth-child(2) { stroke: #f2f2f3; }
+      #splash path:nth-child(1) { animation-delay: 0.05s, 1.3s; }
+      #splash path:nth-child(2) { animation-delay: 0.17s, 1.45s; }
+      #splash path:nth-child(3) { animation-delay: 0.29s, 1.6s; }
+      html[data-theme='light'] #splash { background-color: #f9fafb; }
+      html[data-theme='light'] #splash svg { stroke: #0b7895; }
+      html[data-theme='light'] #splash path:nth-child(2) { stroke: #171719; }
+      @keyframes splash-draw {
+        from { stroke-dashoffset: 1; opacity: 0; }
+        1% { opacity: 1; }
+        to { stroke-dashoffset: 0; opacity: 1; }
+      }
+      /* se demorar, os traços respiram em sequência */
+      @keyframes splash-wait {
+        50% { opacity: 0.35; }
+      }
+      html[data-motion='reduced'] #splash path { animation: none; }
+      @media (prefers-reduced-motion: reduce) {
+        #splash path { animation: none; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="splash" data-tauri-drag-region aria-hidden="true">
+      <svg viewBox="246 300 532 424">
+        <path pathLength="1" d="M300 354h300" />
+        <path pathLength="1" d="M420 512h304" />
+        <path pathLength="1" d="M300 670h220" />
+      </svg>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

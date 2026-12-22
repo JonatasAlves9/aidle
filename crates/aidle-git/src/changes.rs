@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! O que mudou num worktree em relação à branch base: commits, alterações não commitadas e
 //! arquivos novos. A pasta `.context/` (artifacts do agente) fica de fora.
 
@@ -86,7 +88,8 @@ impl Git {
             .unwrap_or_else(|_| base.to_string()))
     }
 
-    async fn untracked(&self, worktree: &Path) -> Result<Vec<String>> {
+    /// Arquivos novos sob `pathspec`.
+    async fn untracked(&self, worktree: &Path, pathspec: &str) -> Result<Vec<String>> {
         let out = git_bytes(
             worktree,
             &[
@@ -95,7 +98,7 @@ impl Git {
                 "--others",
                 "--exclude-standard",
                 "--",
-                ".",
+                pathspec,
                 NOT_ARTIFACTS,
             ],
         )
@@ -126,9 +129,17 @@ impl Git {
             }
         };
 
+        // Os quatro comandos não dependem um do outro: rodam juntos.
+        let (numstat, name_status, uncommitted, untracked) = tokio::try_join!(
+            diff("--numstat"),
+            diff("--name-status"),
+            git_bytes(worktree, &["diff", "--name-only", "-z", "HEAD"]),
+            self.untracked(worktree, "."),
+        )?;
+
         // numstat: "a\td\tcaminho\0", ou "a\td\t\0velho\0novo\0" quando renomeado.
         let mut counts: HashMap<String, (u32, u32, bool)> = HashMap::new();
-        let mut it = fields(&diff("--numstat").await?).into_iter();
+        let mut it = fields(&numstat).into_iter();
         while let Some(head) = it.next() {
             let mut parts = head.splitn(3, '\t');
             let (Some(a), Some(d), Some(mut path)) =
@@ -147,13 +158,10 @@ impl Git {
             );
         }
 
-        let uncommitted: HashSet<String> =
-            fields(&git_bytes(worktree, &["diff", "--name-only", "-z", "HEAD"]).await?)
-                .into_iter()
-                .collect();
+        let uncommitted: HashSet<String> = fields(&uncommitted).into_iter().collect();
 
         let mut files = Vec::new();
-        let mut it = fields(&diff("--name-status").await?).into_iter();
+        let mut it = fields(&name_status).into_iter();
         while let Some(code) = it.next() {
             let Some(first) = it.next() else { break };
             let (status, old_path, path) = match code.chars().next() {
@@ -177,7 +185,7 @@ impl Git {
                 binary,
             });
         }
-        for path in self.untracked(worktree).await? {
+        for path in untracked {
             let (additions, binary) = count_lines(&worktree.join(&path)).await;
             files.push(FileChange {
                 path,
@@ -193,21 +201,50 @@ impl Git {
         Ok(files)
     }
 
+    /// Nome anterior de um arquivo renomeado desde `from`.
+    async fn renamed_from(
+        &self,
+        worktree: &Path,
+        from: &str,
+        path: &str,
+    ) -> Result<Option<String>> {
+        let out = git_bytes(
+            worktree,
+            &[
+                "diff",
+                "--name-status",
+                "-z",
+                "-M",
+                "--no-ext-diff",
+                "--diff-filter=R",
+                from,
+            ],
+        )
+        .await?;
+        // "R100\0velho\0novo\0", repetido
+        Ok(fields(&out)
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .find(|c| c[2] == path)
+            .map(|c| c[1].clone()))
+    }
+
     pub async fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> Result<FileDiff> {
         if !is_safe_relative(path) {
             return Err(GitError::InvalidPath(path.into()));
         }
         let from = self.fork_point(worktree, base).await?;
-        let patch = if self.untracked(worktree).await?.iter().any(|p| p == path) {
+        let patch = if self
+            .untracked(worktree, path)
+            .await?
+            .iter()
+            .any(|p| p == path)
+        {
             new_file_patch(&worktree.join(path)).await
         } else {
             // Para um renomeado, o nome antigo precisa entrar no pathspec.
-            let old = self
-                .changes(worktree, base)
-                .await?
-                .into_iter()
-                .find(|c| c.path == path)
-                .and_then(|c| c.old_path);
+            let old = self.renamed_from(worktree, &from, path).await?;
             let mut args = vec![
                 "--literal-pathspecs",
                 "diff",

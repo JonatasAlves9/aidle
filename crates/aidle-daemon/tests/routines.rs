@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 mod common;
 
 use std::time::Duration;
@@ -43,8 +44,28 @@ async fn wait_run(e: &Env, routine: &str, done: impl Fn(&RoutineRun) -> bool) ->
     .expect("timeout esperando a execução")
 }
 
-fn idle(r: &RoutineRun) -> bool {
-    r.session_state == Some(SessionState::Idle)
+/// Espera o turno de uma execução (que não seja `skip`) terminar. Só `Idle` não basta:
+/// a sessão nasce assim, antes de o agente começar a responder.
+async fn wait_turn(e: &Env, routine: &str, skip: Option<&str>) -> RoutineRun {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let run = wait_run(e, routine, |r| {
+                Some(r.id.as_str()) != skip && r.session_state == Some(SessionState::Idle)
+            })
+            .await;
+            let events = e
+                .core
+                .list_session_events(run.session_id.as_deref().unwrap(), 0, 100)
+                .await
+                .unwrap();
+            if events.iter().any(|ev| ev.event_type == EventType::Usage) {
+                return run;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("timeout esperando o turno")
 }
 
 async fn reply(e: &Env, run: &RoutineRun) -> String {
@@ -71,7 +92,7 @@ async fn sem_repositorio_roda_num_repositorio_vazio() {
     assert!(r.next_run_at.is_some());
 
     e.core.run_routine(&r.id).await.unwrap();
-    let run = wait_run(&e, &r.id, idle).await;
+    let run = wait_turn(&e, &r.id, None).await;
     assert_eq!(reply(&e, &run).await, "echo: oi");
 
     let ws = e
@@ -92,7 +113,7 @@ async fn sem_repositorio_roda_num_repositorio_vazio() {
 
     // uma segunda execução reaproveita o repositório
     e.core.run_routine(&r.id).await.unwrap();
-    wait_run(&e, &r.id, |x| x.id != run.id && idle(x)).await;
+    wait_turn(&e, &r.id, Some(&run.id)).await;
     assert_eq!(e.core.list_repositories().await.unwrap().len(), 1);
 }
 
@@ -107,7 +128,7 @@ async fn a_sessao_leva_as_instrucoes_do_modo() {
     let r = e.core.create_routine(spec).await.unwrap();
 
     e.core.run_routine(&r.id).await.unwrap();
-    let run = wait_run(&e, &r.id, idle).await;
+    let run = wait_turn(&e, &r.id, None).await;
     let args = reply(&e, &run).await;
     assert!(args.contains("--permission-mode acceptEdits"), "{args}");
     assert!(args.contains("Carry out the task"), "{args}");
@@ -181,7 +202,7 @@ async fn permitir_sempre_vale_para_as_proximas_execucoes() {
         )
         .await
         .unwrap();
-    wait_run(&e, &r.id, idle).await;
+    wait_turn(&e, &r.id, None).await;
     let (routine, _) = e.core.list_routines().await.unwrap().remove(0);
     assert_eq!(routine.allowed_rules, ["Bash(gh pr list)"]);
 }
@@ -197,7 +218,7 @@ async fn horario_vencido_roda_uma_vez_so() {
     let now = due + 3 * 24 * 60 * 60 * 1000;
     assert_eq!(e.core.run_due_routines(now).await.unwrap(), 1);
     assert_eq!(e.core.run_due_routines(now).await.unwrap(), 0);
-    let run = wait_run(&e, &r.id, idle).await;
+    let run = wait_turn(&e, &r.id, None).await;
     assert!(run.late);
     let (routine, _) = e.core.list_routines().await.unwrap().remove(0);
     assert!(routine.next_run_at.unwrap() > now);

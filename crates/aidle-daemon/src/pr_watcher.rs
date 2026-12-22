@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Conferência em segundo plano dos PRs abertos, para um merge feito no GitHub levar o
 //! workspace a `done` sem ninguém abrir a tela dele.
 //!

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Entidades persistidas. Serializam em camelCase, o formato que a API vai expor.
 
 use std::fmt;
@@ -88,6 +90,7 @@ string_enum! {
         Ask => "ask",
         Plan => "plan",
         AcceptEdits => "accept-edits",
+        Auto => "auto",
     }
 }
 
@@ -105,6 +108,12 @@ string_enum! {
         Context => "context",
         Error => "error",
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Section {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +166,8 @@ pub struct Workspace {
     pub base_branch: String,
     pub path: String,
     pub status: WorkspaceStatus,
+    /// Grupo da sidebar escolhido pelo usuário.
+    pub section_id: Option<String>,
     pub state: WorkspaceState,
     pub port_base: Option<i64>,
     /// Passos da criação já concluídos (worktree, copy files, setup). A retomada começa daqui.

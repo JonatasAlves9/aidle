@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // O merge pede confirmação. Criar o PR e enviar mudanças são pedidos ao agente (state/prRequest.ts).
 import { useState } from 'react'
 import { pulls } from '../api/client'

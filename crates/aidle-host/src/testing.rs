@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Apoio a testes: localiza (e compila, se preciso) o `aidle-fake-gh`, um `gh` falso que guarda
 //! os PRs num arquivo dentro do `.git` e não acessa a rede.
 

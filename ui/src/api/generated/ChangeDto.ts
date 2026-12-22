@@ -8,4 +8,8 @@ oldPath: string | null, status: "added" | "modified" | "deleted" | "renamed", ad
 /**
  * Ainda não está (todo) num commit.
  */
-uncommitted: boolean, };
+uncommitted: boolean, 
+/**
+ * Muda quando o arquivo no disco muda: a UI desmarca o "visto".
+ */
+stamp: string, };

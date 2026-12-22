@@ -1,9 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect } from 'react'
 import {
   Archive,
   Check,
   CircleAlert,
-  FileText,
   GitBranch,
   GitPullRequest,
   LoaderCircle,
@@ -20,8 +20,12 @@ import { shortcut } from '../state/platform'
 import type { Workspace, WorkspaceStatus } from '../types'
 import { Transcript } from './Chat'
 import { Composer } from './Composer'
+import { FileIcon } from './FileIcon'
 import { FileView } from './FileView'
+import { OpenInEditor } from './OpenInEditor'
 import { PrView } from './PrView'
+import { needsApproval, useRepoConfig } from '../state/repoConfig'
+import { ApproveConfig } from './RepoConfig'
 import { ReviewSidebar } from './ReviewSidebar'
 import { NavControls, TitleBar } from './TitleBar'
 import { UsageBar } from './UsageBar'
@@ -30,6 +34,8 @@ function SetupView({ workspace }: { workspace: Workspace }) {
   const { actions } = useStore()
   const { setup } = workspace
   const failed = workspace.state === 'failed'
+  const { config, error, trust } = useRepoConfig(workspace.id, workspace.state)
+  const approval = failed && needsApproval(config) ? config : null
   return (
     <div className="canvas">
       <section className="card setup-card" aria-labelledby="setup-h">
@@ -62,7 +68,15 @@ function SetupView({ workspace }: { workspace: Workspace }) {
           })}
         </ol>
         {failed && setup.failureReason && <div className="setup-error">{setup.failureReason}</div>}
-        {failed && (
+        {approval && (
+          <ApproveConfig
+            file={approval.file}
+            label="Approve and retry"
+            onApprove={() => trust(approval.file, () => actions.retrySetup(workspace.id))}
+          />
+        )}
+        {error && <p className="form-error">{error}</p>}
+        {failed && !approval && (
           <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
             <button className="btn btn--primary" onClick={() => actions.retrySetup(workspace.id)}>
               Retry setup
@@ -129,6 +143,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
               </span>
             )}
             <div className="ws-head-actions">
+              {ready && <OpenInEditor workspaceId={workspace.id} />}
               <label>
                 <span className="sr-only">Workspace status</span>
                 <select
@@ -230,10 +245,12 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
                       role="tab"
                       className="tab"
                       aria-selected={file === path}
-                      title={path}
+                      title={tabs.preview === path ? `${path} (preview: double-click to keep)` : path}
+                      data-preview={tabs.preview === path || undefined}
                       onClick={() => actions.openFile(workspace.id, path)}
+                      onDoubleClick={() => actions.openFile(workspace.id, path, true)}
                     >
-                      <FileText size={14} className="icon" aria-hidden="true" />
+                      <FileIcon path={path} />
                       <span className="tab-title">{path.split('/').pop()}</span>
                     </button>
                     <button
@@ -262,7 +279,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
             {/* Escondido, não desmontado: o rascunho e a rolagem continuam lá. */}
             <div className="chat-body" hidden={!!file}>
               <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />
-              {state.settings.showUsage && <UsageBar session={session} />}
+              {state.settings.showUsage && <UsageBar workspaceId={workspace.id} session={session} />}
               <Composer key={`c-${workspace.id}`} workspaceId={workspace.id} session={session} />
             </div>
           </section>

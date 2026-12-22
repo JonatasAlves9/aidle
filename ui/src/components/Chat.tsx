@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleAlert, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { buildChat, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'

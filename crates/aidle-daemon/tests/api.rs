@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! A API de ponta a ponta: servidor real numa porta livre, HTTP e WebSocket, com o agente falso.
 
 mod common;
@@ -645,4 +647,45 @@ async fn o_app_desktop_usa_cors_e_ainda_precisa_do_token() {
         .await
         .unwrap();
     assert_eq!(other.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn secoes_agrupam_workspaces_e_excluir_nao_leva_nada_junto() {
+    let api = serve().await;
+    let repo = api.register_repo().await;
+    let mut ws = api.ws("").await;
+    let (st, created) = api.post("/workspaces", json!({"repositoryId": repo})).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{created}");
+    let path = format!("/workspaces/{}", created["id"].as_str().unwrap());
+
+    let (st, section) = api.post("/sections", json!({"name": "  Billing "})).await;
+    assert_eq!(st, StatusCode::CREATED, "{section}");
+    assert_eq!(section["name"], "Billing");
+    until(&mut ws, |m| m["type"] == "sections.changed").await;
+    let (st, _) = api.post("/sections", json!({"name": "billing"})).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _) = api.post("/sections", json!({"name": " "})).await;
+    assert!(st.is_client_error());
+
+    let (st, moved) = api.patch(&path, json!({"sectionId": section["id"]})).await;
+    assert_eq!(st, StatusCode::OK, "{moved}");
+    assert_eq!(moved["sectionId"], section["id"]);
+    // mudar só o status não tira da seção
+    let (_, moved) = api.patch(&path, json!({"status": "review"})).await;
+    assert_eq!(moved["sectionId"], section["id"]);
+    let (st, _) = api.patch(&path, json!({"sectionId": "nao-existe"})).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let one = format!("/sections/{}", section["id"].as_str().unwrap());
+    let (st, _) = api.patch(&one, json!({"name": "Payments"})).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (_, snapshot) = api.get("/snapshot").await;
+    assert_eq!(snapshot["sections"][0]["name"], "Payments");
+
+    let (st, _) = api.call(Method::DELETE, &one, None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (_, snapshot) = api.get("/snapshot").await;
+    assert_eq!(snapshot["sections"], json!([]));
+    assert_eq!(snapshot["workspaces"][0]["sectionId"], Value::Null);
+    assert_eq!(snapshot["workspaces"][0]["status"], "review");
 }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Som e notificação quando um agente termina o turno ou precisa do usuário. Quem decide é o
 // que o daemon manda ao vivo pelo WebSocket; o histórico e o snapshot não tocam nada.
 import { invoke } from '@tauri-apps/api/core'
