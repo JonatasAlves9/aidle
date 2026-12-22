@@ -280,6 +280,8 @@ pub struct WorkspaceHistory {
     pub base_branch: String,
     pub created_at: i64,
     pub finished_at: i64,
+    /// Marcado como concluído (coluna Done), com ou sem PR mergeado.
+    pub completed: bool,
     pub pull_requests: Vec<PullRequestLink>,
     pub sessions: Vec<SessionMetrics>,
 }

@@ -151,22 +151,26 @@ export function Sidebar() {
           />
         )}
 
-        {sections.map((section) => {
-          const items = visible.filter((w) => w.sectionId === section.id)
-          // Vazia só aparece sem filtro, para poder renomear ou excluir.
-          if (!items.length && repo !== 'all') return null
-          return (
-            <SectionGroup
-              key={section.id}
-              section={section}
-              items={items}
-              open={collapsed.isOpen(section.id)}
-              onToggle={() => collapsed.toggle(section.id)}
-              onDropWorkspace={(id) => move(id, section.id)}
-              row={row}
-            />
-          )
-        })}
+        {sections.length > 0 && (
+          <div className="section-box">
+          {sections.map((section) => {
+            const items = visible.filter((w) => w.sectionId === section.id)
+            // Vazia só aparece sem filtro, para poder renomear ou excluir.
+            if (!items.length && repo !== 'all') return null
+            return (
+              <SectionGroup
+                key={section.id}
+                section={section}
+                items={items}
+                open={collapsed.isOpen(section.id)}
+                onToggle={() => collapsed.toggle(section.id)}
+                onDropWorkspace={(id) => move(id, section.id)}
+                row={row}
+              />
+            )
+          })}
+          </div>
+        )}
 
         {statusOrder.map((status) => {
           const items = loose.filter((w) => w.status === status)

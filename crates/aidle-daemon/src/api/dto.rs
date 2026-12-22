@@ -194,6 +194,7 @@ pub struct WorkspaceHistoryDto {
     pub base_branch: String,
     pub created_at: i64,
     pub finished_at: i64,
+    pub completed: bool,
     pub pull_requests: Vec<PullRequestLinkDto>,
     pub sessions: Vec<SessionMetricsDto>,
 }
@@ -208,6 +209,7 @@ impl From<WorkspaceHistory> for WorkspaceHistoryDto {
             base_branch: h.base_branch,
             created_at: h.created_at,
             finished_at: h.finished_at,
+            completed: h.completed,
             pull_requests: h.pull_requests.into_iter().map(Into::into).collect(),
             sessions: h.sessions.into_iter().map(Into::into).collect(),
         }
@@ -479,6 +481,8 @@ pub struct WorkspacePatchBody {
 pub struct ArchiveBody {
     /// Descarta alterações não commitadas.
     pub force: Option<bool>,
+    /// Marca como concluído (coluna Done) ao arquivar, mesmo sem PR mergeado.
+    pub complete: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize, TS)]

@@ -3,7 +3,9 @@ use std::path::PathBuf;
 
 use aidle_agent::PermissionDecision;
 use aidle_host::MergeMethod;
-use aidle_store::{RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter};
+use aidle_store::{
+    RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter, WorkspaceStatus,
+};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
@@ -359,8 +361,17 @@ pub async fn archive_workspace(
     b: Result<Option<Json<ArchiveBody>>, JsonRejection>,
 ) -> ApiResult<Json<ArchiveResponse>> {
     // o corpo é opcional: sem ele, `force = false`
-    let force = b?.and_then(|Json(b)| b.force).unwrap_or(false);
-    let out = st.core.archive_workspace(&id, force).await?;
+    let body = b?.map(|Json(b)| b).unwrap_or_default();
+    let mut out = st
+        .core
+        .archive_workspace(&id, body.force.unwrap_or(false))
+        .await?;
+    if body.complete.unwrap_or(false) {
+        out.workspace = st
+            .core
+            .set_workspace_status(&id, WorkspaceStatus::Done)
+            .await?;
+    }
     Ok(Json(ArchiveResponse {
         workspace: out.workspace.into(),
         warning: out.warning,

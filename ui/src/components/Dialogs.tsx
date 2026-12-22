@@ -163,8 +163,9 @@ function Archive({ workspaceId }: { workspaceId: string }) {
   // O daemon recusa (409) quando há alterações não commitadas: só então oferecemos descartar.
   const dirty = error?.status === 409
   if (!workspace) return null
-  const verb = workspace.pullRequest?.state === 'merged' ? 'Finish' : 'Archive'
-  const doing = verb === 'Finish' ? 'Finishing…' : 'Archiving…'
+  const complete = workspace.pullRequest?.state === 'merged' || workspace.status === 'done'
+  const verb = complete ? 'Finish' : 'Archive'
+  const doing = complete ? 'Finishing…' : 'Archiving…'
   return (
     <Modal title={`${verb} ${workspace.name}?`} onSubmit={() => run(() => actions.archiveWorkspace(workspaceId, dirty))}>
       <p className="muted" style={{ marginTop: 4 }}>
@@ -177,6 +178,17 @@ function Archive({ workspaceId }: { workspaceId: string }) {
       {error && <p className="form-error">{error.text}</p>}
       {dirty && <p className="form-error">Going ahead deletes those uncommitted changes for good.</p>}
       <Actions>
+        {!complete && (
+          <button
+            type="button"
+            className="btn"
+            title="Archive and mark as done, even without a merged pull request"
+            disabled={busy}
+            onClick={() => run(() => actions.archiveWorkspace(workspaceId, dirty, true))}
+          >
+            {dirty ? 'Discard changes and finish' : 'Archive as done'}
+          </button>
+        )}
         <button type="submit" className="btn btn--primary" disabled={busy}>
           {busy ? doing : dirty ? `Discard changes and ${verb.toLowerCase()}` : verb}
         </button>

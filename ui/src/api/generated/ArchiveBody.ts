@@ -4,4 +4,8 @@ export type ArchiveBody = {
 /**
  * Descarta alterações não commitadas.
  */
-force?: boolean, };
+force?: boolean, 
+/**
+ * Marca como concluído (coluna Done) ao arquivar, mesmo sem PR mergeado.
+ */
+complete?: boolean, };
