@@ -8,7 +8,7 @@ impl Store {
     pub fn workspace_history(&self) -> Result<Vec<WorkspaceHistory>> {
         let conn = self.lock();
         let mut workspaces = conn.prepare(
-            "SELECT w.id, r.name, w.name, w.branch, w.base_branch, w.created_at, w.archived_at \
+            "SELECT w.id, r.name, w.name, w.branch, w.base_branch, w.created_at, w.archived_at, w.status = 'done' \
              FROM workspaces w JOIN repositories r ON r.id = w.repository_id \
              WHERE w.state = 'archived' ORDER BY w.archived_at DESC, w.id DESC",
         )?;
@@ -32,6 +32,7 @@ impl Store {
                     base_branch: r.get(4)?,
                     created_at: r.get(5)?,
                     finished_at: r.get(6)?,
+                    completed: r.get(7)?,
                     pull_requests: Vec::new(),
                     sessions: Vec::new(),
                 })

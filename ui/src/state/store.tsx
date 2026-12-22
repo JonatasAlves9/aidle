@@ -238,7 +238,7 @@ export type Actions = {
   retrySetup: (workspaceId: string) => void
   // As próximas rejeitam em caso de erro: o formulário que chamou mostra a mensagem.
   createWorkspace: (body: CreateWorkspaceBody) => Promise<void>
-  archiveWorkspace: (workspaceId: string, force: boolean) => Promise<void>
+  archiveWorkspace: (workspaceId: string, force: boolean, complete?: boolean) => Promise<void>
   deleteSession: (sessionId: string) => Promise<void>
   addRepository: (path: string) => Promise<void>
   updateRepository: (id: string, patch: RepositoryPatchBody) => Promise<void>
@@ -519,15 +519,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'route', route: { name: 'workspace', id: workspace.id } })
       },
 
-      archiveWorkspace: async (workspaceId, force) => {
-        const { workspace, warning } = await api.archive(workspaceId, force)
+      archiveWorkspace: async (workspaceId, force, complete = false) => {
+        const { workspace, warning } = await api.archive(workspaceId, force, complete)
         data((d) => upsertWorkspace(d, workspace))
         dispatch({ type: 'set', patch: { dialog: null, error: warning } })
-        // Com o PR mergeado, a atividade foi finalizada: mostra o resumo dela.
+        // Com o PR mergeado ou marcada como concluída, a atividade foi finalizada: mostra o resumo dela.
         dispatch({
           type: 'route',
           route:
-            workspace.pullRequest?.state === 'merged'
+            workspace.pullRequest?.state === 'merged' || workspace.status === 'done'
               ? { name: 'finished', id: workspace.id, celebrate: true }
               : { name: 'overview' },
         })

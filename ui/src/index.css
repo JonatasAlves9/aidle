@@ -232,6 +232,61 @@ svg.icon {
   color: var(--text);
 }
 
+.folders {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 12px 8px;
+  padding: 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-card);
+  color: var(--muted);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.folder:hover {
+  background: color-mix(in srgb, var(--folder) 12%, transparent);
+  color: var(--text);
+}
+
+.folder[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--folder) 20%, transparent);
+  color: var(--text);
+}
+
+.folder-icon {
+  color: var(--folder);
+  fill: color-mix(in srgb, var(--folder) 28%, transparent);
+  flex: none;
+}
+
+.folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-count {
+  font-size: var(--fs-small);
+  color: var(--faint);
+}
+
 .sidebar-scroll {
   flex: 1;
   min-height: 0;

@@ -6,15 +6,15 @@ import { api } from '../api/client'
 import type { WorkspaceHistoryDto } from '../api/generated/WorkspaceHistoryDto'
 import { useStore } from '../state/ctx'
 import { date, duration, message, modelLabel, money, NEW_SESSION, plural, tokens } from '../state/format'
-import { merged, totals } from '../state/history'
+import { finished, merged, totals } from '../state/history'
 import { Fireworks } from './Fireworks'
 
 type Entry = WorkspaceHistoryDto
 
 function Outcome({ entry }: { entry: Entry }) {
   return (
-    <span className="pill" data-tone={merged(entry) ? 'positive' : undefined}>
-      {merged(entry) ? 'Merged' : 'Archived'}
+    <span className="pill" data-tone={finished(entry) ? 'positive' : undefined}>
+      {merged(entry) ? 'Merged' : entry.completed ? 'Done' : 'Archived'}
     </span>
   )
 }
@@ -43,7 +43,7 @@ const span = (ms: number) => {
 function Detail({ entry, celebrate }: { entry: Entry; celebrate: boolean }) {
   const { actions } = useStore()
   const t = totals(entry.sessions)
-  const done = merged(entry)
+  const done = finished(entry)
   const pulls = entry.pullRequests.filter((p) => p.state === 'merged')
 
   return (

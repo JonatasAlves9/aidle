@@ -5,4 +5,4 @@ import type { SessionMetricsDto } from "./SessionMetricsDto";
 /**
  * Um workspace finalizado ou arquivado, com as métricas que ficaram.
  */
-export type WorkspaceHistoryDto = { workspaceId: string, repositoryName: string, name: string, branch: string, baseBranch: string, createdAt: number, finishedAt: number, pullRequests: Array<PullRequestLinkDto>, sessions: Array<SessionMetricsDto>, };
+export type WorkspaceHistoryDto = { workspaceId: string, repositoryName: string, name: string, branch: string, baseBranch: string, createdAt: number, finishedAt: number, completed: boolean, pullRequests: Array<PullRequestLinkDto>, sessions: Array<SessionMetricsDto>, };

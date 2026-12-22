@@ -2,8 +2,10 @@
 import type { SessionMetricsDto } from '../api/generated/SessionMetricsDto'
 import type { WorkspaceHistoryDto } from '../api/generated/WorkspaceHistoryDto'
 
-/** Finalizada é a que teve algum PR mergeado; o resto foi só arquivado. */
 export const merged = (e: WorkspaceHistoryDto): boolean => e.pullRequests.some((p) => p.state === 'merged')
+
+/** Finalizada é a que teve algum PR mergeado ou foi marcada como concluída; o resto foi só arquivado. */
+export const finished = (e: WorkspaceHistoryDto): boolean => e.completed || merged(e)
 
 export function totals(sessions: SessionMetricsDto[]) {
   const t = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0, cost: 0, tokens: 0 }

@@ -98,7 +98,8 @@ export const api = {
     request<WorkspaceDto>('PATCH', `/workspaces/${id(ws)}`, { status }),
   retrySetup: (ws: string) => request<WorkspaceDto>('POST', `/workspaces/${id(ws)}/retry-setup`),
   continueWorkspace: (ws: string) => request<ContinueResponse>('POST', `/workspaces/${id(ws)}/continue`),
-  archive: (ws: string, force: boolean) => request<ArchiveResponse>('POST', `/workspaces/${id(ws)}/archive`, { force }),
+  archive: (ws: string, force: boolean, complete = false) =>
+    request<ArchiveResponse>('POST', `/workspaces/${id(ws)}/archive`, { force, complete }),
 
   /** Guarda o arquivo no worktree e devolve o caminho que o agente vai ler. */
   attach: (ws: string, file: File) =>

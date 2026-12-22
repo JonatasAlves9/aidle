@@ -22,11 +22,16 @@ pub const SETUP_STEPS: [&str; 3] = ["Create worktree", "Copy files", "Run setup 
 const PORT_START: i64 = 5100;
 const PORT_STEP: i64 = 10;
 
-/// Nomes automáticos quando o usuário não escolhe um.
-const NAMES: &[&str] = &[
-    "lisbon", "kyoto", "denver", "zagreb", "bergen", "tallinn", "oslo", "porto", "quito", "lima",
-    "cairo", "hanoi", "riga", "turin", "malmo", "split", "vienna", "dublin", "seoul", "perth",
-];
+/// Nome automático: id curto e aleatório, repetido até não colidir com os existentes.
+fn generate_name(taken: impl Fn(&str) -> bool) -> String {
+    loop {
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let name = format!("ws-{}", &id[..6]);
+        if !taken(&name) {
+            return name;
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct NewWorkspaceRequest {
@@ -112,11 +117,7 @@ impl Core {
 
         let name = match nonempty(&req.name) {
             Some(n) => n.to_string(),
-            None => NAMES
-                .iter()
-                .map(|n| n.to_string())
-                .find(|n| !existing.iter().any(|w| &w.name == n))
-                .unwrap_or_else(|| format!("ws-{}", existing.len() + 1)),
+            None => generate_name(|n| existing.iter().any(|w| w.name == n)),
         };
         validate_workspace_name(&name)?;
         if existing.iter().any(|w| w.name == name) {
