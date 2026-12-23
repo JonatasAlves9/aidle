@@ -569,3 +569,30 @@ async fn worktree_mantem_a_main_local_quando_ela_tem_commits_a_frente() {
         .unwrap();
     assert!(wt.join("local.txt").exists());
 }
+
+#[tokio::test]
+async fn mudancas_ignoram_main_local_desatualizada() {
+    let (_dir, repo) = init_repo();
+    // o remoto avançou (PRs mergeados) mas o `main` local ficou para trás
+    std::fs::write(repo.join("de-outro-pr.txt"), "x\n").unwrap();
+    sh_git(&repo, &["add", "."]);
+    sh_git(&repo, &["commit", "-m", "outro pr"]);
+    sh_git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    sh_git(&repo, &["reset", "--hard", "HEAD~1"]);
+    // o worktree nasce de `origin/main`
+    sh_git(&repo, &["checkout", "-b", "feature", "origin/main"]);
+    std::fs::write(repo.join("meu.txt"), "y\n").unwrap();
+    sh_git(&repo, &["add", "."]);
+    sh_git(&repo, &["commit", "-m", "meu"]);
+
+    let git = aidle_git::Git::new();
+    let paths: Vec<_> = git
+        .changes(&repo, "main")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|c| c.path)
+        .collect();
+    assert_eq!(paths, ["meu.txt"]);
+    assert_eq!(git.commits_since(&repo, "main").await, Some(1));
+}

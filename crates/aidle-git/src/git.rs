@@ -115,6 +115,34 @@ impl Git {
             .is_ok())
     }
 
+    /// A base para comparar o trabalho de um worktree. Se `base` é uma branch local que está
+    /// atrás de `origin/<base>` (o `main` local raramente é atualizado; o worktree nasce da
+    /// remota), usa a remota: senão o diff mostraria tudo que entrou no `main` desde então.
+    /// Só olha refs já buscadas, sem rede.
+    pub(crate) async fn effective_base(&self, worktree: &Path, base: &str) -> String {
+        if base.is_empty() || base.starts_with('-') || base.starts_with("origin/") {
+            return base.to_string();
+        }
+        let local = format!("refs/heads/{base}");
+        let remote = format!("refs/remotes/origin/{base}");
+        for r in [&local, &remote] {
+            if git(worktree, &["show-ref", "--verify", "--quiet", r])
+                .await
+                .is_err()
+            {
+                return base.to_string();
+            }
+        }
+        let behind = git(worktree, &["merge-base", "--is-ancestor", &local, &remote])
+            .await
+            .is_ok();
+        if behind {
+            format!("origin/{base}")
+        } else {
+            base.to_string()
+        }
+    }
+
     /// Há alterações não commitadas (inclusive arquivos novos) no worktree.
     pub async fn is_dirty(&self, worktree: &Path) -> Result<bool> {
         Ok(!git(worktree, &["status", "--porcelain"]).await?.is_empty())
