@@ -40,6 +40,7 @@ impl Git {
         if from.starts_with('-') {
             return None;
         }
+        let from = self.effective_base(worktree, from).await;
         let range = format!("{from}..HEAD");
         git(worktree, &["rev-list", "--count", &range, "--"])
             .await

@@ -83,9 +83,10 @@ impl Git {
                 "base branch not found: {base:?}"
             )));
         }
-        Ok(git(worktree, &["merge-base", base, "HEAD"])
+        let base = self.effective_base(worktree, base).await;
+        Ok(git(worktree, &["merge-base", &base, "HEAD"])
             .await
-            .unwrap_or_else(|_| base.to_string()))
+            .unwrap_or(base))
     }
 
     /// Arquivos novos sob `pathspec`.
