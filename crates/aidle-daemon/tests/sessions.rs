@@ -23,6 +23,7 @@ async fn so_cria_sessao_em_workspace_pronto() {
                 base_branch: "main".into(),
                 path: "/tmp/x".into(),
                 port_base: None,
+                title_pending: false,
             })
         })
         .await
@@ -746,4 +747,66 @@ async fn compactar_e_limpar_ficam_na_conversa_e_limpar_troca_o_id_de_retomada() 
     let after = e.core.get_session(&s.id).await.unwrap().agent_session_id;
     assert_eq!(after, before.map(|id| format!("{id}-cleared")));
     e.core.shutdown_sessions().await;
+}
+
+#[tokio::test]
+async fn workspace_sem_nome_ganha_titulo_da_primeira_mensagem() {
+    let e = env();
+    let repo = e.core.register_repository(&e.repo_path).await.unwrap();
+    let mut rx = e.core.bus.subscribe();
+    let auto = e
+        .core
+        .create_workspace(aidle_daemon::NewWorkspaceRequest {
+            repository_id: repo.id.clone(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    wait_workspace(&mut rx, &auto.id, &[WorkspaceState::Ready]).await;
+    assert!(auto.title.is_none());
+    let s = new_session(&e, &auto).await;
+    e.core
+        .send_message(&s.id, "Corrigir o redirecionamento do login\nmais detalhes")
+        .await
+        .unwrap();
+    until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let w = e.core.get_workspace(&auto.id).await.unwrap();
+    assert_eq!(
+        w.title.as_deref(),
+        Some("Corrigir o redirecionamento do login")
+    );
+    assert_eq!(w.name, auto.name);
+
+    // a segunda mensagem não troca o título
+    for _ in 0..50 {
+        match e.core.send_message(&s.id, "echo outra coisa").await {
+            Err(CoreError::Conflict(_)) => {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await
+            }
+            r => {
+                r.unwrap();
+                break;
+            }
+        }
+    }
+    until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let w = e.core.get_workspace(&auto.id).await.unwrap();
+    assert_eq!(
+        w.title.as_deref(),
+        Some("Corrigir o redirecionamento do login")
+    );
+
+    // quem deu nome não ganha título
+    let named = ready_workspace(&e, "lisbon").await;
+    let s = new_session(&e, &named).await;
+    e.core.send_message(&s.id, "echo oi").await.unwrap();
+    until_state(&mut rx, &s.id, SessionState::Idle).await;
+    assert!(
+        e.core
+            .get_workspace(&named.id)
+            .await
+            .unwrap()
+            .title
+            .is_none()
+    );
 }

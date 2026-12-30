@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { workspaceLabel } from '../api/workspaceLabel'
 import { useEffect, useState } from 'react'
 import { CalendarClock, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
@@ -81,7 +82,7 @@ export function Sidebar() {
         <span className="ws-icon">
           <StateIcon state={ds} done={w.status === 'done'} />
         </span>
-        <span className="ws-name">{w.name}</span>
+        <span className="ws-name">{workspaceLabel(w)}</span>
         <span className="ws-state mono">
           {unread.includes(w.id) && <span className="ws-unread" role="img" aria-label="Finished, not viewed yet" title="Finished, not viewed yet" />}
           {shortState[ds] || (w.pullRequest ? `#${w.pullRequest.number}` : '')}

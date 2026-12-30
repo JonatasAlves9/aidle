@@ -249,6 +249,7 @@ impl Core {
         }
         let ws = self.get_workspace(&session.workspace_id).await?;
         ensure_ready(&ws)?;
+        self.title_workspace_from_message(&ws.id, text).await;
         let sid = id.to_string();
         let routine = self.db(move |s| s.routine_for_session(&sid)).await?;
 

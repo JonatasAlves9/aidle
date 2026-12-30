@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Grupos da sidebar (seções do usuário e status): recolher, receber um workspace arrastado,
 // criar, renomear e excluir.
+import { workspaceLabel } from '../api/workspaceLabel'
 import { useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Pencil, Trash2 } from 'lucide-react'
 import { useStore } from '../state/ctx'
@@ -182,7 +183,7 @@ export function MoveMenu({ workspace, onNewSection }: { workspace: Workspace; on
     <span className="ws-move" title="Move to a folder">
       <Folder size={12} className="icon" aria-hidden="true" />
       <select
-        aria-label={`Move ${workspace.name} to a folder`}
+        aria-label={`Move ${workspaceLabel(workspace)} to a folder`}
         value={current}
         onChange={(e) =>
           e.target.value === 'new' ? onNewSection() : actions.setSection(workspace.id, e.target.value || null)

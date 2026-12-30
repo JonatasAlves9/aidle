@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { workspaceLabel } from '../api/workspaceLabel'
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { permissionItem, relative, summarize } from '../state/chat'
@@ -99,7 +100,7 @@ export function Overview() {
           {needs.map((n) => {
             const title = (tone: string, label: string) => (
               <div className="need-title">
-                <span className="name">{n.workspace.name}</span>
+                <span className="name">{workspaceLabel(n.workspace)}</span>
                 <span className="repo">{repoName(repositories, n.workspace.repositoryId)}</span>
                 <span className="pill" data-tone={tone}>
                   {label}
@@ -195,7 +196,7 @@ export function Overview() {
               >
                 <div style={{ minWidth: 0 }}>
                   <div className="need-title">
-                    <span className="name">{w.name}</span>
+                    <span className="name">{workspaceLabel(w)}</span>
                     <span className="repo">{repoName(repositories, w.repositoryId)}</span>
                   </div>
                   <div className="sub">
@@ -222,7 +223,7 @@ export function Overview() {
             <button key={w.id} className="review-row" data-state={displayState(w, sessions)} onClick={() => open(w)}>
               <div style={{ minWidth: 0 }}>
                 <div className="need-title">
-                  <span className="name">{w.name}</span>
+                  <span className="name">{workspaceLabel(w)}</span>
                   <span className="repo">{repoName(repositories, w.repositoryId)}</span>
                 </div>
                 <div className="sub">
@@ -242,7 +243,7 @@ export function Overview() {
             {costByWorkspace.map(({ w, usd }, i) => (
               <li key={w.id}>
                 <span className="cost-name">
-                  {w.name}
+                  {workspaceLabel(w)}
                   <small>{repoName(repositories, w.repositoryId)}</small>
                 </span>
                 <span className="stat" style={{ color: 'var(--text)' }}>

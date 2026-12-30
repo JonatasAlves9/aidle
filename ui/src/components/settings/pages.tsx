@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { workspaceLabel } from '../../api/workspaceLabel'
 import { useEffect, useState } from 'react'
 import { Volume2 } from 'lucide-react'
 import { api } from '../../api/client'
@@ -252,7 +253,7 @@ export function Usage() {
           <tbody>
             {byWorkspace.map(({ w, usd, count }) => (
               <tr key={w.id}>
-                <td>{w.name}</td>
+                <td>{workspaceLabel(w)}</td>
                 <td className="num">{count}</td>
                 <td className="num">{money(usd)}</td>
               </tr>

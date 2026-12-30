@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Som e notificação quando um agente termina o turno ou precisa do usuário. Quem decide é o
 // que o daemon manda ao vivo pelo WebSocket; o histórico e o snapshot não tocam nada.
+import { workspaceLabel } from '../api/workspaceLabel'
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from '../api/connection'
 import type { ServerMessage } from '../api/generated/ServerMessage'
@@ -27,7 +28,7 @@ export function alertFor(before: ServerData, message: ServerMessage): Alert | nu
   const alert = (kind: Alert['kind'], what: string): Alert => ({
     kind,
     workspaceId: workspace.id,
-    title: workspace.name,
+    title: workspaceLabel(workspace),
     body: session.title ? `${what} · ${session.title}` : what,
   })
 

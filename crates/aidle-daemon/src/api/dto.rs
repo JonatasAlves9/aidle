@@ -223,6 +223,8 @@ pub struct WorkspaceDto {
     pub id: String,
     pub repository_id: String,
     pub name: String,
+    /// Rótulo para mostrar no lugar do `name`; vem da primeira mensagem de um workspace sem nome.
+    pub title: Option<String>,
     pub branch: String,
     pub base_branch: String,
     pub path: String,
@@ -245,6 +247,7 @@ impl From<Workspace> for WorkspaceDto {
             id: w.id,
             repository_id: w.repository_id,
             name: w.name,
+            title: w.title,
             branch: w.branch,
             base_branch: w.base_branch,
             path: w.path,

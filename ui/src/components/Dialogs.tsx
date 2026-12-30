@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { workspaceLabel } from '../api/workspaceLabel'
 import { useState } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { FolderOpen } from 'lucide-react'
@@ -167,7 +168,7 @@ function Archive({ workspaceId }: { workspaceId: string }) {
   const verb = complete ? 'Finish' : 'Archive'
   const doing = complete ? 'Finishing…' : 'Archiving…'
   return (
-    <Modal title={`${verb} ${workspace.name}?`} onSubmit={() => run(() => actions.archiveWorkspace(workspaceId, dirty))}>
+    <Modal title={`${verb} ${workspaceLabel(workspace)}?`} onSubmit={() => run(() => actions.archiveWorkspace(workspaceId, dirty))}>
       <p className="muted" style={{ marginTop: 4 }}>
         Removes the worktree and the conversations from Aidle. Session names, tokens and cost stay in Finished. The
         branch <code>{workspace.branch}</code> is kept, with its commits.

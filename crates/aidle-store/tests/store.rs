@@ -22,6 +22,7 @@ fn workspace(store: &Store, repo: &Repository, name: &str) -> Workspace {
             base_branch: "main".into(),
             path: format!("{}/ws/{name}", repo.path),
             port_base: None,
+            title_pending: false,
         })
         .unwrap()
 }
@@ -179,6 +180,7 @@ fn workspace_nome_unico_por_repositorio() {
         base_branch: "main".into(),
         path: "/tmp/outro".into(),
         port_base: None,
+        title_pending: false,
     });
     assert!(matches!(dup, Err(StoreError::Conflict(_))));
 }

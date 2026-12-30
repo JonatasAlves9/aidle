@@ -162,6 +162,9 @@ pub struct Workspace {
     pub id: String,
     pub repository_id: String,
     pub name: String,
+    /// Rótulo para mostrar no lugar do `name` (que é pasta e branch). Nasce da primeira mensagem
+    /// quando o nome foi gerado automaticamente.
+    pub title: Option<String>,
     pub branch: String,
     pub base_branch: String,
     pub path: String,
@@ -197,6 +200,8 @@ pub struct NewWorkspace {
     pub base_branch: String,
     pub path: String,
     pub port_base: Option<i64>,
+    /// O nome foi gerado: o título sai da primeira mensagem.
+    pub title_pending: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
