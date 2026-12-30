@@ -69,6 +69,41 @@ fn slug(s: &str) -> String {
     if t.is_empty() { "repo".into() } else { t }
 }
 
+const MAX_TITLE: usize = 48;
+
+/// Título curto a partir da primeira mensagem: as primeiras palavras da primeira linha com texto,
+/// sem marcação de markdown, cortadas numa fronteira de palavra.
+pub(crate) fn title_from_message(text: &str) -> Option<String> {
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("```"))?;
+    let clean: String = line
+        .chars()
+        .filter(|c| !matches!(c, '`' | '*' | '_' | '#' | '>' | '[' | ']'))
+        .collect();
+    let words: Vec<&str> = clean.split_whitespace().collect();
+    if words.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    for w in &words {
+        let extra = if out.is_empty() { 0 } else { 1 };
+        if out.chars().count() + extra + w.chars().count() > MAX_TITLE {
+            if out.is_empty() {
+                out = w.chars().take(MAX_TITLE).collect();
+            }
+            out.push('…');
+            return Some(out);
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(w);
+    }
+    Some(out)
+}
+
 fn nonempty(s: &Option<String>) -> Option<&str> {
     s.as_deref().map(str::trim).filter(|s| !s.is_empty())
 }
@@ -121,6 +156,7 @@ impl Core {
             .await?
         };
 
+        let title_pending = nonempty(&req.name).is_none();
         let name = match nonempty(&req.name) {
             Some(n) => n.to_string(),
             None => generate_name(|n| existing.iter().any(|w| w.name == n)),
@@ -172,11 +208,28 @@ impl Core {
             base_branch: base,
             path: path.to_string_lossy().into_owned(),
             port_base,
+            title_pending,
         };
         let ws = self.db(move |s| s.create_workspace(new)).await?;
         self.bus.publish(ServerEvent::WorkspaceUpdated(ws.clone()));
         self.spawn_provision(ws.id.clone());
         Ok(ws)
+    }
+
+    /// Primeira mensagem de um workspace de nome automático: vira o título dele na sidebar.
+    pub(crate) async fn title_workspace_from_message(&self, workspace_id: &str, text: &str) {
+        let Some(title) = title_from_message(text) else {
+            return;
+        };
+        let id = workspace_id.to_string();
+        match self
+            .db(move |s| s.set_workspace_title_if_pending(&id, &title))
+            .await
+        {
+            Ok(Some(ws)) => self.bus.publish(ServerEvent::WorkspaceUpdated(ws)),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(workspace = %workspace_id, "não deu para titular: {e}"),
+        }
     }
 
     /// Retoma a criação do passo que falhou.
@@ -494,5 +547,33 @@ impl Core {
             self.bus.publish(ServerEvent::WorkspaceUpdated(failed));
         }
         Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::title_from_message;
+
+    #[test]
+    fn takes_first_words() {
+        assert_eq!(
+            title_from_message("  Fix the login redirect\nmore details").as_deref(),
+            Some("Fix the login redirect")
+        );
+    }
+
+    #[test]
+    fn strips_markdown_and_cuts_on_word() {
+        let t = title_from_message(
+            "## Please refactor the `session` store so that titles are generated automatically",
+        )
+        .unwrap();
+        assert!(t.ends_with('…') && t.chars().count() <= 49, "{t}");
+        assert!(!t.contains('`') && !t.contains('#'));
+    }
+
+    #[test]
+    fn empty_gives_none() {
+        assert_eq!(title_from_message("  \n "), None);
     }
 }

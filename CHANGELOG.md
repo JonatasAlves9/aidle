@@ -15,6 +15,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 - Files Claude saves to `.context/` show up as cards in the chat, can be opened and downloaded to your Downloads folder; new sessions tell Claude to save them there
 - A dot in the sidebar marks a workspace whose agent finished while you were not looking, until you open it
 - The sidebar lists workspaces by status or by folder (one at a time), with "Needs you" on top, Done collapsed, and repository filters you can combine
+- A workspace created without a name takes its title from the first words of your first message, so it is easy to tell apart from `ws-xxxxxx`; the folder and branch keep the generated name
 
 ### Changed
 - Routines set to "Do it on its own" run in automatic permission mode instead of stopping to ask about commands

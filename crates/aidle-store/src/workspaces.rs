@@ -8,7 +8,7 @@ use crate::{
 
 const SELECT: &str = "SELECT w.id, repository_id, name, branch, base_branch, path, status, \
      w.state, port_base, setup_step, failed_step, failure_reason, created_at, archived_at, \
-     p.number, p.url, p.state, section_id \
+     p.number, p.url, p.state, section_id, title \
      FROM workspaces w LEFT JOIN pull_request_links p ON p.id = \
      (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id AND NOT unlinked)";
 
@@ -22,6 +22,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
         path: r.get(5)?,
         status: parse_col(6, &r.get::<_, String>(6)?)?,
         section_id: r.get(17)?,
+        title: r.get(18)?,
         state: parse_col(7, &r.get::<_, String>(7)?)?,
         port_base: r.get(8)?,
         setup_step: r.get(9)?,
@@ -72,7 +73,7 @@ impl Store {
         let conn = self.lock();
         conn.execute(
             "INSERT INTO workspaces (id, repository_id, name, branch, base_branch, path, \
-             port_base, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+             port_base, title_pending, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 id,
                 new.repository_id,
@@ -81,6 +82,7 @@ impl Store {
                 new.base_branch,
                 new.path,
                 new.port_base,
+                new.title_pending,
                 now_ms()
             ],
         )?;
@@ -143,6 +145,24 @@ impl Store {
             "UPDATE workspaces SET status = ?2 WHERE id = ?1",
             &[&id, &status.as_str()],
         )
+    }
+
+    /// Dá o título a um workspace de nome automático que ainda não tem um. `None` quando não havia
+    /// o que fazer (o usuário nomeou, ou o título já saiu).
+    pub fn set_workspace_title_if_pending(
+        &self,
+        id: &str,
+        title: &str,
+    ) -> Result<Option<Workspace>> {
+        let conn = self.lock();
+        let changed = conn.execute(
+            "UPDATE workspaces SET title = ?2, title_pending = 0 WHERE id = ?1 AND title_pending = 1",
+            params![id, title],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        fetch(&conn, id).map(Some)
     }
 
     pub fn set_workspace_section(&self, id: &str, section: Option<&str>) -> Result<Workspace> {

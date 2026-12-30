@@ -346,6 +346,7 @@ async fn reconciliacao_marca_criacoes_interrompidas_como_falhas() {
                 base_branch: "main".into(),
                 path: "/tmp/nao-importa".into(),
                 port_base: None,
+                title_pending: false,
             })?;
             s.mark_workspace_step(&w.id, 1)
         })
@@ -387,6 +388,7 @@ async fn retomada_aproveita_worktree_criado_antes_do_crash() {
                 base_branch: "main".into(),
                 path: p,
                 port_base: None,
+                title_pending: false,
             })
         })
         .await

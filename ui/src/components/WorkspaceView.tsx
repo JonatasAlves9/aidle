@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { workspaceLabel } from '../api/workspaceLabel'
 import { useEffect } from 'react'
 import {
   Archive,
@@ -126,7 +127,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
           <TitleBar>
             {!state.panels.left && <NavControls />}
             <h1 className="ws-title" title={workspace.name}>
-              {workspace.name}
+              {workspaceLabel(workspace)}
             </h1>
             <span className="ws-meta">
               {repoName(state.repositories, workspace.repositoryId)}
