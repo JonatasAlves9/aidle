@@ -119,7 +119,7 @@ The background check is frugal with `gh`: only ready, non-archived workspaces wi
 A prompt with a schedule (local `HH:MM` and weekdays, 0 = Monday). Each run creates an ordinary workspace (`<routine>-MMDD-HHMM`) and session and sends the prompt; confirming means replying in the chat. Without a repository, the workspace comes from an empty repository at `<data>/Routines`, registered as `Routines` on first use. A repository used by a routine cannot be removed (`409`).
 
 - **Scheduler:** checks the clock every 20 s. Anything due while the computer was off or asleep runs **once** when the daemon looks again, flagged `late`. The daemon must be running.
-- **Modes:** `confirm` uses the `ask` permission and instructs the agent to only read, propose and wait; `auto` uses `accept-edits`. The waiting in `confirm` is an instruction: whatever your Claude Code settings already allow will not ask for permission.
+- **Modes:** `confirm` uses the `ask` permission and instructs the agent to only read, propose and wait; `auto` uses the `auto` permission mode, so the run never waits for a permission. The waiting in `confirm` is an instruction: whatever your Claude Code settings already allow will not ask for permission.
 - **Always allow:** in a routine conversation the rule is also saved on the routine and passed to future runs (`--settings`).
 - **Nothing to do:** if the first turn's reply ends with `[nothing-to-do]` and no file changed, the workspace is archived, the branch deleted and the reply kept in the routine history.
 - **Overlap:** while the previous run is working or waiting for a permission, the next one does not start and the reason is recorded in the history.

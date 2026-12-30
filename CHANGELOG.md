@@ -5,6 +5,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Added
+- Finished shows filters (period, outcome, repository, search), a day-by-day activity heat map, charts over time and cost by model and repository, and a skeleton while loading
 - Sidebar sections to group workspaces, with drag and drop and collapsible groups
 - `aidle.json` in the repository overrides scripts and copied files, after you approve it
 - Autocomplete in the message field: `/` for Claude Code commands and skills, `@` for worktree files and agents
@@ -13,6 +14,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 - Messages written while Claude is working wait in a queue and go out in order; "Send now" interrupts the current turn and sends one first
 
 ### Changed
+- Routines set to "Do it on its own" run in automatic permission mode instead of stopping to ask about commands
 - A turn in progress now survives a daemon restart
 - MCP status and account limits show before the first turn; context and limits update during a turn
 - The message field grows as you type

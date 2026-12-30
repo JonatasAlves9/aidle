@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Atividades finalizadas: a lista por dia e o resumo de uma, que também é a tela de sucesso.
 // O worktree e a conversa já saíram; o que aparece aqui são as métricas.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, CircleCheckBig, Plus } from 'lucide-react'
 import { api } from '../api/client'
 import type { WorkspaceHistoryDto } from '../api/generated/WorkspaceHistoryDto'
 import { useStore } from '../state/ctx'
 import { date, duration, message, modelLabel, money, NEW_SESSION, plural, tokens } from '../state/format'
 import { finished, merged, totals } from '../state/history'
+import { DEFAULT_FILTERS, type Filters, heatmap, inRange, matches, type Metric, byModel, byRepository, series } from '../state/stats'
 import { Fireworks } from './Fireworks'
+import { BarChart, Breakdown, FinishedSkeleton, Heatmap, Segmented } from './FinishedCharts'
 
 type Entry = WorkspaceHistoryDto
 
@@ -116,11 +118,46 @@ function Detail({ entry, celebrate }: { entry: Entry; celebrate: boolean }) {
   )
 }
 
+const RANGES = [
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
+  { value: 'all', label: 'All time' },
+] as const
+
+const OUTCOMES = [
+  { value: 'all', label: 'All' },
+  { value: 'merged', label: 'Merged' },
+  { value: 'done', label: 'Done' },
+  { value: 'archived', label: 'Archived' },
+] as const
+
+const METRICS = [
+  { value: 'count', label: 'Workspaces' },
+  { value: 'cost', label: 'Cost' },
+  { value: 'tokens', label: 'Tokens' },
+] as const
+
 function List({ entries }: { entries: Entry[] }) {
   const { actions } = useStore()
-  const all = totals(entries.flatMap((e) => e.sessions))
-  const days = new Map<string, Entry[]>()
-  for (const e of entries) days.set(date(e.finishedAt), [...(days.get(date(e.finishedAt)) ?? []), e])
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
+  const [metric, setMetric] = useState<Metric>('count')
+  const [now] = useState(() => Date.now())
+  const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
+
+  const repositories = useMemo(() => [...new Set(entries.map((e) => e.repositoryName))].sort(), [entries])
+  // o mapa de calor tem seu próprio recorte de 26 semanas: só os outros filtros valem nele
+  const scoped = useMemo(() => entries.filter((e) => matches(e, filters)), [entries, filters])
+  const shown = useMemo(() => scoped.filter((e) => inRange(e, filters.range, now)), [scoped, filters.range, now])
+  const all = totals(shown.flatMap((e) => e.sessions))
+  const heat = useMemo(() => heatmap(scoped, metric, now), [scoped, metric, now])
+  const bars = useMemo(() => series(shown, filters.range, metric, now), [shown, filters.range, metric, now])
+  const days = useMemo(() => {
+    const map = new Map<string, Entry[]>()
+    for (const e of shown) map.set(date(e.finishedAt), [...(map.get(date(e.finishedAt)) ?? []), e])
+    return [...map]
+  }, [shown])
+  const filtered = filters.outcome !== 'all' || filters.repository !== '' || filters.query !== ''
 
   return (
     <div className="canvas">
@@ -131,15 +168,90 @@ function List({ entries }: { entries: Entry[] }) {
         </div>
       </div>
 
+      <div className="filters">
+        <Segmented label="Period" value={filters.range} options={RANGES} onChange={(range) => set({ range })} />
+        <Segmented label="Outcome" value={filters.outcome} options={OUTCOMES} onChange={(outcome) => set({ outcome })} />
+        {repositories.length > 1 && (
+          <select
+            aria-label="Repository"
+            value={filters.repository}
+            onChange={(e) => set({ repository: e.target.value })}
+          >
+            <option value="">All repositories</option>
+            {repositories.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        )}
+        <input
+          type="search"
+          aria-label="Search"
+          placeholder="Search workspaces and sessions"
+          value={filters.query}
+          onChange={(e) => set({ query: e.target.value })}
+        />
+      </div>
+
       <section className="card kpis" aria-label="Summary">
-        <Kpi label="Merged" value={entries.filter(merged).length} />
-        <Kpi label="Sessions" value={entries.reduce((n, e) => n + e.sessions.length, 0)} />
+        <Kpi label="Finished" value={shown.length} title={plural(shown.filter(merged).length, 'merged workspace')} />
+        <Kpi label="Sessions" value={shown.reduce((n, e) => n + e.sessions.length, 0)} />
         <Kpi label="Tokens" value={tokens(all.tokens)} title={breakdown(all)} />
         <Kpi label="Cost" value={money(all.cost)} unit="USD" />
       </section>
 
+      <section className="card" aria-labelledby="activity-h">
+        <div className="card-head">
+          <h2 id="activity-h">Activity</h2>
+          <Segmented label="Measure" value={metric} options={METRICS} onChange={setMetric} />
+        </div>
+        <div className="chart-pad">
+          <Heatmap weeks={heat.weeks} metric={metric} />
+        </div>
+      </section>
+
+      <div className="chart-grid">
+        <section className="card" aria-labelledby="over-time-h">
+          <div className="card-head">
+            <h2 id="over-time-h">{METRICS.find((m) => m.value === metric)?.label} over time</h2>
+          </div>
+          <div className="chart-pad">
+            <BarChart bars={bars} metric={metric} />
+          </div>
+        </section>
+        <section className="card" aria-labelledby="models-h">
+          <div className="card-head">
+            <h2 id="models-h">Cost by model</h2>
+          </div>
+          <div className="chart-pad">
+            <Breakdown slices={byModel(shown)} empty="No agent ran in this period." />
+          </div>
+        </section>
+        {repositories.length > 1 && (
+          <section className="card" aria-labelledby="repos-h">
+            <div className="card-head">
+              <h2 id="repos-h">Cost by repository</h2>
+            </div>
+            <div className="chart-pad">
+              <Breakdown slices={byRepository(shown)} empty="Nothing in this period." />
+            </div>
+          </section>
+        )}
+      </div>
+
       {entries.length === 0 && <p className="empty-line">Nothing finished yet. Merged workspaces end up here.</p>}
-      {[...days].map(([day, list]) => (
+      {entries.length > 0 && shown.length === 0 && (
+        <p className="empty-line">
+          Nothing matches these filters.{' '}
+          {filtered && (
+            <button type="button" className="link" onClick={() => setFilters({ ...DEFAULT_FILTERS, range: filters.range })}>
+              Clear filters
+            </button>
+          )}
+        </p>
+      )}
+      {days.map(([day, list]) => (
         <section className="card" key={day} aria-label={day}>
           <div className="card-head">
             <h2>{day}</h2>
@@ -189,9 +301,10 @@ export function FinishedView({ id, celebrate = false }: { id?: string; celebrate
   const entry = entries?.find((e) => e.workspaceId === id)
   if (entry) return <Detail key={entry.workspaceId} entry={entry} celebrate={celebrate} />
   if (entries && !id) return <List entries={entries} />
+  if (!error && !entries) return <FinishedSkeleton />
   return (
     <div className="canvas">
-      <p className="muted">{error ?? (entries ? 'This workspace is not in the history.' : 'Loading…')}</p>
+      <p className="muted">{error ?? 'This workspace is not in the history.'}</p>
     </div>
   )
 }

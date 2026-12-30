@@ -18,7 +18,7 @@ const MODES = [
   {
     value: 'auto',
     label: 'Do it on its own',
-    hint: 'File edits are accepted. Other commands still ask until you always allow them.',
+    hint: 'Runs in automatic permission mode, so it never stops to ask for permission.',
   },
 ] as const
 

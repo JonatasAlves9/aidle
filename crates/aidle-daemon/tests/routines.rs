@@ -130,7 +130,7 @@ async fn a_sessao_leva_as_instrucoes_do_modo() {
     e.core.run_routine(&r.id).await.unwrap();
     let run = wait_turn(&e, &r.id, None).await;
     let args = reply(&e, &run).await;
-    assert!(args.contains("--permission-mode acceptEdits"), "{args}");
+    assert!(args.contains("--permission-mode auto"), "{args}");
     assert!(args.contains("Carry out the task"), "{args}");
     assert!(
         args.contains(r#"{"permissions":{"allow":["Bash(gh pr list:*)"]}}"#),

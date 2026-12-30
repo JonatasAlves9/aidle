@@ -372,7 +372,7 @@ impl Core {
                 effort: None,
                 permission_mode: Some(match routine.mode {
                     RoutineMode::Confirm => PermissionMode::Ask,
-                    RoutineMode::Auto => PermissionMode::AcceptEdits,
+                    RoutineMode::Auto => PermissionMode::Auto,
                 }),
                 title: Some(routine.name.clone()),
             })
