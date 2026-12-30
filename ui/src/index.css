@@ -5298,3 +5298,10 @@ body.is-resizing {
 .artifact-dl:focus-visible {
   opacity: 1;
 }
+
+.artifact-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
