@@ -21,6 +21,12 @@ export type Settings = {
   previewTabs: boolean
   /** Vazio: o primeiro editor instalado. */
   editor: string
+  /** Cor de destaque (#rrggbb). Vazio: a do tema. */
+  accent: string
+  /** Sidebars de vidro (só no app, no macOS). */
+  glass: boolean
+  /** Quanto da cor da sidebar fica sólida sobre o vidro, de 0.2 a 1. */
+  glassTint: number
 }
 
 export const defaultSettings = (): Settings => ({
@@ -35,6 +41,9 @@ export const defaultSettings = (): Settings => ({
   attentionSound: 'knock',
   previewTabs: true,
   editor: '',
+  accent: '',
+  glass: false,
+  glassTint: 0.55,
 })
 
 // "v2": o protótipo guardava nomes de modelo que o daemon não aceita.
