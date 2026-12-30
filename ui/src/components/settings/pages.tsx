@@ -4,6 +4,7 @@ import { Volume2 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useStore } from '../../state/ctx'
 import { notify, play } from '../../state/alerts'
+import { ACCENTS, glassAvailable } from '../../state/appearance'
 import { sessionsOf, totalCost } from '../../state/derive'
 import { defaultEditor, useEditors } from '../../state/editors'
 import { EFFORTS, message, MODELS, MODES, modelLabel, money } from '../../state/format'
@@ -116,6 +117,47 @@ export function Appearance() {
           ]}
         />
       </Row>
+      <Row title="Accent color" desc="Highlights the selected tab, the active item and the focus ring.">
+        <div className="swatches" role="group" aria-label="Accent color">
+          {ACCENTS.map((a) => (
+            <button
+              key={a.value}
+              className="swatch"
+              style={a.value ? { background: a.value } : undefined}
+              data-default={!a.value}
+              aria-pressed={s.accent === a.value}
+              aria-label={a.label}
+              title={a.label}
+              onClick={() => set({ accent: a.value })}
+            />
+          ))}
+          <label className="swatch swatch--custom" data-active={!!s.accent && !ACCENTS.some((a) => a.value === s.accent)} title="Custom color">
+            <span className="sr-only">Custom accent color</span>
+            <input type="color" value={s.accent || '#4cb8d4'} onChange={(e) => set({ accent: e.target.value })} />
+          </label>
+        </div>
+      </Row>
+      {glassAvailable && (
+        <>
+          <Row title="Glass sidebars" desc="Lets the desktop show through the sidebars (Liquid Glass on macOS 26, blur on older versions).">
+            <Toggle label="Glass sidebars" checked={s.glass} onChange={(v) => set({ glass: v })} />
+          </Row>
+          {s.glass && (
+            <Row title="Glass opacity" desc="Lower is more transparent.">
+              <input
+                className="slider"
+                type="range"
+                min={0.2}
+                max={1}
+                step={0.05}
+                value={s.glassTint}
+                aria-label="Glass opacity"
+                onChange={(e) => set({ glassTint: Number(e.target.value) })}
+              />
+            </Row>
+          )}
+        </>
+      )}
       <Row title="Reduce motion" desc="Turn off transitions and spinners.">
         <Toggle label="Reduce motion" checked={s.reduceMotion} onChange={(v) => set({ reduceMotion: v })} />
       </Row>

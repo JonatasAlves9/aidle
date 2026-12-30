@@ -29,6 +29,7 @@ import {
 } from './server'
 import { sessionsOf } from './derive'
 import { prRequest, type PrAsk } from './prRequest'
+import { applyAppearance } from './appearance'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { startSync } from './sync'
 
@@ -332,6 +333,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saveSettings(state.settings)
     document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduced' : 'full'
   }, [state.settings])
+
+  const { accent, glass, glassTint } = state.settings
+  useEffect(() => applyAppearance({ accent, glass, glassTint }), [accent, glass, glassTint])
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme

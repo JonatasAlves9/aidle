@@ -5129,3 +5129,68 @@ body.is-resizing {
 .file-scroll:focus {
   outline: none;
 }
+
+/* ── Cor de destaque e vidro ───────────────────────────────────────────────────────── */
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.swatch[data-default='true'] {
+  background: conic-gradient(#4cb8d4 0 50%, #0b7895 0);
+}
+
+.swatch[aria-pressed='true'],
+.swatch--custom[data-active='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.swatch--custom {
+  overflow: hidden;
+  background: conic-gradient(#ee7480, #e5c76b, #8ccf7e, #5cc8d8, #6cb0f5, #c49bf5, #ee7480);
+}
+
+.swatch--custom input {
+  position: absolute;
+  inset: -4px;
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.slider {
+  width: 160px;
+  accent-color: var(--accent);
+}
+
+/* Vidro: a janela do app é transparente e o sistema desenha o material atrás. Só as
+   sidebars deixam o vidro passar; o conteúdo central segue sólido. */
+:root[data-glass='on'],
+:root[data-glass='on'] body,
+:root[data-glass='on'] #root {
+  background: transparent;
+}
+
+:root[data-glass='on'] .sidebar,
+:root[data-glass='on'] .right-pane {
+  background: color-mix(in srgb, var(--ground) calc(var(--glass-tint, 0.55) * 100%), transparent);
+}
+
+:root[data-glass='on'] .ws-main,
+:root[data-glass='on'] .main > :not(.ws) {
+  background: var(--ground);
+}
