@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Um arquivo do worktree numa aba, ao lado das sessões.
-import { memo, useState } from 'react'
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { worktree } from '../api/client'
 import { highlight, languageOf } from '../state/highlight'
 import { useLoad, useWorktreeVersion } from '../state/useWorktree'
@@ -31,6 +31,21 @@ export function FileView({ workspaceId, path }: { workspaceId: string; path: str
   const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
   const renders = extension === 'md' || extension === 'html' || extension === 'htm'
   const [source, setSource] = useState(false)
+  const scroll = useRef<HTMLDivElement>(null)
+
+  // Foco no conteúdo ao abrir: ⌘A seleciona só o arquivo, não a página toda.
+  useEffect(() => {
+    scroll.current?.focus({ preventScroll: true })
+  }, [workspaceId, path, data, source])
+
+  const selectContent = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'a') return
+    const node = scroll.current
+    const selection = window.getSelection()
+    if (!node || !selection) return
+    event.preventDefault()
+    selection.selectAllChildren(node)
+  }
 
   const body = () => {
     if (error) return <p className="file-note">{error}</p>
@@ -59,7 +74,9 @@ export function FileView({ workspaceId, path }: { workspaceId: string; path: str
           </button>
         )}
       </div>
-      <div className="file-scroll">{body()}</div>
+      <div className="file-scroll" ref={scroll} tabIndex={0} onKeyDown={selectContent}>
+        {body()}
+      </div>
       {data?.truncated && data.encoding === 'utf8' && <p className="file-note">Showing only the first 400 KB.</p>}
     </div>
   )
