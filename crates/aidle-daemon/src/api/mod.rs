@@ -93,6 +93,10 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/workspaces/{id}/file", get(r::workspace_file))
         .route("/workspaces/{id}/artifacts", get(r::workspace_artifacts))
         .route(
+            "/workspaces/{id}/artifacts/export",
+            post(r::export_artifact),
+        )
+        .route(
             "/workspaces/{id}/attachments",
             post(r::add_attachment).layer(DefaultBodyLimit::max(crate::attachments::MAX_BYTES)),
         )

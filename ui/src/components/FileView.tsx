@@ -4,6 +4,8 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { worktree } from '../api/client'
 import { highlight, languageOf } from '../state/highlight'
 import { useLoad, useWorktreeVersion } from '../state/useWorktree'
+import { DownloadButton } from './ArtifactCard'
+import { isArtifactPath } from '../state/chat'
 import { Markdown } from './Markdown'
 
 /** HTML do agente: sem scripts (sandbox) e sem carregar nada de fora (CSP). */
@@ -73,6 +75,7 @@ export function FileView({ workspaceId, path }: { workspaceId: string; path: str
             {source ? 'Preview' : 'Source'}
           </button>
         )}
+        {isArtifactPath(path) && <DownloadButton workspaceId={workspaceId} path={path} />}
       </div>
       <div className="file-scroll" ref={scroll} tabIndex={0} onKeyDown={selectContent}>
         {body()}

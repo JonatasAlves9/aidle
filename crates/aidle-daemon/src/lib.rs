@@ -29,7 +29,7 @@ pub use config::Config;
 pub use core::Core;
 pub use editors::{EditorDto, OpenWorkspaceBody};
 pub use error::{CoreError, Result};
-pub use files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
+pub use files::{ArtifactDto, ChangeDto, ExportedDto, FileContentDto, FileDiffDto};
 pub use pr_watcher::PrCheckReport;
 pub use pull_requests::{
     CheckDto, CommitDto, ContinueOutcome, NewPullRequestRequest, PullRequestDto,

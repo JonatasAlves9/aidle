@@ -11,6 +11,7 @@ import type { WorkspaceHistoryDto } from './generated/WorkspaceHistoryDto'
 import type { AttachmentDto } from './generated/AttachmentDto'
 import type { ContinueResponse } from './generated/ContinueResponse'
 import type { ArtifactDto } from './generated/ArtifactDto'
+import type { ExportedDto } from './generated/ExportedDto'
 import type { ChangeDto } from './generated/ChangeDto'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
 import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
@@ -156,6 +157,9 @@ export const worktree = {
   files: (workspace: string) => request<string[]>('GET', `${ws(workspace)}/files`),
   file: (workspace: string, path: string) => request<FileContentDto>('GET', `${ws(workspace)}/file${at(path)}`),
   artifacts: (workspace: string) => request<ArtifactDto[]>('GET', `${ws(workspace)}/artifacts`),
+  /** Copia o artifact para a pasta Downloads. */
+  exportArtifact: (workspace: string, path: string) =>
+    request<ExportedDto>('POST', `${ws(workspace)}/artifacts/export${at(path)}`),
 }
 
 export const catalogs = {

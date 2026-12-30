@@ -48,6 +48,7 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `GET /workspaces/{id}/files` | | `string[]`: worktree files (git-ignored ones are left out) |
 | `GET /workspaces/{id}/file?path=` | | `FileContentDto`: text, base64 image, or just the size if binary |
 | `GET /workspaces/{id}/artifacts` | | `ArtifactDto[]`: what is in `.context/` (except attachments), newest first |
+| `POST /workspaces/{id}/artifacts/export?path=` | | `ExportedDto`: copies one `.context/` file to the Downloads folder (never overwrites: `name (1).ext`) and returns where it went |
 | `POST /workspaces/{id}/attachments?name=` | the file bytes (up to 10 MB) | `201 AttachmentDto`: the path under `.context/attachments/`, to cite in the message |
 | `GET /workspaces/{id}/pr` | | `PullRequestStatusDto`: the PR, what is left to commit and push, or `unavailable` with the reason |
 | `POST /workspaces/{id}/pr` | `{title, body?, draft?}` | `201`; commits pending work with the title, pushes and opens the PR |

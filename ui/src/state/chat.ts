@@ -24,6 +24,8 @@ export type ToolItem = {
   summary: string
   status: 'running' | 'done' | 'error' | 'denied'
   output?: string
+  /** Arquivo de `.context/` que a ferramenta gravou. */
+  file?: string
 }
 
 export type ChatItem =
@@ -41,6 +43,22 @@ const asString = (v: unknown): string => (typeof v === 'string' ? v : '')
 /** Caminhos dentro do worktree aparecem relativos a ele. No macOS o agente pode vê-lo em `/private`. */
 export const relative = (text: string, root: string): string =>
   text.replaceAll(`/private${root}/`, '').replaceAll(`${root}/`, '')
+
+/** `.context/` do usuário (anexos) não é artifact do agente. */
+export const isArtifactPath = (path: string) => path.startsWith('.context/') && !path.startsWith('.context/attachments/')
+
+/** O arquivo que um `Write` grava dentro de `.context/` (relativo ao worktree), se for esse o caso. */
+function writtenFile(tool: string, input: unknown, root: string): string | undefined {
+  if (tool !== 'Write') return undefined
+  const path = relative(asString(asObject(input).file_path), root)
+  return isArtifactPath(path) ? path : undefined
+}
+
+/** Caminhos de `.context/` citados num texto, na ordem, sem repetir. */
+export function mentionedPaths(text: string): string[] {
+  const found = text.match(/\.context\/[^\s`'"()<>[\]]+/g) ?? []
+  return [...new Set(found.map((p) => p.replace(/[.,;:!?]+$/, '')))]
+}
 
 export function summarize(input: unknown): string {
   const o = asObject(input)
@@ -107,6 +125,7 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
           name: asString(p.name),
           summary: relative(summarize(p.input), root),
           status: 'running',
+          file: writtenFile(asString(p.name), p.input, root),
         }
         tools.set(asString(p.toolUseId), tool)
         items.push(tool)

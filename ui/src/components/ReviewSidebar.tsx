@@ -118,6 +118,7 @@ export function ReviewSidebar({ workspace, session }: { workspace: Workspace; se
           {changes.error && <div className="empty-block">{changes.error}</div>}
           {tab === 'artifacts' && (
             <ArtifactsPanel
+              workspaceId={workspace.id}
               artifacts={artifacts.data ?? []}
               changes={files}
               onOpen={openFile}
