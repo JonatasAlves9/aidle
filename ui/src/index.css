@@ -4853,3 +4853,7 @@ body.is-resizing {
   background: var(--control);
   color: var(--text);
 }
+
+.file-scroll:focus {
+  outline: none;
+}
