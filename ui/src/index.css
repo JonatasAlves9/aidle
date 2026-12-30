@@ -4320,6 +4320,278 @@ button.history-row:hover {
   text-align: right;
 }
 
+/* ── Finished: filtros e gráficos ──────────────────────────────────────────────────── */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: var(--gap);
+}
+
+.filters select,
+.filters input[type='search'] {
+  height: 32px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+}
+
+.filters input[type='search'] {
+  flex: 1;
+  min-width: 200px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--raised);
+  border-radius: var(--radius-control);
+}
+
+.segmented button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.segmented button:hover {
+  color: var(--text);
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.card + .card,
+.chart-grid + .card {
+  margin-top: var(--gap);
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--gap);
+  margin: var(--gap) 0;
+}
+
+.chart-grid > .card {
+  margin-top: 0;
+}
+
+.chart-pad {
+  padding: 4px 20px 20px;
+}
+
+.heat {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.heat-days {
+  display: grid;
+  grid-template-rows: 16px repeat(7, 1fr);
+  gap: 3px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.heat-days span:nth-child(1) {
+  grid-row: 2;
+}
+
+.heat-days span:nth-child(2) {
+  grid-row: 4;
+}
+
+.heat-days span:nth-child(3) {
+  grid-row: 6;
+}
+
+.heat-body {
+  flex: 1;
+  min-width: calc(var(--weeks) * 15px);
+}
+
+.heat-months,
+.heat-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+  gap: 3px;
+}
+
+.heat-months {
+  height: 16px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.heat-months span {
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.heat-grid {
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+}
+
+.heat-cell {
+  display: block;
+  aspect-ratio: 1;
+  min-width: 10px;
+  border-radius: 2px;
+  background: var(--raised);
+}
+
+.heat-cell[data-future] {
+  background: transparent;
+}
+
+.heat-cell[data-level='1'] {
+  background: color-mix(in srgb, var(--accent) 28%, var(--raised));
+}
+
+.heat-cell[data-level='2'] {
+  background: color-mix(in srgb, var(--accent) 52%, var(--raised));
+}
+
+.heat-cell[data-level='3'] {
+  background: color-mix(in srgb, var(--accent) 76%, var(--raised));
+}
+
+.heat-cell[data-level='4'] {
+  background: var(--accent);
+}
+
+.heat-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 10px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.heat-legend .heat-cell {
+  width: 11px;
+  min-width: 0;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 150px;
+  padding-bottom: 18px;
+}
+
+.bar {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.bar-fill {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  background: color-mix(in srgb, var(--accent) 70%, var(--raised));
+  border-radius: 2px 2px 0 0;
+  transition: background 0.15s;
+}
+
+.bar:hover .bar-fill {
+  background: var(--accent);
+}
+
+.bar-label {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.breakdown {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.breakdown li {
+  display: grid;
+  grid-template-columns: minmax(70px, 120px) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 12px;
+}
+
+.breakdown .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.breakdown .track {
+  height: 8px;
+  background: var(--raised);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.breakdown .fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--accent);
+  border-radius: 4px;
+}
+
+.skeleton {
+  border-radius: var(--radius-card);
+  background: linear-gradient(90deg, var(--raised) 25%, var(--hover) 50%, var(--raised) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-card .skeleton {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
 /* ── Barra de título ───────────────────────────────────────────────────────────────── */
 :root {
   --titlebar-h: 44px;
