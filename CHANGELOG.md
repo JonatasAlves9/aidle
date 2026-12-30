@@ -12,6 +12,9 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 - Add and remove MCP servers from the message field
 - Arrow up on an empty field brings back messages already sent
 - Messages written while Claude is working wait in a queue and go out in order; "Send now" interrupts the current turn and sends one first
+- Files Claude saves to `.context/` show up as cards in the chat, can be opened and downloaded to your Downloads folder; new sessions tell Claude to save them there
+- A dot in the sidebar marks a workspace whose agent finished while you were not looking, until you open it
+- The sidebar lists workspaces by status or by folder (one at a time), with "Needs you" on top, Done collapsed, and repository filters you can combine
 
 ### Changed
 - Routines set to "Do it on its own" run in automatic permission mode instead of stopping to ask about commands

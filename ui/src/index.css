@@ -227,29 +227,31 @@ svg.icon {
 
 .scope {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--control-height);
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 0 12px 8px;
-  padding: 0 12px;
+}
+
+.chip {
+  max-width: 100%;
+  padding: 3px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border: 1px solid var(--control);
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   color: var(--muted);
+  font-size: var(--fs-small);
 }
 
-.scope select {
-  flex: 1;
-  min-width: 0;
-  appearance: none;
-  background: none;
-  border: 0;
+.chip:hover {
   color: var(--text);
-  cursor: pointer;
 }
 
-.scope select option {
-  background: var(--surface);
+.chip[aria-pressed='true'] {
   color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .sidebar-scroll {
@@ -349,19 +351,6 @@ svg.icon {
   border-radius: var(--radius-card);
 }
 
-/* As pastas do usuário ficam num fundo translúcido, cada uma com a sua cor. */
-.section-box {
-  margin: 4px 0 8px;
-  padding: 2px 6px 6px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
-}
-
-.section-box .group-label {
-  margin: 8px 4px 2px;
-}
-
 .side-group[data-folder] {
   --folder-tint: color-mix(in srgb, var(--folder) 14%, transparent);
 }
@@ -382,24 +371,14 @@ svg.icon {
   outline-color: var(--folder);
 }
 
-.side-group[data-over='true'],
-.drop-out:hover {
+.side-group[data-over='true'] {
   outline: 1px dashed var(--accent);
 }
 
-.group-empty,
-.drop-out {
+.group-empty {
   padding: 6px 10px;
   color: var(--faint);
   font-size: var(--fs-small);
-}
-
-.drop-out {
-  margin-top: 12px;
-  padding: 14px 10px;
-  border: 1px dashed var(--control);
-  border-radius: var(--radius-card);
-  text-align: center;
 }
 
 .ws-row {
@@ -505,6 +484,9 @@ svg.icon {
 .ws-item .ws-state {
   grid-row: 1;
   grid-column: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--fs-small);
   color: var(--faint);
 }
@@ -5193,4 +5175,133 @@ body.is-resizing {
 :root[data-glass='on'] .ws-main,
 :root[data-glass='on'] .main > :not(.ws) {
   background: var(--ground);
+}
+
+/* Seletor Status | Folders no cabeçalho da lista. */
+.group-switch {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.group-switch button {
+  padding: 1px 10px;
+  border-radius: 999px;
+  color: var(--faint);
+  font-size: var(--fs-small);
+}
+
+.group-switch button[aria-pressed='true'] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.side-group[data-attention] > .group-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Terminou e ainda não foi aberto: ponto na cor de destaque e nome mais forte. */
+.ws-unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.ws-item[data-unread] .ws-name {
+  font-weight: 650;
+}
+
+/* Arquivo do agente no chat. */
+.chat-artifact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 6px 8px 6px 6px;
+  max-width: 460px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.chat-artifact:hover {
+  border-color: var(--control);
+}
+
+.chat-artifact-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+}
+
+.chat-artifact-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--ground);
+}
+
+.chat-artifact-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chat-artifact-text {
+  display: grid;
+  min-width: 0;
+}
+
+.chat-artifact-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.chat-artifact-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.artifact-item {
+  position: relative;
+}
+
+.artifact-dl {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  opacity: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.artifact-item:hover .artifact-dl,
+.artifact-dl:focus-visible {
+  opacity: 1;
+}
+
+.artifact-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
 }

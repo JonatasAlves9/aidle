@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleAlert, LoaderCircle, Paperclip, X } from 'lucide-react'
-import { buildChat, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
+import { buildChat, isArtifactPath, mentionedPaths, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
 import type { PermissionBody } from '../api/generated/PermissionBody'
 import { splitAttachments } from '../state/attachments'
 import { useStore } from '../state/ctx'
 import type { Session, Workspace } from '../types'
 import { Markdown } from './Markdown'
+import { ArtifactCard } from './ArtifactCard'
+import { worktree } from '../api/client'
+import { useLoad, useWorktreeVersion } from '../state/useWorktree'
 import { QuestionForm, type Question } from './QuestionForm'
 
 /** O que o usuário digitou fica como está; só o código é destacado. */
@@ -220,10 +223,15 @@ export function Transcript({ session, workspace }: { session: Session | undefine
     [events, live, session, workspace.path],
   )
 
+  // Arquivos que o agente guardou: só viram cartão no chat os que existem de fato.
+  const [version] = useWorktreeVersion(workspace.id)
+  const { data: artifacts } = useLoad(`${workspace.id}/artifacts`, version, () => worktree.artifacts(workspace.id))
+  const known = useMemo(() => new Map(artifacts?.map((a) => [a.path, a.size])), [artifacts])
+
   useEffect(() => {
     const el = ref.current
     if (el && follow.current) el.scrollTop = el.scrollHeight
-  }, [items])
+  }, [items, known])
 
   if (loading)
     return (
@@ -252,6 +260,7 @@ export function Transcript({ session, workspace }: { session: Session | undefine
     )
   }
 
+  const shown = new Set<string>()
   return (
     <div
       className="transcript"
@@ -264,6 +273,12 @@ export function Transcript({ session, workspace }: { session: Session | undefine
       }}
     >
       {items.map((item) => {
+        // Cada arquivo aparece uma vez, onde foi criado ou citado primeiro.
+        const card = (path: string) => {
+          if (shown.has(path)) return null
+          shown.add(path)
+          return <ArtifactCard key={path} workspaceId={workspace.id} path={path} size={known.get(path)} />
+        }
         switch (item.kind) {
           case 'user':
             return <UserMessage key={item.id} message={item.text} workspaceId={workspace.id} />
@@ -271,6 +286,10 @@ export function Transcript({ session, workspace }: { session: Session | undefine
             return (
               <div className="msg-assistant md" data-streaming={item.streaming} key={item.id}>
                 <Markdown text={item.text} />
+                {!item.streaming &&
+                  mentionedPaths(item.text)
+                    .filter((p) => isArtifactPath(p) && known.has(p))
+                    .map(card)}
               </div>
             )
           case 'note':
@@ -280,7 +299,12 @@ export function Transcript({ session, workspace }: { session: Session | undefine
               </p>
             )
           case 'tool':
-            return <Tool key={item.id} item={item} />
+            return (
+              <div key={item.id}>
+                <Tool item={item} />
+                {item.status === 'done' && item.file && card(item.file)}
+              </div>
+            )
           case 'permission':
             return <Permission key={item.id} item={item} sessionId={session!.id} root={workspace.path} />
         }

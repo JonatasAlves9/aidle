@@ -73,6 +73,14 @@ pub struct ArtifactDto {
     pub modified_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ExportedDto {
+    /// Caminho absoluto da cópia.
+    pub saved_to: String,
+}
+
 fn image_mime(path: &str) -> Option<&'static str> {
     let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
     Some(match ext.as_str() {
@@ -146,6 +154,51 @@ fn read(root: &Path, path: &str) -> Result<FileContentDto> {
         truncated,
         size,
     })
+}
+
+/// Copia um artifact para `dest`, sem sobrescrever nada: no conflito, vira `nome (1).ext`.
+fn export(root: &Path, path: &str, dest: &Path) -> Result<ExportedDto> {
+    let missing = || CoreError::NotFound(format!("file not found: {path}"));
+    if !is_safe_relative(path) || !path.starts_with(".context/") {
+        return Err(CoreError::Invalid(format!("not an artifact: {path}")));
+    }
+    let root = root.canonicalize().map_err(|_| missing())?;
+    let file = root.join(path).canonicalize().map_err(|_| missing())?;
+    // Só o que está em `.context/`, depois de resolver os links.
+    if !file.starts_with(root.join(ARTIFACTS_DIR)) || !file.is_file() {
+        return Err(CoreError::Invalid(format!("not an artifact: {path}")));
+    }
+    std::fs::create_dir_all(dest).map_err(|e| CoreError::Internal(e.to_string()))?;
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or_else(missing)?;
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.clone(), String::new()),
+    };
+    for n in 0..1000 {
+        let candidate = if n == 0 {
+            name.clone()
+        } else {
+            format!("{stem} ({n}){ext}")
+        };
+        let target = dest.join(&candidate);
+        // `create_new` falha se já existe: sem corrida entre dois downloads.
+        let Ok(mut out) = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        else {
+            continue;
+        };
+        let mut src = std::fs::File::open(&file).map_err(|_| missing())?;
+        std::io::copy(&mut src, &mut out).map_err(|e| CoreError::Internal(e.to_string()))?;
+        return Ok(ExportedDto {
+            saved_to: target.to_string_lossy().into_owned(),
+        });
+    }
+    Err(CoreError::Conflict("too many copies of this file".into()))
 }
 
 fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<ArtifactDto>) {
@@ -264,6 +317,17 @@ impl Core {
         blocking(move || read(&root, &file)).await?
     }
 
+    /// Copia um artifact para a pasta Downloads (ou `AIDLE_DOWNLOADS_DIR`).
+    pub async fn export_artifact(&self, id: &str, file: &str) -> Result<ExportedDto> {
+        let (_, root) = self.workspace_tree(id).await?;
+        let dest = std::env::var_os("AIDLE_DOWNLOADS_DIR")
+            .map(PathBuf::from)
+            .or_else(|| std::env::home_dir().map(|h| h.join("Downloads")))
+            .ok_or_else(|| CoreError::Internal("no home directory".into()))?;
+        let file = file.to_string();
+        blocking(move || export(&root, &file, &dest)).await?
+    }
+
     /// O que o agente guardou em `.context/`, do mais recente para o mais antigo.
     pub async fn workspace_artifacts(&self, id: &str) -> Result<Vec<ArtifactDto>> {
         let (_, root) = self.workspace_tree(id).await?;
@@ -281,5 +345,53 @@ impl Core {
             out
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exporta_so_o_que_esta_em_context_e_nunca_sobrescreve() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("wt");
+        let dest = tmp.path().join("Downloads");
+        std::fs::create_dir_all(root.join(".context")).unwrap();
+        std::fs::write(root.join(".context/grafico.png"), b"um").unwrap();
+        std::fs::write(root.join("segredo.txt"), b"nao").unwrap();
+
+        let first = export(&root, ".context/grafico.png", &dest).unwrap();
+        assert!(first.saved_to.ends_with("grafico.png"));
+        // o mesmo nome de novo não sobrescreve
+        std::fs::write(root.join(".context/grafico.png"), b"dois").unwrap();
+        let second = export(&root, ".context/grafico.png", &dest).unwrap();
+        assert!(
+            second.saved_to.ends_with("grafico (1).png"),
+            "{}",
+            second.saved_to
+        );
+        assert_eq!(std::fs::read(&first.saved_to).unwrap(), b"um");
+        assert_eq!(std::fs::read(&second.saved_to).unwrap(), b"dois");
+
+        // fora de `.context/`, fugindo da raiz ou inexistente
+        for bad in [
+            "segredo.txt",
+            "../x",
+            ".context/../segredo.txt",
+            "/etc/hosts",
+        ] {
+            assert!(export(&root, bad, &dest).is_err(), "{bad}");
+        }
+        assert!(matches!(
+            export(&root, ".context/nada.png", &dest),
+            Err(CoreError::NotFound(_))
+        ));
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("segredo.txt"), root.join(".context/atalho"))
+                .unwrap();
+            assert!(export(&root, ".context/atalho", &dest).is_err());
+        }
     }
 }

@@ -22,6 +22,14 @@ use crate::core::Core;
 use crate::error::{CoreError, Result};
 use crate::routines::system_prompt;
 
+/// Diz ao agente onde guardar o que o usuário vai querer ver e baixar. O Aidle mostra esses
+/// arquivos no chat e no painel de artifacts.
+const ARTIFACTS_PROMPT: &str = "When you produce a file meant for the user (an image, a report, \
+    a page, a document, an export), save it under `.context/` in the working directory and \
+    mention its path, for example `.context/chart.png`. Aidle shows those files in the chat and \
+    lets the user open and download them; files saved anywhere else (such as /tmp) are not shown. \
+    Do not put them in the repository itself unless the user asks for that.";
+
 /// Quanto esperar um processo morrer ao cancelar, arquivar ou desligar.
 const KILL_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -278,7 +286,10 @@ impl Core {
                 spool: Some(self.spool_dir(id)),
                 resume: session.agent_session_id.clone(),
                 partial_messages: true,
-                system_prompt: routine.as_ref().map(|r| system_prompt(r.mode)),
+                system_prompt: Some(match routine.as_ref() {
+                    Some(r) => format!("{ARTIFACTS_PROMPT} {}", system_prompt(r.mode)),
+                    None => ARTIFACTS_PROMPT.to_string(),
+                }),
                 allowed_tools: routine.map(|r| r.allowed_rules).unwrap_or_default(),
             })?;
             let (tx, rx) = mpsc::unbounded_channel();

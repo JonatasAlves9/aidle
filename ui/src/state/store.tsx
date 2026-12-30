@@ -14,6 +14,7 @@ import type { RoutineDto } from '../api/generated/RoutineDto'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { DiffComment, PermissionMode, Theme, WorkspaceStatus } from '../types'
 import { alertFor, raise, unlockAlerts } from './alerts'
+import { markUnread } from './unread'
 import { withAttachments } from './attachments'
 import { Ctx } from './ctx'
 import { message, titleFrom } from './format'
@@ -288,8 +289,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         onMessage: (m) => {
           const { settings, route } = stateRef.current
           const alert = alertFor(stateRef.current, m)
-          if (alert)
-            raise(alert, settings, document.hasFocus() && route.name === 'workspace' && route.id === alert.workspaceId)
+          if (alert) {
+            const watching = document.hasFocus() && route.name === 'workspace' && route.id === alert.workspaceId
+            raise(alert, settings, watching)
+            // Terminou e o usuário não estava olhando: fica um ponto na sidebar até ele abrir.
+            if (alert.kind === 'done' && !watching) markUnread(alert.workspaceId)
+          }
           dispatch({ type: 'data', update: (d) => applyMessage(d, m) })
         },
       }),

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react'
-import { CalendarClock, ChevronDown, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarClock, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
-import { DRAG_TYPE, useCollapsed } from '../state/groups'
+import { clearUnread, useUnread } from '../state/unread'
+import { DRAG_TYPE, useCollapsed, useGroupBy, useRepoScope } from '../state/groups'
 import type { Workspace } from '../types'
 import { BrandMark, StateIcon } from './parts'
 import { Resizer } from './Resizer'
@@ -21,26 +22,41 @@ const shortState: Partial<Record<DisplayState, string>> = {
 
 export function Sidebar() {
   const { state, actions } = useStore()
-  const [scope, setScope] = useState('all')
+  const scope = useRepoScope()
   const collapsed = useCollapsed()
+  const groupBy = useGroupBy()
+  const unread = useUnread()
   /** Nomeando uma seção nova; com `workspaceId`, ele vai para ela. */
   const [creating, setCreating] = useState<{ workspaceId: string | null } | null>(null)
-  const [dragging, setDragging] = useState<string | null>(null)
   const { workspaces, sessions, repositories, sections, route } = state
 
-  const needs = needsYou(workspaces, sessions).length
-  // Um repositório removido não pode continuar filtrando.
-  const repo = repositories.some((r) => r.id === scope) ? scope : 'all'
-  const visible = repo === 'all' ? workspaces : workspaces.filter((w) => w.repositoryId === repo)
+  // Abrir o workspace (com a janela em foco) conta como ter visto a resposta.
+  const openId = route.name === 'workspace' ? route.id : null
+  useEffect(() => {
+    if (!openId) return
+    const seen = () => document.hasFocus() && clearUnread(openId)
+    seen()
+    window.addEventListener('focus', seen)
+    return () => window.removeEventListener('focus', seen)
+  }, [openId, unread])
 
-  const loose = visible.filter((w) => !sections.some((s) => s.id === w.sectionId))
+  const needs = needsYou(workspaces, sessions).length
+  // Repositórios removidos não podem continuar filtrando; vazio significa todos.
+  const selected = scope.selected.filter((id) => repositories.some((r) => r.id === id))
+  const filtering = selected.length > 0
+  const visible = filtering ? workspaces.filter((w) => selected.includes(w.repositoryId)) : workspaces
+  const showRepo = repositories.length > 1 && (!filtering || selected.length > 1)
+
+  // Quem precisa de você sobe para o topo e não se repete nos grupos abaixo.
+  const attention = visible.filter((w) => ['waiting', 'failed'].includes(displayState(w, sessions)))
+  const rest = visible.filter((w) => !attention.includes(w))
 
   const move = (workspaceId: string, sectionId: string | null) => {
-    setDragging(null)
     const w = workspaces.find((x) => x.id === workspaceId)
     if (w && w.sectionId !== sectionId) actions.setSection(workspaceId, sectionId)
   }
-  const sectioned = workspaces.some((w) => w.id === dragging && sections.some((s) => s.id === w.sectionId))
+  const noFolder = rest.filter((w) => !sections.some((x) => x.id === w.sectionId))
+  const sectionName = (w: Workspace) => sections.find((x) => x.id === w.sectionId)?.name
 
   const row = (w: Workspace) => {
     const ds = displayState(w, sessions)
@@ -53,14 +69,12 @@ export function Sidebar() {
         onDragStart={(e) => {
           e.dataTransfer.setData(DRAG_TYPE, w.id)
           e.dataTransfer.effectAllowed = 'move'
-          // mudar o DOM dentro do próprio `dragstart` cancela o arrasto em alguns navegadores
-          setTimeout(() => setDragging(w.id))
         }}
-        onDragEnd={() => setDragging(null)}
       >
       <button
         className="ws-item"
         data-state={ds}
+        data-unread={unread.includes(w.id) || undefined}
         aria-current={current ? 'page' : undefined}
         onClick={() => actions.go({ name: 'workspace', id: w.id })}
       >
@@ -69,10 +83,12 @@ export function Sidebar() {
         </span>
         <span className="ws-name">{w.name}</span>
         <span className="ws-state mono">
+          {unread.includes(w.id) && <span className="ws-unread" role="img" aria-label="Finished, not viewed yet" title="Finished, not viewed yet" />}
           {shortState[ds] || (w.pullRequest ? `#${w.pullRequest.number}` : '')}
         </span>
         <span className="ws-sub">
-          {repo === 'all' ? `${repoName(repositories, w.repositoryId)} · ` : ''}
+          {groupBy.value === 'status' && sectionName(w) ? `${sectionName(w)} · ` : ''}
+          {showRepo ? `${repoName(repositories, w.repositoryId)} · ` : ''}
           {w.branch}
         </span>
       </button>
@@ -91,18 +107,24 @@ export function Sidebar() {
         <span className="brand-name">Aidle</span>
       </div>
 
-      <label className="scope">
-        <span className="sr-only">Repository</span>
-        <select value={repo} onChange={(e) => setScope(e.target.value)}>
-          <option value="all">All repositories</option>
+      {repositories.length > 1 && (
+        <div className="scope" role="group" aria-label="Repositories">
+          <button className="chip" aria-pressed={!filtering} onClick={() => scope.set([])}>
+            All
+          </button>
           {repositories.map((r) => (
-            <option key={r.id} value={r.id}>
+            <button
+              key={r.id}
+              className="chip"
+              aria-pressed={selected.includes(r.id)}
+              title={selected.includes(r.id) ? `Hide ${r.name}` : `Show ${r.name}`}
+              onClick={() => scope.set(selected.includes(r.id) ? selected.filter((x) => x !== r.id) : [...selected, r.id])}
+            >
               {r.name}
-            </option>
+            </button>
           ))}
-        </select>
-        <ChevronDown size={14} className="icon" aria-hidden="true" />
-      </label>
+        </div>
+      )}
 
       <div className="sidebar-scroll">
         <button
@@ -139,70 +161,92 @@ export function Sidebar() {
 
         <div className="group-label side-head">
           <span>Workspaces</span>
-          <button className="icon-btn" aria-label="New section" title="New section" onClick={() => setCreating({ workspaceId: null })}>
-            <FolderPlus size={14} className="icon" aria-hidden="true" />
-          </button>
+          <div className="group-switch" role="group" aria-label="Group by">
+            {(['status', 'folder'] as const).map((v) => (
+              <button key={v} aria-pressed={groupBy.value === v} onClick={() => groupBy.set(v)}>
+                {v === 'status' ? 'Status' : 'Folders'}
+              </button>
+            ))}
+          </div>
+          {groupBy.value === 'folder' && (
+            <button className="icon-btn" aria-label="New folder" title="New folder" onClick={() => setCreating({ workspaceId: null })}>
+              <FolderPlus size={14} className="icon" aria-hidden="true" />
+            </button>
+          )}
         </div>
         {creating && (
           <NameForm
-            label="New section"
+            label="New folder"
             onSave={(name) => actions.addSection(creating.workspaceId, name).then(() => setCreating(null))}
             onCancel={() => setCreating(null)}
           />
         )}
 
-        {sections.length > 0 && (
-          <div className="section-box">
-          {sections.map((section) => {
-            const items = visible.filter((w) => w.sectionId === section.id)
-            // Vazia só aparece sem filtro, para poder renomear ou excluir.
-            if (!items.length && repo !== 'all') return null
-            return (
-              <SectionGroup
-                key={section.id}
-                section={section}
-                items={items}
-                open={collapsed.isOpen(section.id)}
-                onToggle={() => collapsed.toggle(section.id)}
-                onDropWorkspace={(id) => move(id, section.id)}
-                row={row}
-              />
-            )
-          })}
-          </div>
+        {attention.length > 0 && (
+          <Group
+            title="Needs you"
+            count={attention.length}
+            open={collapsed.isOpen('attention')}
+            onToggle={() => collapsed.toggle('attention')}
+            onDropWorkspace={() => {}}
+            attention
+          >
+            {attention.map(row)}
+          </Group>
         )}
 
-        {statusOrder.map((status) => {
-          const items = loose.filter((w) => w.status === status)
-          if (!items.length) return null
-          return (
-            <Group
-              key={status}
-              title={statusLabel[status]}
-              count={items.length}
-              open={collapsed.isOpen(status)}
-              onToggle={() => collapsed.toggle(status)}
-              // soltar num status tira da seção e assume o status
-              onDropWorkspace={(id) => {
-                move(id, null)
-                if (workspaces.find((w) => w.id === id)?.status !== status) actions.setStatus(id, status)
-              }}
-            >
-              {items.map(row)}
-            </Group>
-          )
-        })}
-        {sectioned && (
-          <div
-            className="drop-out"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault()
-              move(e.dataTransfer.getData(DRAG_TYPE), null)
-            }}
-          >
-            Drop here to remove from the section
-          </div>
+        {groupBy.value === 'status' ? (
+          statusOrder.map((status) => {
+            const items = rest.filter((w) => w.status === status)
+            if (!items.length) return null
+            // Done começa recolhido (a chave guarda quando está aberto): o histórico está em Finished.
+            const key = status === 'done' ? 'open:done' : status
+            const open = status === 'done' ? !collapsed.isOpen(key) : collapsed.isOpen(key)
+            return (
+              <Group
+                key={status}
+                title={statusLabel[status]}
+                count={items.length}
+                open={open}
+                onToggle={() => collapsed.toggle(key)}
+                onDropWorkspace={(id) => {
+                  if (workspaces.find((w) => w.id === id)?.status !== status) actions.setStatus(id, status)
+                }}
+              >
+                {items.map(row)}
+              </Group>
+            )
+          })
+        ) : (
+          <>
+            {sections.map((section) => {
+              const items = rest.filter((w) => w.sectionId === section.id)
+              // Vazia só aparece sem filtro, para poder renomear ou excluir.
+              if (!items.length && filtering) return null
+              return (
+                <SectionGroup
+                  key={section.id}
+                  section={section}
+                  items={items}
+                  open={collapsed.isOpen(section.id)}
+                  onToggle={() => collapsed.toggle(section.id)}
+                  onDropWorkspace={(id) => move(id, section.id)}
+                  row={row}
+                />
+              )
+            })}
+            {noFolder.length > 0 && (
+              <Group
+                title="No folder"
+                count={noFolder.length}
+                open={collapsed.isOpen('nofolder')}
+                onToggle={() => collapsed.toggle('nofolder')}
+                onDropWorkspace={(id) => move(id, null)}
+              >
+                {noFolder.map(row)}
+              </Group>
+            )}
+          </>
         )}
         {state.loaded && !visible.length && <p className="empty-line">No workspaces yet.</p>}
       </div>

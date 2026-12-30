@@ -3,7 +3,10 @@
 import type { ArtifactDto } from '../api/generated/ArtifactDto'
 import type { ChangeDto } from '../api/generated/ChangeDto'
 import type { PullRequestDto } from '../api/generated/PullRequestDto'
+import { worktree } from '../api/client'
 import { plural } from '../state/format'
+import { useLoad } from '../state/useWorktree'
+import { DownloadButton } from './ArtifactCard'
 
 type Kind = 'md' | 'html' | 'image' | 'file'
 
@@ -52,6 +55,14 @@ function Thumb({ kind }: { kind: Kind }) {
   )
 }
 
+/** A própria imagem como miniatura; se não der para carregar, o desenho genérico. */
+function ImageThumb({ workspaceId, path, modifiedAt }: { workspaceId: string; path: string; modifiedAt: number }) {
+  // `modifiedAt` entra na versão: se o agente refizer a imagem, a miniatura acompanha.
+  const { data } = useLoad(`thumb:${workspaceId}/${path}`, String(modifiedAt), () => worktree.file(workspaceId, path))
+  if (data?.encoding !== 'base64') return <Thumb kind="image" />
+  return <img className="artifact-img" src={`data:${data.mime};base64,${data.content}`} alt="" loading="lazy" />
+}
+
 function CodeChangesThumb() {
   const widths = [42, 66, 52, 30]
   return (
@@ -82,6 +93,7 @@ function PrThumb() {
 }
 
 export function ArtifactsPanel({
+  workspaceId,
   artifacts,
   changes,
   onOpen,
@@ -89,6 +101,7 @@ export function ArtifactsPanel({
   pr,
   onOpenPr,
 }: {
+  workspaceId: string
   artifacts: ArtifactDto[]
   changes: ChangeDto[]
   onOpen: (path: string, keep?: boolean) => void
@@ -142,10 +155,15 @@ export function ArtifactsPanel({
         const kind = kindOf(a.path)
         const name = a.path.slice('.context/'.length)
         return (
-          <li key={a.path}>
+          <li key={a.path} className="artifact-item">
+            <DownloadButton workspaceId={workspaceId} path={a.path} className="icon-btn artifact-dl" />
             <button className="artifact" onClick={() => onOpen(a.path)} onDoubleClick={() => onOpen(a.path, true)}>
               <span className="artifact-thumb">
-                <Thumb kind={kind} />
+                {kind === 'image' ? (
+                  <ImageThumb workspaceId={workspaceId} path={a.path} modifiedAt={a.modifiedAt} />
+                ) : (
+                  <Thumb kind={kind} />
+                )}
               </span>
               <span className="artifact-meta">
                 <span className="mono faint">{a.path.slice(a.path.lastIndexOf('.') + 1).toUpperCase()}</span>

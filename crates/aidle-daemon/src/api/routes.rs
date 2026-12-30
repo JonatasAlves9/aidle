@@ -21,7 +21,7 @@ use crate::catalog::{CatalogDto, McpScopeDto, McpServerBody};
 use crate::core::Core;
 use crate::editors::{EditorDto, OpenWorkspaceBody};
 use crate::error::CoreError;
-use crate::files::{ArtifactDto, ChangeDto, FileContentDto, FileDiffDto};
+use crate::files::{ArtifactDto, ChangeDto, ExportedDto, FileContentDto, FileDiffDto};
 use crate::pull_requests::{NewPullRequestRequest, PullRequestStatusDto};
 use crate::sessions::NewSessionRequest;
 use crate::terminals::{NewTerminalRequest, Terminal, TerminalKind};
@@ -584,6 +584,14 @@ pub async fn workspace_artifacts(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<ArtifactDto>>> {
     Ok(Json(st.core.workspace_artifacts(&id).await?))
+}
+
+pub async fn export_artifact(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    q: Result<Query<PathQuery>, QueryRejection>,
+) -> ApiResult<Json<ExportedDto>> {
+    Ok(Json(st.core.export_artifact(&id, &q?.0.path).await?))
 }
 
 pub async fn list_editors(State(st): State<AppState>) -> ApiResult<Json<Vec<EditorDto>>> {

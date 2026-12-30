@@ -60,6 +60,7 @@ export function Group({
   onDropWorkspace,
   actions,
   color,
+  attention,
   children,
 }: {
   title: string
@@ -70,6 +71,8 @@ export function Group({
   actions?: ReactNode
   /** Com cor, o grupo é uma pasta: ícone de pasta e realce nessa cor. */
   color?: string
+  /** Grupo de destaque: quem precisa de você. */
+  attention?: boolean
   children: ReactNode
 }) {
   const [over, setOver] = useState(false)
@@ -81,6 +84,7 @@ export function Group({
       className="side-group"
       data-over={over}
       data-folder={color ? true : undefined}
+      data-attention={attention ? true : undefined}
       style={color ? ({ '--folder': color } as CSSProperties) : undefined}
       onDragOver={(e) => {
         if (!accepts(e)) return
@@ -131,7 +135,7 @@ export function SectionGroup({
     return (
       <section>
         <NameForm
-          label="Section name"
+          label="Folder name"
           initial={section.name}
           onSave={(name) => actions.renameSection(section.id, name).then(() => setEditing(false))}
           onCancel={() => setEditing(false)}
@@ -156,7 +160,7 @@ export function SectionGroup({
           <button
             className="icon-btn"
             aria-label={`Delete ${section.name}`}
-            title="Delete section (keeps its workspaces)"
+            title="Delete folder (keeps its workspaces)"
             onClick={() => actions.deleteSection(section.id)}
           >
             <Trash2 size={12} className="icon" aria-hidden="true" />
@@ -175,22 +179,22 @@ export function MoveMenu({ workspace, onNewSection }: { workspace: Workspace; on
   const { state, actions } = useStore()
   const current = state.sections.find((s) => s.id === workspace.sectionId)?.id ?? ''
   return (
-    <span className="ws-move" title="Move to a section">
+    <span className="ws-move" title="Move to a folder">
       <Folder size={12} className="icon" aria-hidden="true" />
       <select
-        aria-label={`Move ${workspace.name} to a section`}
+        aria-label={`Move ${workspace.name} to a folder`}
         value={current}
         onChange={(e) =>
           e.target.value === 'new' ? onNewSection() : actions.setSection(workspace.id, e.target.value || null)
         }
       >
-        <option value="">No section</option>
+        <option value="">No folder</option>
         {state.sections.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
           </option>
         ))}
-        <option value="new">New section…</option>
+        <option value="new">New folder…</option>
       </select>
     </span>
   )
