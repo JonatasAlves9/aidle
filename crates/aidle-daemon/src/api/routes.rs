@@ -11,7 +11,9 @@ use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
+use serde_json::Value;
 
 use super::AppState;
 use super::dto::*;
@@ -102,6 +104,29 @@ pub async fn search(
     let limit = q.limit.unwrap_or(SEARCH_DEFAULT).clamp(1, SEARCH_MAX);
     let v = st.core.search_messages(&q.q, limit).await?;
     Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+// ── MCP ─────────────────────────────────────────────────────────────────────────────────
+
+/// O servidor MCP do daemon (ver `crate::mcp`): uma mensagem JSON-RPC por requisição.
+pub async fn mcp(State(st): State<AppState>, body: Body<Value>) -> Response {
+    let rpc_error = |code, message| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(crate::mcp::error(Value::Null, code, message)),
+        )
+            .into_response()
+    };
+    let Ok(Json(msg)) = body else {
+        return rpc_error(-32700, "parse error: expected one JSON-RPC message");
+    };
+    if msg.is_array() {
+        return rpc_error(-32600, "batches are not supported");
+    }
+    match crate::mcp::handle(&st.core, msg).await {
+        Some(reply) => Json(reply).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    }
 }
 
 // ── aidle.json ──────────────────────────────────────────────────────────────────────────

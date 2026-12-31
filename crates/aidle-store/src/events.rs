@@ -104,6 +104,16 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
+    /// A última mensagem do agente na sessão, se houver alguma com texto.
+    pub fn last_assistant_message(&self, session_id: &str) -> Result<Option<SessionEvent>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLS} FROM session_events WHERE session_id = ?1 AND type = 'assistant_message' \
+             AND trim(coalesce(json_extract(payload, '$.text'), '')) <> '' ORDER BY id DESC LIMIT 1"
+        ))?;
+        Ok(stmt.query_map([session_id], from_row)?.next().transpose()?)
+    }
+
     /// Maior `id` já gravado (0 se vazio).
     pub fn last_event_id(&self) -> Result<i64> {
         Ok(self

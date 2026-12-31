@@ -41,9 +41,9 @@ Fixed initial scope: Claude Code as the only agent, daemon + web UI, Tauri as th
 - **Done when:** a public v0.1 release installable on all three OSes.
 
 ## M5: Orchestration
-- MCP server in the daemon (create workspace and session, wait, read messages).
-- A "conductor" agent delegating tasks to other workspaces.
-- Conversation search, shortcuts and a command palette.
+- MCP server in the daemon (create workspace and session, wait, read messages). *(done: `POST /mcp`, see [api.md](api.md#mcp-server))*
+- A "conductor" agent delegating tasks to other workspaces. *(the tools are there and work with any MCP client; a built-in conductor with its own UI is not)*
+- Conversation search *(done, ⌘K)*, shortcuts and a command palette.
 
 ## M6: Remote access and hardening
 - Remote access with TLS and per-device tokens.

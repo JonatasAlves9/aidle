@@ -730,3 +730,284 @@ async fn busca_nas_conversas_pela_api() {
     let res = api.http.get(api.url("/search?q=oi")).send().await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 }
+
+impl Api {
+    /// Uma mensagem JSON-RPC para `/mcp`.
+    async fn rpc(&self, method: &str, params: Value) -> Value {
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        self.post("/mcp", body).await.1
+    }
+
+    /// Chama uma ferramenta MCP: `(isError, resultado)`, com o texto lido como JSON se der.
+    async fn tool(&self, name: &str, args: Value) -> (bool, Value) {
+        let reply = self
+            .rpc("tools/call", json!({"name": name, "arguments": args}))
+            .await;
+        let result = &reply["result"];
+        assert!(result.is_object(), "{reply}");
+        let text = result["content"][0]["text"].as_str().unwrap();
+        let value = serde_json::from_str(text).unwrap_or(Value::String(text.into()));
+        (result["isError"].as_bool().unwrap(), value)
+    }
+}
+
+#[tokio::test]
+async fn mcp_fala_o_protocolo_e_exige_o_token() {
+    let api = serve().await;
+
+    let init = api
+        .rpc(
+            "initialize",
+            json!({"protocolVersion": "2025-03-26", "capabilities": {}}),
+        )
+        .await;
+    assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+    assert_eq!(init["result"]["serverInfo"]["name"], "aidle");
+    // versão desconhecida: responde com a que sabe
+    let init = api
+        .rpc("initialize", json!({"protocolVersion": "1999-01-01"}))
+        .await;
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+
+    assert_eq!(api.rpc("ping", json!({})).await["result"], json!({}));
+    let listed = api.rpc("tools/list", json!({})).await;
+    let names: Vec<&str> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "list_repositories",
+            "list_workspaces",
+            "start_task",
+            "send_message",
+            "get_session",
+            "read_messages",
+            "wait_for_sessions"
+        ]
+    );
+
+    assert_eq!(api.rpc("nope", json!({})).await["error"]["code"], -32601);
+    let bad = api
+        .rpc("tools/call", json!({"name": "nope", "arguments": {}}))
+        .await;
+    assert_eq!(bad["error"]["code"], -32602);
+    let missing = api
+        .rpc(
+            "tools/call",
+            json!({"name": "get_session", "arguments": {}}),
+        )
+        .await;
+    assert_eq!(missing["error"]["code"], -32602);
+
+    // notificação: sem resposta
+    let (st, _) = api
+        .post(
+            "/mcp",
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        )
+        .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    // lote e lixo são recusados; GET não existe (sem fluxo do servidor para o cliente)
+    let (st, v) = api
+        .post(
+            "/mcp",
+            json!([{"jsonrpc": "2.0", "id": 1, "method": "ping"}]),
+        )
+        .await;
+    assert_eq!(
+        (st, &v["error"]["code"]),
+        (StatusCode::BAD_REQUEST, &json!(-32600))
+    );
+    let res = api
+        .http
+        .post(api.url("/mcp"))
+        .bearer_auth(TOKEN)
+        .header("content-type", "application/json")
+        .body("{nope")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(api.get("/mcp").await.0, StatusCode::METHOD_NOT_ALLOWED);
+
+    // como o resto da API: sem token, nada
+    let res = api
+        .http
+        .post(api.url("/mcp"))
+        .json(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn mcp_delega_uma_tarefa_espera_e_le_o_resultado() {
+    let api = serve().await;
+    let repo_id = api.register_repo().await;
+
+    let (err, repos) = api.tool("list_repositories", json!({})).await;
+    assert!(!err);
+    assert_eq!(repos[0]["id"], repo_id);
+
+    // o maestro não escala para o modo automático
+    let (err, why) = api
+        .tool(
+            "start_task",
+            json!({"repositoryId": repo_id, "prompt": "x", "permissionMode": "auto"}),
+        )
+        .await;
+    assert!(
+        err && why.as_str().unwrap().contains("not available"),
+        "{why}"
+    );
+    // repositório que não existe: erro da ferramenta, não do protocolo
+    let (err, _) = api
+        .tool(
+            "start_task",
+            json!({"repositoryId": "nao-existe", "prompt": "x"}),
+        )
+        .await;
+    assert!(err);
+
+    // delega: cria workspace e sessão e manda o prompt
+    let (err, task) = api
+        .tool(
+            "start_task",
+            json!({"repositoryId": repo_id, "prompt": "oi do maestro", "name": "maestro-um"}),
+        )
+        .await;
+    assert!(!err, "{task}");
+    let (sid, wid) = (
+        task["sessionId"].as_str().unwrap().to_string(),
+        task["workspaceId"].as_str().unwrap().to_string(),
+    );
+    assert_eq!(task["name"], "maestro-um");
+
+    let (err, done) = api
+        .tool(
+            "wait_for_sessions",
+            json!({"sessionIds": [sid], "timeoutSeconds": 30}),
+        )
+        .await;
+    assert!(!err, "{done}");
+    assert_eq!(done["timedOut"], false);
+    let session = &done["sessions"][0];
+    assert_eq!(session["state"], "idle");
+    assert_eq!(session["working"], false);
+    assert_eq!(session["needsUser"], false);
+    assert!(
+        session["lastAssistantMessage"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("oi do maestro")
+    );
+
+    let (_, listed) = api.tool("list_workspaces", json!({})).await;
+    let ws = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["id"] == wid)
+        .unwrap();
+    assert_eq!(ws["state"], "ready");
+    assert_eq!(ws["sessions"][0]["id"], sid);
+
+    let (_, page) = api.tool("read_messages", json!({"sessionId": sid})).await;
+    let roles: Vec<&str> = page["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(roles, ["user", "assistant"]);
+    assert_eq!(page["messages"][0]["text"], "oi do maestro");
+    // paginar pelo id devolvido não repete nada
+    let after = page["nextAfterEventId"].clone();
+    let (_, rest) = api
+        .tool(
+            "read_messages",
+            json!({"sessionId": sid, "afterEventId": after}),
+        )
+        .await;
+    assert!(rest["messages"].as_array().unwrap().is_empty());
+    let (_, one) = api
+        .tool("read_messages", json!({"sessionId": sid, "limit": 1}))
+        .await;
+    assert_eq!(one["messages"].as_array().unwrap().len(), 1);
+
+    // acompanhamento na mesma sessão
+    let (err, _) = api
+        .tool(
+            "send_message",
+            json!({"sessionId": sid, "text": "mais uma"}),
+        )
+        .await;
+    assert!(!err);
+    api.tool(
+        "wait_for_sessions",
+        json!({"sessionIds": [sid], "timeoutSeconds": 30}),
+    )
+    .await;
+
+    // um comando que pede permissão para você: o maestro vê que parou e por quê, e não espera
+    let (_, again) = api
+        .tool(
+            "send_message",
+            json!({"sessionId": sid, "text": "tool touch a"}),
+        )
+        .await;
+    assert_eq!(again["state"], "working");
+    let (_, stopped) = api
+        .tool(
+            "wait_for_sessions",
+            json!({"sessionIds": [sid], "timeoutSeconds": 30}),
+        )
+        .await;
+    assert_eq!(stopped["timedOut"], false);
+    let s = &stopped["sessions"][0];
+    assert_eq!(
+        (s["state"].as_str(), s["needsUser"].clone()),
+        (Some("waiting_for_user"), json!(true))
+    );
+    assert_eq!(s["pendingRequests"][0]["tool"], "Bash");
+    // e enquanto espera, não aceita outra mensagem
+    let (err, _) = api
+        .tool("send_message", json!({"sessionId": sid, "text": "outra"}))
+        .await;
+    assert!(err);
+
+    // sessão que não existe
+    let (err, _) = api.tool("get_session", json!({"sessionId": "nada"})).await;
+    assert!(err);
+}
+
+#[tokio::test]
+async fn mcp_nao_deixa_o_maestro_passar_do_teto_de_agentes() {
+    let api = serve().await;
+    let repo_id = api.register_repo().await;
+    // oito agentes parados esperando você
+    for i in 0..8 {
+        let (err, task) = api
+            .tool(
+                "start_task",
+                json!({"repositoryId": repo_id, "prompt": "tool touch a", "name": format!("agente-{i}")}),
+            )
+            .await;
+        assert!(!err, "{i}: {task}");
+    }
+    // o nono não nasce, e nenhum workspace sobra pela metade
+    let (err, why) = api
+        .tool(
+            "start_task",
+            json!({"repositoryId": repo_id, "prompt": "mais um"}),
+        )
+        .await;
+    assert!(err && why.as_str().unwrap().contains("limit is 8"), "{why}");
+    let (_, listed) = api.tool("list_workspaces", json!({})).await;
+    assert_eq!(listed.as_array().unwrap().len(), 8);
+}

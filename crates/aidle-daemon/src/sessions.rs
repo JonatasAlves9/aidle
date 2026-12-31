@@ -523,6 +523,31 @@ impl Core {
         Some(prompt)
     }
 
+    /// A sessão está no meio de um turno (com o processo vivo, esperando você ou não).
+    pub fn is_working(&self, id: &str) -> bool {
+        self.live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .is_some_and(|l| l.busy)
+    }
+
+    /// Quantos agentes estão no meio de um turno agora.
+    pub fn working_sessions(&self) -> usize {
+        self.live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .filter(|l| l.busy)
+            .count()
+    }
+
+    /// A última mensagem com texto que o agente escreveu na sessão.
+    pub async fn last_assistant_message(&self, id: &str) -> Result<Option<SessionEvent>> {
+        let id = id.to_string();
+        self.db(move |s| s.last_assistant_message(&id)).await
+    }
+
     /// Procura nas mensagens de todas as conversas. Consulta vazia não acha nada.
     pub async fn search_messages(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
         let query = query.to_string();
