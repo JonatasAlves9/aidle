@@ -663,6 +663,29 @@ fn busca_marca_arquivados_e_esquece_sessao_excluida() {
     assert!(store.search_messages("banana", 10).unwrap()[0].archived);
 }
 
+fn task_update(store: &Store, session: &Session, text: &str) {
+    store
+        .append_event(
+            &session.id,
+            EventType::UserMessage,
+            &json!({"source": "task_update", "text": text}),
+        )
+        .unwrap();
+}
+
+#[test]
+fn avisos_de_tarefas_nao_entram_na_busca() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "api");
+    let w = workspace(&store, &r, "um");
+    let s = session(&store, &w);
+    task_update(&store, &s, "[task update] a tarefa do pêssego terminou");
+    let mine = say(&store, &s, EventType::UserMessage, "e o pêssego?");
+    let hits = store.search_messages("pessego", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].event_id, mine);
+}
+
 #[test]
 fn migracao_da_busca_indexa_o_que_ja_existia() {
     let dir = tempfile::tempdir().unwrap();
@@ -672,6 +695,8 @@ fn migracao_da_busca_indexa_o_que_ja_existia() {
         let r = repo(&store, "api");
         let w = workspace(&store, &r, "um");
         let s = session(&store, &w);
+        // indexado pela 0012 e tirado do índice pela 0016
+        task_update(&store, &s, "[task update] pêssego");
         say(
             &store,
             &s,
