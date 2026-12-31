@@ -6,48 +6,102 @@ import { invoke } from '@tauri-apps/api/core'
 import { desktop } from '../api/connection'
 import type { ServerMessage } from '../api/generated/ServerMessage'
 import type { ServerData } from './server'
-import type { Settings, Sound } from './settings'
+import type { NotificationMode, Settings, Sound } from './settings'
 
-export type Alert = { kind: 'done' | 'attention'; workspaceId: string; title: string; body: string }
+export type Alert = {
+  kind: 'done' | 'attention'
+  /** O que gerou o aviso: é o que diz quando ele se resolveu. */
+  cause: 'done' | 'permission' | 'error' | 'setup'
+  workspaceId: string
+  sessionId?: string
+  requestId?: string
+  /** Id do evento que gerou o aviso. */
+  eventId?: number
+  /** É da conversa do conductor, que não é um workspace da lista. */
+  conductor?: boolean
+  /** Quando aconteceu (relógio do daemon). */
+  at: number
+  title: string
+  body: string
+}
 
-/** `before` é o estado anterior à mensagem. */
-export function alertFor(before: ServerData, message: ServerMessage): Alert | null {
+/** O modo de avisos deixa este passar? */
+export const allowed = (alert: Alert, mode: NotificationMode) =>
+  mode === 'all' || (mode === 'needs-you' && alert.kind === 'attention')
+
+/** `before` é o estado anterior à mensagem; o nome do conductor, se a tela já o souber. */
+export function alertFor(
+  before: ServerData & { conductor?: { name: string } | null },
+  message: ServerMessage,
+): Alert | null {
   if (message.type === 'workspace.updated') {
     if (message.workspace.kind === 'conductor') return null
     const { id, name, state } = message.workspace
     const was = before.workspaces.find((w) => w.id === id)?.state
     if (state !== 'failed' || was === 'failed') return null
-    return { kind: 'attention', workspaceId: id, title: name, body: 'Setup failed' }
+    return { kind: 'attention', cause: 'setup', workspaceId: id, at: Date.now(), title: name, body: 'Setup failed' }
   }
   if (message.type !== 'session.event') return null
 
   const { event } = message
   const session = before.sessions[event.sessionId]
-  const workspace = before.workspaces.find((w) => w.id === session?.workspaceId)
-  if (!session || !workspace) return null
-  const payload = (event.payload ?? {}) as { ok?: boolean; toolName?: string }
-  const alert = (kind: Alert['kind'], what: string): Alert => ({
+  if (!session) return null
+  const conductor = session.workspaceId === before.conductorId
+  const workspace = before.workspaces.find((w) => w.id === session.workspaceId)
+  if (!workspace && !conductor) return null
+  const payload = (event.payload ?? {}) as { ok?: boolean; toolName?: string; requestId?: string }
+  const title = workspace ? workspaceLabel(workspace) : (before.conductor?.name ?? 'Conductor')
+  const agent = conductor ? title : 'The agent'
+  const alert = (kind: Alert['kind'], cause: Alert['cause'], what: string): Alert => ({
     kind,
-    workspaceId: workspace.id,
-    title: workspaceLabel(workspace),
-    body: session.title ? `${what} · ${session.title}` : what,
+    cause,
+    workspaceId: session.workspaceId,
+    sessionId: session.id,
+    requestId: payload.requestId,
+    eventId: event.id,
+    conductor,
+    at: event.createdAt,
+    title,
+    // A sessão do conductor tem o nome dele como título: repetir não diz nada.
+    body: session.title && !conductor ? `${what} · ${session.title}` : what,
   })
 
   if (event.type === 'permission_request') {
-    if (payload.toolName === 'AskUserQuestion') return alert('attention', 'The agent has a question')
-    if (payload.toolName === 'ExitPlanMode') return alert('attention', 'A plan is ready for review')
-    return alert('attention', `Permission needed for ${payload.toolName ?? 'a tool'}`)
+    const ask = (what: string) => alert('attention', 'permission', what)
+    if (payload.toolName === 'AskUserQuestion') return ask(`${agent} has a question`)
+    if (payload.toolName === 'ExitPlanMode') return ask('A plan is ready for review')
+    return ask(`Permission needed for ${payload.toolName ?? 'a tool'}`)
   }
-  if (event.type === 'error') return alert('attention', 'The agent stopped with an error')
+  if (event.type === 'error') return alert('attention', 'error', `${agent} stopped with an error`)
+  // O fim de cada resposta do conductor não é uma tarefa concluída.
+  if (conductor) return null
   // Um turno interrompido pelo usuário não gera `usage`; um que falhou já vem com `error`.
   if (event.type === 'usage' && payload.ok) {
     // Uma rotina sem nada a fazer é arquivada sozinha: não há por que chamar o usuário.
     const reply = before.events[event.sessionId]?.findLast((e) => e.type === 'assistant_message')
     const text = (reply?.payload as { text?: string } | undefined)?.text
     if (session.routine && text?.trimEnd().endsWith('[nothing-to-do]')) return null
-    return alert('done', 'The agent finished')
+    return alert('done', 'done', 'The agent finished')
   }
   return null
+}
+
+/** A causa de um aviso de atenção ainda existe? */
+export function stillPending(alert: Alert, data: Pick<ServerData, 'sessions' | 'events' | 'workspaces'>): boolean {
+  if (alert.cause === 'setup') return data.workspaces.find((w) => w.id === alert.workspaceId)?.state === 'failed'
+  const session = alert.sessionId ? data.sessions[alert.sessionId] : undefined
+  if (!session) return false
+  const events = data.events[session.id] ?? []
+  const later = session.updatedAt > alert.at
+  if (alert.cause === 'permission') {
+    const resolved = events.some(
+      (e) => e.type === 'permission_resolved' && (e.payload as { requestId?: string }).requestId === alert.requestId,
+    )
+    // Sem o evento (perdido numa reconexão), vale o estado que veio depois do pedido.
+    return !resolved && !(later && session.state !== 'waiting_for_user')
+  }
+  const resumed = events.some((e) => e.type === 'user_message' && e.id > (alert.eventId ?? Infinity))
+  return !resumed && !(later && session.state === 'running')
 }
 
 /** Notas de cada som: [frequência em Hz, início em segundos, duração]. */
@@ -97,7 +151,7 @@ export function notify(title: string, body: string) {
 export function unlockAlerts(settings: Settings) {
   try {
     if (settings.doneSound !== 'none' || settings.attentionSound !== 'none') context()
-    if (!desktop && settings.notifications && 'Notification' in window && Notification.permission === 'default')
+    if (!desktop && settings.notificationMode !== 'off' && 'Notification' in window && Notification.permission === 'default')
       void Notification.requestPermission()
   } catch {
     /* sem áudio ou sem notificações: ignora */
@@ -106,11 +160,14 @@ export function unlockAlerts(settings: Settings) {
 
 const last: Partial<Record<Alert['kind'], number>> = {}
 
-/** `watching`: o usuário está com o workspace do aviso na tela, então o banner sobra. */
-export function raise(alert: Alert, settings: Settings, watching: boolean) {
+/**
+ * `watching`: o usuário está com o workspace do aviso na tela, então o banner sobra.
+ * `bubble`: o mascote está na tela e o balão dele faz o papel do banner; o som toca igual.
+ */
+export function raise(alert: Alert, settings: Settings, { watching, bubble }: { watching: boolean; bubble: boolean }) {
   // Vários pedidos ao mesmo tempo tocam um som só.
   const now = Date.now()
   if (now - (last[alert.kind] ?? 0) > 1500) play(alert.kind === 'done' ? settings.doneSound : settings.attentionSound)
   last[alert.kind] = now
-  if (settings.notifications && !watching) notify(alert.title, alert.body)
+  if (allowed(alert, settings.notificationMode) && !watching && !bubble) notify(alert.title, alert.body)
 }

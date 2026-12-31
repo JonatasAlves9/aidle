@@ -5618,3 +5618,219 @@ button.task-card[data-state='waiting']:hover {
 .task-note {
   font-size: 12px;
 }
+
+/* ── Mascote flutuante (janela `#/pet`) ────────────────────────────────────────────── */
+/* A janela é transparente: só o que é desenhado aparece. */
+html[data-surface='pet'],
+html[data-surface='pet'] body {
+  background: transparent;
+}
+
+html[data-surface='pet'] #splash {
+  display: none;
+}
+
+.pet {
+  --pet-box: 144px;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* No navegador não há janela: os mesmos tamanhos, no canto. */
+.pet[data-browser='true'] {
+  inset: auto 0 0 auto;
+  width: var(--pet-box);
+  height: var(--pet-box);
+}
+
+.pet[data-browser='true'][data-mode='bubble'] {
+  width: 288px;
+  height: 256px;
+}
+
+.pet[data-browser='true'][data-mode='chat'] {
+  width: min(380px, 100vw);
+  height: min(560px, 100vh);
+}
+
+.pet-character {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: var(--pet-box);
+  height: var(--pet-box);
+  padding: 8px;
+  cursor: grab;
+}
+
+.pet[data-right='true'] .pet-character {
+  left: auto;
+  right: 0;
+}
+
+.pet[data-bottom='true'] .pet-character {
+  top: auto;
+  bottom: 0;
+}
+
+.pet-character:focus-visible {
+  outline-offset: -4px;
+}
+
+.pet-bubble {
+  position: absolute;
+  top: var(--pet-box);
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-height: 104px;
+  padding: 8px 6px 8px 12px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: 12px;
+}
+
+.pet[data-bottom='true'] .pet-bubble {
+  top: auto;
+  bottom: var(--pet-box);
+}
+
+.pet-bubble[data-kind='attention'] {
+  border-color: var(--warning);
+}
+
+.pet-bubble-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+}
+
+.pet-bubble-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-bubble-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.pet-bubble-more {
+  color: var(--faint);
+  font-size: var(--fs-small);
+}
+
+/* Com a conversa aberta, o balão fica ao lado do personagem. */
+.pet[data-mode='chat'] .pet-bubble {
+  top: 20px;
+  left: calc(var(--pet-box) + 4px);
+}
+
+.pet[data-mode='chat'][data-right='true'] .pet-bubble {
+  left: 4px;
+  right: calc(var(--pet-box) + 4px);
+}
+
+.pet[data-mode='chat'][data-bottom='true'] .pet-bubble {
+  top: auto;
+  bottom: 20px;
+}
+
+.pet-chat {
+  position: absolute;
+  top: var(--pet-box);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ground);
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pet[data-bottom='true'] .pet-chat {
+  top: 0;
+  bottom: var(--pet-box);
+}
+
+.pet:not([data-mode='chat']) .pet-chat {
+  display: none;
+}
+
+.pet-chat-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pet-chat-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-body);
+}
+
+.pet-chat-error,
+.pet-chat-wait {
+  margin: 8px 12px 0;
+}
+
+/* a mesma conversa, apertada */
+.pet-chat .transcript {
+  padding: 12px 12px 4px;
+  gap: 12px;
+}
+
+.pet-chat .msg-user,
+.pet-chat .msg-assistant {
+  font-size: var(--fs-body);
+  line-height: 20px;
+}
+
+.pet-chat .composer {
+  margin: 4px 8px 8px;
+}
+
+.pet-chat .composer textarea {
+  min-height: 40px;
+  max-height: 120px;
+  padding: 10px 12px 2px;
+  font-size: var(--fs-body);
+}
+
+.pet-chat .composer-bar {
+  padding: 2px 6px 6px 8px;
+}
+
+.pet-chat .popover-panel {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pet-chat .usage-frame {
+  padding-inline: 8px;
+}

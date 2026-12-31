@@ -284,9 +284,8 @@ pub async fn pet_ready(app: AppHandle) -> Ready {
 #[tauri::command]
 pub async fn pet_layout(app: AppHandle, mode: Mode) -> Result<Layout, String> {
     let window = app.get_webview_window(LABEL).ok_or("no pet window")?;
-    let was = app.state::<Pet>().lock().mode;
     let layout = arrange(&app, &window, mode).map_err(|e| e.to_string())?;
-    if mode == Mode::Chat && was != Mode::Chat {
+    if mode == Mode::Chat {
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(layout)

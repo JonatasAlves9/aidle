@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useEffect, useState } from 'react'
+import { desktop } from '../../api/connection'
+import { useStore } from '../../state/ctx'
+import { message } from '../../state/format'
+import { pet } from '../../state/petBridge'
+import { DEFAULT_SHORTCUT } from '../../state/settings'
+import { accelerator, describe, refusal } from '../../state/shortcut'
+import { NotificationRow } from './pages'
+import { Row, Toggle } from './parts'
+
+function ShortcutRow() {
+  const { state, actions } = useStore()
+  const current = state.settings.petShortcut
+  const [recording, setRecording] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  /** Só vira preferência o que o sistema aceitar; senão o anterior continua valendo. */
+  const choose = (value: string) => {
+    setProblem(null)
+    pet.setShortcut(value || null).then(
+      () => actions.setSettings({ petShortcut: value }),
+      (e) => setProblem(`Couldn't register ${describe(value)}, another app may be using it. ${message(e)}`),
+    )
+  }
+
+  useEffect(() => {
+    if (!recording) return
+    const onKey = (e: KeyboardEvent) => {
+      // Na captura, antes de o Esc das configurações voltar de tela.
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.code === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) return setRecording(false)
+      const value = accelerator(e)
+      if (!value) return
+      const refused = refusal(value)
+      if (refused) return setProblem(refused)
+      setRecording(false)
+      choose(value)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
+
+  const error = problem ?? (state.shortcutError && `Couldn't register the shortcut. ${state.shortcutError}`)
+
+  return (
+    <Row
+      title="Shortcut"
+      desc="Opens or closes the mini chat from any app, showing the mascot first if it's hidden."
+      hint={
+        <span aria-live="polite">
+          {error ? (
+            <span className="form-error">{error}</span>
+          ) : (
+            'Some apps share shortcuts without telling the system: if nothing happens, try another one.'
+          )}
+        </span>
+      }
+    >
+      <div className="srow-inline">
+        <button
+          className="btn btn--sm mono"
+          disabled={!desktop}
+          aria-pressed={recording}
+          onClick={() => {
+            setProblem(null)
+            setRecording(!recording)
+          }}
+          onBlur={() => setRecording(false)}
+        >
+          {recording ? 'Press the keys…' : current ? describe(current) : 'None'}
+        </button>
+        <button
+          className="btn btn--sm btn--text"
+          disabled={!desktop || current === DEFAULT_SHORTCUT}
+          onClick={() => choose(DEFAULT_SHORTCUT)}
+        >
+          Default
+        </button>
+        <button className="btn btn--sm btn--text" disabled={!desktop || !current} onClick={() => choose('')}>
+          Turn off
+        </button>
+      </div>
+    </Row>
+  )
+}
+
+export function Mascot() {
+  const { state, actions } = useStore()
+  const [result, setResult] = useState<string | null>(null)
+  return (
+    <>
+      {!desktop && (
+        <p className="muted" role="note">
+          The floating mascot is only available in the desktop app.
+        </p>
+      )}
+      <Row
+        title="Show on screen"
+        desc="Your character stays on top of other windows, speaks up when something happens and opens a mini chat. While it's there, closing the main window only hides it."
+      >
+        <Toggle
+          label="Show on screen"
+          disabled={!desktop}
+          checked={desktop && state.settings.petShow}
+          onChange={(petShow) => actions.setSettings({ petShow })}
+        />
+      </Row>
+      <NotificationRow />
+      <ShortcutRow />
+      <Row title="Position" desc="Drag the mascot to move it. This puts it back in the bottom-right corner." hint={result}>
+        <button
+          className="btn btn--sm"
+          disabled={!desktop}
+          onClick={() =>
+            pet.resetPosition().then(
+              () => setResult('Position reset.'),
+              (e) => setResult(message(e)),
+            )
+          }
+        >
+          Reset position
+        </button>
+      </Row>
+    </>
+  )
+}
