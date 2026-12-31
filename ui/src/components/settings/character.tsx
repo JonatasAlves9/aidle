@@ -60,6 +60,8 @@ export function Character() {
     })
   const choose = async (file: File | undefined) => {
     if (!file) return
+    setResult(null)
+    setReplacing(null)
     const id = await importId(file)
     const existing = data.list.find((c) => c.id === id && !c.builtin)
     if (existing) setReplacing({ file, id, name: existing.name })
@@ -68,7 +70,9 @@ export function Character() {
 
   const card = (c: CharacterSummaryDto) => (
     <li key={c.id} className="character-card">
-      <CharacterSprite character={data.docs[c.id]} scale={3} label={c.name} />
+      <div className="character-thumb">
+        <CharacterSprite character={data.docs[c.id]} scale={3} label={c.name} />
+      </div>
       <div className="character-name">
         <strong>{c.name}</strong>
         <span className="muted">{c.builtin ? 'Built-in' : c.id}</span>
