@@ -42,7 +42,7 @@ impl Mode {
         match self {
             Mode::Sprite => (CHARACTER, CHARACTER),
             Mode::Bubble => (288.0, CHARACTER + 112.0),
-            Mode::Chat => (380.0, 560.0),
+            Mode::Chat => (460.0, 700.0),
         }
     }
 }
@@ -252,6 +252,7 @@ mod tests {
         let anchor = default_anchor(2.0, area);
         assert_eq!(anchor, at(2544.0, 1464.0));
         let (window, _) = frame(anchor, Mode::Chat, 2.0, &[area]);
-        assert_eq!((window.w, window.h), (760.0, 1120.0));
+        let (w, h) = Mode::Chat.size();
+        assert_eq!((window.w, window.h), (w * 2.0, h * 2.0));
     }
 }

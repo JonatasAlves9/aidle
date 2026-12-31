@@ -111,6 +111,17 @@ export function Mascot() {
           onChange={(petShow) => actions.setSettings({ petShow })}
         />
       </Row>
+      <Row
+        title="Fact of the day"
+        desc="Shows something that happened on this day in history above the mini chat, from Wikipedia and in your language. Only the language and today's date are sent, nothing from you or your projects."
+      >
+        <Toggle
+          label="Fact of the day"
+          disabled={!desktop}
+          checked={desktop && state.settings.petCuriosities}
+          onChange={(petCuriosities) => actions.setSettings({ petCuriosities })}
+        />
+      </Row>
       <NotificationRow />
       <ShortcutRow />
       <Row title="Position" desc="Drag the mascot to move it. This puts it back in the bottom-right corner." hint={result}>

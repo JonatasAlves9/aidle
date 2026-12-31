@@ -59,6 +59,8 @@ pub fn env_with(adjust: impl FnOnce(&mut Config)) -> Env {
     // a conferência de PRs só roda quando o teste pede, e sem pausas
     config.pr_check_interval = None;
     config.pr_check_spacing = Duration::ZERO;
+    // os testes nunca chamam a rede
+    config.curiosities_url = None;
     adjust(&mut config);
     let agent = Arc::new(ClaudeAdapter::with_program(
         aidle_agent::testing::fake_claude_path(),

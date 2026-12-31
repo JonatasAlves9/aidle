@@ -117,6 +117,14 @@ When a session in a workspace started by the conductor finishes a turn, stops fo
 
 The wake-up flow is tested with the fake agent only, not with the real `claude`.
 
+## Fact of the day
+
+The only call the daemon makes to a site by itself (apart from `gh`): one `GET` to the Wikipedia "On this day" feed, with the language and the date, nothing from the user or the projects. The answer is kept in memory for 12 hours per language and day, and a failure for 10 minutes. `curiosities_url` in the config changes the source or, set to `None`, turns it off (tests do).
+
+| Method and path | Body | Response |
+|---|---|---|
+| `GET /curiosities?lang=&month=&day=` | | `CuriosityDto[]`: `{text, year, kind}` (`event` or `birth`), "On this day" from Wikipedia; `lang` is `en`, `pt`, `es`, `fr`, `de` or `it`; `400` for another language or date, `502` when Wikipedia does not answer |
+
 ## Characters
 
 The mascot's characters, in the [`aidle.character/1` format](characters.md). They need the daemon token; the conductor uses the MCP tools instead.

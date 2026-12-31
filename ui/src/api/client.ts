@@ -3,6 +3,7 @@
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { RepoConfigDto } from './generated/RepoConfigDto'
 import type { CharacterDocument } from './generated/CharacterDocument'
+import type { CuriosityDto } from './generated/CuriosityDto'
 import type { CharacterSummaryDto } from './generated/CharacterSummaryDto'
 import type { SearchHitDto } from './generated/SearchHitDto'
 import type { SectionDto } from './generated/SectionDto'
@@ -101,6 +102,9 @@ export const api = {
   openWorkspace: (ws: string, editor: string) => request<void>('POST', `/workspaces/${id(ws)}/open`, { editor }),
 
   finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
+  /** Fatos do dia ("Neste dia" da Wikipedia), no idioma pedido. */
+  curiosities: (lang: string, month: number, day: number) =>
+    request<CuriosityDto[]>('GET', `/curiosities?lang=${encodeURIComponent(lang)}&month=${month}&day=${day}`),
   search: (q: string) => request<SearchHitDto[]>('GET', `/search?q=${encodeURIComponent(q)}`),
 
   addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),

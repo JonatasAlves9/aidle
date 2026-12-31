@@ -36,6 +36,8 @@ pub struct Inner {
     pub(crate) mcp_url: std::sync::OnceLock<String>,
     /// O conductor é criado uma vez só.
     pub(crate) conductor_start: tokio::sync::Mutex<()>,
+    /// O "Neste dia" já buscado (só em memória).
+    pub(crate) curiosities: crate::curiosities::Curiosities,
 }
 
 /// O núcleo do daemon: store, git, agente e bus. Barato de clonar (é um `Arc`).
@@ -70,6 +72,7 @@ impl Core {
                 catalogs: Default::default(),
                 mcp_url: Default::default(),
                 conductor_start: Default::default(),
+                curiosities: Default::default(),
             }),
         }
     }

@@ -5652,8 +5652,8 @@ html[data-surface='pet'] #splash {
 }
 
 .pet[data-browser='true'][data-mode='chat'] {
-  width: min(380px, 100vw);
-  height: min(560px, 100vh);
+  width: min(460px, 100vw);
+  height: min(700px, 100vh);
 }
 
 .pet-character {
@@ -5792,6 +5792,32 @@ html[data-surface='pet'] #splash {
   flex: 1;
   margin: 0;
   font-size: var(--fs-body);
+}
+
+.pet-tip {
+  flex: none;
+  margin: 8px 8px 0;
+  padding: 8px 10px 4px;
+  background: var(--control);
+  border-radius: 8px;
+  font-size: var(--fs-small, 12px);
+  line-height: 18px;
+}
+
+.pet-tip p {
+  margin: 0;
+}
+
+.pet-tip-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.pet-tip-bar .faint {
+  flex: 1;
+  font-size: 11px;
 }
 
 .pet-chat-error,

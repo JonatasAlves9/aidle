@@ -120,6 +120,22 @@ pub async fn conductor(State(st): State<AppState>) -> ApiResult<Json<ConductorRe
     }))
 }
 
+#[derive(Deserialize)]
+pub struct CuriositiesQuery {
+    lang: String,
+    month: u8,
+    day: u8,
+}
+
+/// O "Neste dia" para o mascote. Aceita só idioma e data: nada do usuário vai à Wikipedia.
+pub async fn curiosities(
+    State(st): State<AppState>,
+    q: Result<Query<CuriositiesQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<crate::curiosities::CuriosityDto>>> {
+    let q = q?.0;
+    Ok(Json(st.core.curiosities(&q.lang, q.month, q.day).await?))
+}
+
 // ── personagens ─────────────────────────────────────────────────────────────────────────
 
 /// O documento sai como foi gravado, para exportar devolver o mesmo arquivo.

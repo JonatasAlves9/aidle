@@ -10,6 +10,7 @@ mod characters;
 mod conductor;
 mod config;
 mod core;
+mod curiosities;
 mod editors;
 mod error;
 mod files;

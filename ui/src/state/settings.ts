@@ -35,6 +35,8 @@ export type Settings = {
   glassTint: number
   /** O mascote flutuando na tela (só no app). */
   petShow: boolean
+  /** Uma curiosidade do dia na conversa do mascote (busca na Wikipedia). */
+  petCuriosities: boolean
   /** Atalho global que abre a mini conversa. Vazio: nenhum. */
   petShortcut: string
 }
@@ -55,6 +57,7 @@ export const defaultSettings = (): Settings => ({
   glass: false,
   glassTint: 0.55,
   petShow: false,
+  petCuriosities: false,
   petShortcut: DEFAULT_SHORTCUT,
 })
 

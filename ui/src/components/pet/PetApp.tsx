@@ -11,8 +11,10 @@ import { on, pet, type PetLayout, type PetMode } from '../../state/petBridge'
 import { StoreProvider } from '../../state/store'
 import { useCharacters } from '../../state/useCharacters'
 import { useCharacterState } from '../../state/useCharacterState'
+import { useCuriosity } from '../../state/useCuriosity'
 import { CharacterSprite } from '../CharacterSprite'
 import { ChatPane } from '../ChatPane'
+import { Curiosity } from './Curiosity'
 import { PetBubble } from './PetBubble'
 
 /** Quanto o ponteiro anda antes de virar arrasto: um clique não move a janela. */
@@ -64,6 +66,8 @@ function Conversation({ focus, onClose }: { focus: number; onClose: () => void }
   const { conductor, connection } = state
   const [error, setError] = useState<string | null>(null)
   const root = useRef<HTMLElement>(null)
+  const [tipHidden, setTipHidden] = useState(false)
+  const tip = useCuriosity(state.settings.petCuriosities, connection === 'online')
   const session = conductor ? state.sessions[conductor.sessionId] : undefined
   const open = useCallback(
     () =>
@@ -105,6 +109,9 @@ function Conversation({ focus, onClose }: { focus: number; onClose: () => void }
           <ChevronDown size={16} className="icon" aria-hidden="true" />
         </button>
       </header>
+      {tip.current && !tipHidden && (
+        <Curiosity item={tip.current} more={tip.count > 1} onNext={tip.next} onClose={() => setTipHidden(true)} />
+      )}
       {failed && (
         <p className="pet-chat-error form-error" role="alert">
           {failed}
