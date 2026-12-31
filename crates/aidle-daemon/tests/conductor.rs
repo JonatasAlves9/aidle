@@ -330,7 +330,7 @@ async fn delega_marca_a_origem_para_e_arquiva() {
     assert!(!err, "{done}");
     assert_eq!(done["state"], "archived");
 
-    // o conductor não manda mensagem a uma sessão automática
+    // fora de um turno não há a quem perguntar: nada vai para a sessão automática
     let auto = other["sessionId"].as_str().unwrap();
     api.tool(
         &scoped,
@@ -343,14 +343,9 @@ async fn delega_marca_a_origem_para_e_arquiva() {
         ..Default::default()
     };
     core.update_session(auto, patch).await.unwrap();
-    let (err, why) = api
-        .tool(
-            &scoped,
-            "send_message",
-            json!({"sessionId": auto, "text": "x"}),
-        )
-        .await;
-    assert!(err && why.as_str().unwrap().contains("automatic"), "{why}");
+    let args = json!({"sessionId": auto, "text": "x"});
+    let (err, why) = api.tool(&scoped, "send_message", args).await;
+    assert!(err && why.as_str().unwrap().contains("not sent"), "{why}");
 
     // a conversa do conductor fica fora da busca
     api.ask(&conductor_session, "echo abacaxi").await;
@@ -650,6 +645,349 @@ async fn compacta_o_conductor_cheio_antes_de_avisar() {
     let at = sent.iter().position(|t| t == "/compact").unwrap();
     assert!(sent[at + 1].starts_with("[task update]"), "{sent:?}");
     assert_eq!(sent.iter().filter(|t| *t == "/compact").count(), 1);
+}
+
+// ── envio a sessões automáticas ─────────────────────────────────────────────────────────
+
+/// Um conductor no meio de um turno e uma sessão automática: `(api, conductor, token, alvo)`.
+async fn asking(adjust: impl FnOnce(&mut Config)) -> (Api, String, String, String) {
+    let api = serve_with(|c| {
+        c.task_update_delay = Duration::from_secs(600);
+        adjust(c);
+    })
+    .await;
+    let (_, conductor, token) = api.conductor().await;
+    let ws = ready_workspace(&api.env, "solto").await;
+    let target = auto_session(&api.env.core, &ws.id).await;
+    api.env.core.send_message(&conductor, "slow").await.unwrap();
+    api.state(&conductor, SessionState::Running).await;
+    (api, conductor, token, target)
+}
+
+async fn auto_session(core: &Core, workspace_id: &str) -> String {
+    let request = NewSessionRequest {
+        workspace_id: workspace_id.into(),
+        permission_mode: Some(PermissionMode::Auto),
+        ..Default::default()
+    };
+    core.create_session(request).await.unwrap().id
+}
+
+/// O cartão à espera na conversa do conductor.
+async fn card(core: &Core, conductor: &str) -> SessionEvent {
+    eventually("o cartão", async || {
+        core.pending_permissions(conductor)
+            .await
+            .unwrap()
+            .into_iter()
+            .next()
+    })
+    .await
+}
+
+async fn respond(
+    core: &Core,
+    session: &str,
+    card: &SessionEvent,
+    decision: PermissionDecision,
+) -> aidle_daemon::Result<()> {
+    let request = card.payload["requestId"].as_str().unwrap();
+    core.respond_permission(session, request, decision).await
+}
+
+/// O que a sessão recebeu de mensagens.
+async fn received(core: &Core, session: &str) -> Vec<String> {
+    let events = core.list_session_events(session, 0, 100).await.unwrap();
+    events
+        .iter()
+        .filter(|e| e.event_type == EventType::UserMessage)
+        .map(|e| e.payload["text"].as_str().unwrap().to_string())
+        .collect()
+}
+
+async fn resolution(core: &Core, session: &str) -> Value {
+    let events = core.list_session_events(session, 0, 100).await.unwrap();
+    let found = events
+        .iter()
+        .find(|e| e.event_type == EventType::PermissionResolved);
+    found.expect("sem resposta gravada").payload.clone()
+}
+
+fn send_to(target: &str, text: &str) -> Value {
+    json!({"sessionId": target, "text": text})
+}
+
+#[tokio::test]
+async fn envia_o_texto_mostrado_so_depois_de_aprovado() {
+    let (api, conductor, token, target) = asking(|_| {}).await;
+    let core = &api.env.core;
+    let message = format!("echo primeira linha\n{}\nfim", "palavra ".repeat(5000));
+
+    let call = api.tool(&token, "send_message", send_to(&target, &message));
+    let user = async {
+        let card = card(core, &conductor).await;
+        assert_eq!(card.payload["toolName"], "SendToAutomaticSession");
+        assert_eq!(card.payload["input"]["sessionId"], target.as_str());
+        assert_eq!(card.payload["input"]["workspace"], "solto");
+        assert_eq!(card.payload["input"]["text"], message.as_str());
+        api.state(&conductor, SessionState::WaitingForUser).await;
+        assert!(received(core, &target).await.is_empty());
+        // não há "sempre": cada envio é um sim
+        let always = respond(core, &conductor, &card, PermissionDecision::AllowAlways).await;
+        assert!(always.is_err());
+        respond(core, &conductor, &card, PermissionDecision::Allow)
+            .await
+            .unwrap();
+    };
+    let ((err, done), ()) = tokio::join!(call, user);
+
+    assert!(!err, "{done}");
+    assert_eq!(done["approvedByUser"], true);
+    assert_eq!(received(core, &target).await, [message]);
+    assert_eq!(resolution(core, &conductor).await["decision"], "allow");
+    api.state(&conductor, SessionState::Running).await;
+    core.cancel_session(&conductor).await.unwrap();
+}
+
+#[tokio::test]
+async fn negado_nao_envia() {
+    let (api, conductor, token, target) = asking(|_| {}).await;
+    let core = &api.env.core;
+    let call = api.tool(&token, "send_message", send_to(&target, "echo nao"));
+    let user = async {
+        let card = card(core, &conductor).await;
+        let deny = PermissionDecision::Deny { message: None };
+        respond(core, &conductor, &card, deny).await.unwrap();
+        // já decidido: não dá para aprovar depois
+        let late = respond(core, &conductor, &card, PermissionDecision::Allow).await;
+        assert!(late.is_err());
+    };
+    let ((err, why), ()) = tokio::join!(call, user);
+
+    assert!(err && why.as_str().unwrap().contains("denied"), "{why}");
+    assert!(received(core, &target).await.is_empty());
+    assert_eq!(resolution(core, &conductor).await["decision"], "deny");
+    api.state(&conductor, SessionState::Running).await;
+    core.cancel_session(&conductor).await.unwrap();
+}
+
+#[tokio::test]
+async fn parar_o_turno_anula_o_pedido() {
+    let (api, conductor, token, target) = asking(|_| {}).await;
+    let core = &api.env.core;
+    let call = api.tool(&token, "send_message", send_to(&target, "echo nao"));
+    let user = async {
+        let card = card(core, &conductor).await;
+        core.cancel_session(&conductor).await.unwrap();
+        let late = respond(core, &conductor, &card, PermissionDecision::Allow).await;
+        assert!(late.is_err());
+    };
+    let ((err, why), ()) = tokio::join!(call, user);
+
+    assert!(err && why.as_str().unwrap().contains("stopped"), "{why}");
+    assert!(received(core, &target).await.is_empty());
+    assert_eq!(resolution(core, &conductor).await["decision"], "expired");
+    api.state(&conductor, SessionState::Idle).await;
+}
+
+#[tokio::test]
+async fn sem_resposta_o_pedido_expira() {
+    let (api, conductor, token, target) =
+        asking(|c| c.approval_timeout = Duration::from_millis(300)).await;
+    let core = &api.env.core;
+    let args = send_to(&target, "echo nao");
+    let (err, why) = api.tool(&token, "send_message", args).await;
+
+    assert!(
+        err && why.as_str().unwrap().contains("did not answer"),
+        "{why}"
+    );
+    assert!(received(core, &target).await.is_empty());
+    assert_eq!(resolution(core, &conductor).await["decision"], "expired");
+    assert!(
+        core.pending_permissions(&conductor)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    core.cancel_session(&conductor).await.unwrap();
+}
+
+#[tokio::test]
+async fn desistir_da_chamada_retira_o_cartao() {
+    let (api, conductor, token, target) = asking(|_| {}).await;
+    let core = &api.env.core;
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "send_message", "arguments": send_to(&target, "echo nao")}});
+    let request = api
+        .http
+        .post(format!("{}/mcp", api.base))
+        .bearer_auth(&token)
+        .json(&body)
+        .send();
+    // a conexão cai quando o cartão aparece
+    tokio::select! {
+        _ = request => panic!("a chamada não esperou"),
+        _ = card(core, &conductor) => {}
+    }
+    eventually("o cartão sair", async || {
+        let pending = core.pending_permissions(&conductor).await.unwrap();
+        pending.is_empty().then_some(())
+    })
+    .await;
+    assert!(received(core, &target).await.is_empty());
+    core.cancel_session(&conductor).await.unwrap();
+}
+
+#[tokio::test]
+async fn confere_o_alvo_e_o_limite_na_hora_do_envio() {
+    for busy_target in [true, false] {
+        let (api, conductor, token, target) = asking(|_| {}).await;
+        let core = &api.env.core;
+        let mut others = vec![];
+        let call = api.tool(&token, "send_message", send_to(&target, "echo nao"));
+        let user = async {
+            let card = card(core, &conductor).await;
+            if busy_target {
+                core.send_message(&target, "slow").await.unwrap();
+            } else {
+                // o conductor é um dos 8
+                let ws = core.get_session(&target).await.unwrap().workspace_id;
+                for _ in 0..7 {
+                    let other = auto_session(core, &ws).await;
+                    core.send_message(&other, "slow").await.unwrap();
+                    others.push(other);
+                }
+            }
+            let sent = respond(core, &conductor, &card, PermissionDecision::Allow).await;
+            assert!(sent.unwrap_err().to_string().contains("not sent"));
+        };
+        let ((err, why), ()) = tokio::join!(call, user);
+
+        let reason = if busy_target {
+            "started working"
+        } else {
+            "limit"
+        };
+        assert!(err && why.as_str().unwrap().contains(reason), "{why}");
+        let got = received(core, &target).await;
+        assert!(!got.contains(&"echo nao".to_string()), "{got:?}");
+        assert_eq!(resolution(core, &conductor).await["decision"], "expired");
+        for id in others.iter().chain([&target, &conductor]) {
+            core.cancel_session(id).await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn os_outros_envios_nao_pedem_nada() {
+    let (api, conductor, token, target) = asking(|_| {}).await;
+    let core = &api.env.core;
+    let ws = core.get_session(&target).await.unwrap().workspace_id;
+    for mode in [
+        PermissionMode::Ask,
+        PermissionMode::Plan,
+        PermissionMode::AcceptEdits,
+    ] {
+        let patch = SessionPatch {
+            permission_mode: Some(mode),
+            ..Default::default()
+        };
+        let other = auto_session(core, &ws).await;
+        core.update_session(&other, patch).await.unwrap();
+        let args = send_to(&other, "echo direto");
+        let (err, done) = api.tool(&token, "send_message", args).await;
+        assert!(!err && done["approvedByUser"].is_null(), "{done}");
+        api.idle(&other).await;
+        assert_eq!(received(core, &other).await, ["echo direto"]);
+    }
+    // quem tem o token do daemon é você
+    let args = send_to(&target, "echo meu");
+    let (err, done) = api.tool(TOKEN, "send_message", args).await;
+    assert!(!err, "{done}");
+    // o que o cartão não mostraria nem chega a ser perguntado
+    api.idle(&target).await;
+    let args = send_to(&target, "echo a\u{e0041}b");
+    let (err, why) = api.tool(&token, "send_message", args).await;
+    assert!(err && why.as_str().unwrap().contains("U+E0041"), "{why}");
+    assert!(
+        core.pending_permissions(&conductor)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    core.cancel_session(&conductor).await.unwrap();
+}
+
+#[tokio::test]
+async fn reinicio_descarta_o_pedido_e_avisa_o_conductor() {
+    let mut env = env();
+    let dir = env._dir.path().to_path_buf();
+    let daemon = || {
+        let mut config = Config::new(dir.join("data"), dir.join("workspaces"));
+        config.pr_check_interval = None;
+        config.task_update_delay = Duration::from_millis(50);
+        std::fs::create_dir_all(&config.data_dir).unwrap();
+        let store = Store::open(config.db_path()).unwrap();
+        let fake = aidle_agent::testing::fake_claude_path();
+        let agent = ClaudeAdapter::with_program(&fake).with_host(&fake);
+        Core::new(config, store, Arc::new(agent))
+    };
+    env.core = daemon();
+    let base = listen(&env.core).await;
+    let api = Api {
+        env,
+        base,
+        http: reqwest::Client::new(),
+    };
+    let core = &api.env.core;
+    let (_, conductor, token) = api.conductor().await;
+    let ws = ready_workspace(&api.env, "solto").await;
+    let target = auto_session(core, &ws.id).await;
+    // o turno acaba sozinho em 2 s, com ou sem daemon
+    core.send_message(&conductor, "later").await.unwrap();
+    api.state(&conductor, SessionState::Running).await;
+
+    let call = api.tool(&token, "send_message", send_to(&target, "echo nao"));
+    let user = async {
+        card(core, &conductor).await;
+        core.shutdown_sessions().await;
+    };
+    let ((err, why), ()) = tokio::join!(call, user);
+    assert!(err, "{why}");
+
+    let next = daemon();
+    listen(&next).await;
+    next.reconcile_sessions().await.unwrap();
+    assert!(
+        next.pending_permissions(&conductor)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let resolved = resolution(&next, &conductor).await;
+    assert_eq!(resolved["decision"], "expired");
+    assert!(resolved["reason"].as_str().unwrap().contains("restarted"));
+    let update = eventually("o aviso", async || {
+        let events = next.list_session_events(&conductor, 0, 100).await.unwrap();
+        events
+            .into_iter()
+            .find(|e| e.payload["source"] == "task_update")
+    })
+    .await;
+    assert_eq!(update.payload["tasks"][0]["state"], "not_sent");
+    assert!(
+        update.payload["text"]
+            .as_str()
+            .unwrap()
+            .contains("not sent")
+    );
+    assert!(received(&next, &target).await.is_empty());
+    eventually("o conductor desocupar", async || {
+        (!next.is_working(&conductor)).then_some(())
+    })
+    .await;
+    next.shutdown_sessions().await;
 }
 
 // ── personagens ─────────────────────────────────────────────────────────────────────────

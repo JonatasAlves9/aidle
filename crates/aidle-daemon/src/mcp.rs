@@ -11,6 +11,8 @@
 //!   sessão do conductor, que só abre esta rota. O daemon sabe assim quem está chamando.
 //! - O maestro **não** pode usar o modo `auto`: as sessões que ele cria continuam pedindo
 //!   permissão a você, na tela, como as outras.
+//! - A uma sessão que você pôs em automático, ele só manda mensagem com o seu sim, num cartão
+//!   (ver `crate::approvals`).
 //! - Há um teto de agentes trabalhando ao mesmo tempo, contra um agente que cria agentes
 //!   sem parar.
 
@@ -18,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use aidle_store::{
     EventType, PermissionMode, Session, SessionState, Workspace, WorkspaceFilter, WorkspaceKind,
+    WorkspaceState,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -39,7 +42,7 @@ const SUPPORTED: [&str; 3] = [LATEST, "2025-03-26", "2024-11-05"];
 pub const MAX_WORKING: usize = 8;
 const WORKSPACE_TIMEOUT: Duration = Duration::from_secs(120);
 const DEFAULT_WAIT: u64 = 120;
-const MAX_WAIT: u64 = 600;
+pub(crate) const MAX_WAIT: u64 = 600;
 const POLL: Duration = Duration::from_millis(500);
 const MAX_PAGE: usize = 50;
 const MAX_TEXT: usize = 20_000;
@@ -181,7 +184,9 @@ fn tools() -> Vec<Value> {
                 "permissionMode": {"type": "string", "enum": ["ask", "plan", "accept-edits"],
                     "description": "Defaults to ask. Automatic mode is not available here."}}}}),
         json!({"name": "send_message",
-            "description": "Send a follow-up to a session that is not working. Fails while it is.",
+            "description": "Send a follow-up to a session that is not working. Fails while it is. \
+                If the session runs in automatic permission mode, the conductor's message is first \
+                shown to the user, and the call waits for them to approve it.",
             "inputSchema": {"type": "object", "required": ["sessionId", "text"], "properties": {
                 "sessionId": id, "text": {"type": "string"}}}}),
         json!({"name": "get_session",
@@ -339,19 +344,24 @@ async fn list_workspaces(core: &Core, args: &Value) -> Done {
 }
 
 fn ensure_room(core: &Core) -> std::result::Result<(), Failure> {
+    room(core).map_err(Failure::Tool)
+}
+
+/// Há lugar para mais um agente trabalhando?
+pub(crate) fn room(core: &Core) -> std::result::Result<(), String> {
     let working = core.working_sessions();
     if working >= MAX_WORKING {
-        return Err(Failure::Tool(format!(
+        return Err(format!(
             "{working} agents are working already (the limit is {MAX_WORKING}). \
              Wait for some to finish with wait_for_sessions."
-        )));
+        ));
     }
     Ok(())
 }
 
 /// Espera o worktree ficar pronto (ou falhar).
 async fn until_ready(core: &Core, id: &str) -> std::result::Result<Workspace, Failure> {
-    use aidle_store::WorkspaceState::{Failed, Ready};
+    use WorkspaceState::{Failed, Ready};
     let started = Instant::now();
     loop {
         let w = core.get_workspace(id).await?;
@@ -429,16 +439,41 @@ async fn start_task(core: &Core, args: &Value, caller: Option<&str>) -> Done {
 async fn send_message(core: &Core, args: &Value, caller: Option<&str>) -> Done {
     let id = text(args, "sessionId")?;
     let message = text(args, "text")?;
-    // O conductor chama sem pedir permissão: mandar a uma sessão automática rodaria sem você ver.
-    if caller.is_some() && core.get_session(id).await?.permission_mode == PermissionMode::Auto {
-        return Err(Failure::Tool(
-            "this session runs in automatic permission mode; only the user can send it messages"
-                .into(),
-        ));
+    // O conductor chama sem pedir permissão: a uma sessão automática, só com o seu sim.
+    if let Some(conductor) = caller {
+        let target = core.get_session(id).await?;
+        if target.permission_mode == PermissionMode::Auto {
+            return send_with_approval(core, conductor, &target, message).await;
+        }
     }
     ensure_room(core)?;
     core.send_message(id, message).await?;
     Ok(json!({"sessionId": id, "state": "working"}))
+}
+
+/// Não adianta perguntar o que não vai dar para enviar. O limite de agentes fica para a hora do
+/// envio: até você responder, muda.
+async fn send_with_approval(core: &Core, conductor: &str, target: &Session, message: &str) -> Done {
+    if target.state == SessionState::Archived {
+        return Err(Failure::Tool("the session is archived".into()));
+    }
+    if core.is_working(&target.id) {
+        return Err(Failure::Tool(crate::sessions::BUSY.into()));
+    }
+    let workspace = core.get_workspace(&target.workspace_id).await?;
+    if workspace.state != WorkspaceState::Ready {
+        return Err(Failure::Tool("the workspace is not ready".into()));
+    }
+    if let Some(c) = crate::approvals::hidden_character(message) {
+        return Err(Failure::Tool(format!(
+            "the text has a character the user would not see (U+{:04X}); remove it and send again",
+            u32::from(c)
+        )));
+    }
+    core.ask_to_send(conductor, target, &workspace, message)
+        .await
+        .map_err(|why| Failure::Tool(format!("the message was not sent: {why}")))?;
+    Ok(json!({"sessionId": target.id, "state": "working", "approvedByUser": true}))
 }
 
 async fn stop_session(core: &Core, args: &Value) -> Done {

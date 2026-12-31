@@ -28,6 +28,8 @@ pub struct Config {
     pub task_update_delay: Duration,
     /// Janela do limite de despertares do conductor.
     pub task_update_window: Duration,
+    /// Quanto o envio do conductor a uma sessão automática espera a sua resposta.
+    pub approval_timeout: Duration,
 }
 
 /// Padrão de `pr_check_interval`: merges não são urgentes, e cada PR custa uma chamada ao `gh`.
@@ -47,6 +49,7 @@ impl Config {
             pr_check_spacing: Duration::from_secs(2),
             task_update_delay: Duration::from_secs(3),
             task_update_window: Duration::from_secs(60),
+            approval_timeout: Duration::from_secs(10 * 60),
         }
     }
 

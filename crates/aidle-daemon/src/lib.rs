@@ -3,6 +3,7 @@
 //! Núcleo do daemon do Aidle: orquestra store, git e agentes, e expõe a API local.
 
 mod api;
+mod approvals;
 mod attachments;
 mod bus;
 mod catalog;
