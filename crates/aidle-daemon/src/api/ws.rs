@@ -134,6 +134,7 @@ async fn serve(core: Core, mut socket: WebSocket, from: Option<i64>) -> anyhow::
                             }
                         }
                         ServerEvent::RoutinesChanged => ServerMessage::RoutinesChanged,
+                        ServerEvent::CharactersChanged => ServerMessage::CharactersChanged,
                         ServerEvent::SectionsChanged(list) => ServerMessage::SectionsChanged {
                             sections: list.iter().cloned().map(Into::into).collect(),
                         },

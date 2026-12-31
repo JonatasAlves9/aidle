@@ -4,6 +4,7 @@
 //! `ui/src/api/generated/` (ts-rs): ao mudar algo aqui, rode `cargo test` e versione o resultado.
 
 use crate::catalog::LimitsDto;
+use crate::characters::CharacterSummary;
 use crate::repo_config::RepoConfig;
 use std::collections::BTreeMap;
 
@@ -514,6 +515,38 @@ pub enum ServerMessage {
     RoutinesChanged,
     #[serde(rename = "sections.changed")]
     SectionsChanged { sections: Vec<SectionDto> },
+    #[serde(rename = "characters.changed")]
+    CharactersChanged,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct CharacterSummaryDto {
+    pub id: String,
+    pub name: String,
+    /// `[largura, altura]` em pixels.
+    pub size: [u32; 2],
+    pub builtin: bool,
+    pub active: bool,
+}
+
+impl From<CharacterSummary> for CharacterSummaryDto {
+    fn from(c: CharacterSummary) -> Self {
+        Self {
+            id: c.id,
+            name: c.name,
+            size: c.size,
+            builtin: c.builtin,
+            active: c.active,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ActiveCharacterBody {
+    pub id: String,
 }
 
 // ── pedidos ─────────────────────────────────────────────────────────────────────────────

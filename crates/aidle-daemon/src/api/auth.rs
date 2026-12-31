@@ -105,7 +105,7 @@ fn preflight() -> Response {
     for (name, value) in [
         (
             header::ACCESS_CONTROL_ALLOW_METHODS,
-            "GET, POST, PATCH, DELETE",
+            "GET, POST, PUT, PATCH, DELETE",
         ),
         (
             header::ACCESS_CONTROL_ALLOW_HEADERS,

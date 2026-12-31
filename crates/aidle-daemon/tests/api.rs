@@ -1013,3 +1013,143 @@ async fn mcp_nao_deixa_o_maestro_passar_do_teto_de_agentes() {
     let (_, listed) = api.tool("list_workspaces", json!({})).await;
     assert_eq!(listed.as_array().unwrap().len(), 8);
 }
+
+// ── personagens ─────────────────────────────────────────────────────────────────────────
+
+fn character(id: &str, name: &str) -> Value {
+    json!({
+        "format": "aidle.character/1",
+        "id": id,
+        "name": name,
+        "size": [16, 16],
+        "palette": {"a": "#112233"},
+        "states": {"idle": {"fps": 2, "frames": [vec!["a".repeat(16); 16]]}},
+    })
+}
+
+async fn listed(api: &Api) -> Vec<(String, bool, bool)> {
+    let (st, list) = api.get("/characters").await;
+    assert_eq!(st, StatusCode::OK, "{list}");
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["id"].as_str().unwrap().to_string(),
+                c["builtin"].as_bool().unwrap(),
+                c["active"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn personagens_criar_ativar_e_excluir() {
+    let api = serve().await;
+    let mine = |id: &str, builtin, active| (id.to_string(), builtin, active);
+    assert_eq!(
+        listed(&api).await,
+        [mine("goatee", true, true), mine("curly", true, false)]
+    );
+    let (st, doc) = api.get("/characters/active").await;
+    assert_eq!((st, &doc["id"]), (StatusCode::OK, &json!("goatee")));
+
+    let mut ws = api.ws("").await;
+    assert_eq!(recv(&mut ws).await["type"], "hello");
+
+    let put = |id: &'static str, doc: Value| api.call(Method::PUT, id, Some(doc));
+    let (st, body) = put("/characters/robo", character("robo", "Robo")).await;
+    assert_eq!(st, StatusCode::CREATED, "{body}");
+    assert_eq!(recv(&mut ws).await["type"], "characters.changed");
+    let (st, _) = put("/characters/robo", character("robo", "Robo 2")).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (_, doc) = api.get("/characters/robo").await;
+    assert_eq!(doc, character("robo", "Robo 2"));
+    assert_eq!(recv(&mut ws).await["type"], "characters.changed");
+
+    let (st, _) = put("/characters/active", json!({"id": "robo"})).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    assert_eq!(recv(&mut ws).await["type"], "characters.changed");
+    assert_eq!(api.get("/characters/active").await.1["id"], "robo");
+    assert_eq!(listed(&api).await[2], mine("robo", false, true));
+    let (st, _) = put("/characters/active", json!({"id": "nada"})).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let (st, _) = api.call(Method::DELETE, "/characters/robo", None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    assert_eq!(recv(&mut ws).await["type"], "characters.changed");
+    assert_eq!(api.get("/characters/active").await.1["id"], "goatee");
+    assert_eq!(api.get("/characters/robo").await.0, StatusCode::NOT_FOUND);
+    let (st, _) = api.call(Method::DELETE, "/characters/robo", None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    // o mesmo id de novo não volta ativo
+    put("/characters/robo", character("robo", "Robo")).await;
+    assert_eq!(api.get("/characters/active").await.1["id"], "goatee");
+}
+
+#[tokio::test]
+async fn personagem_ativo_apagado_por_fora_volta_ao_padrao() {
+    let api = serve().await;
+    let doc = character("robo", "Robo");
+    api.call(Method::PUT, "/characters/robo", Some(doc)).await;
+    api.call(
+        Method::PUT,
+        "/characters/active",
+        Some(json!({"id": "robo"})),
+    )
+    .await;
+    let dir = api.env.core.config.data_dir.join("characters");
+    std::fs::write(dir.join("robo.json"), "{").unwrap();
+    // um arquivo quebrado some da lista e não fica ativo
+    assert_eq!(listed(&api).await.len(), 2);
+    assert_eq!(api.get("/characters/active").await.1["id"], "goatee");
+    std::fs::remove_file(dir.join("robo.json")).unwrap();
+    assert_eq!(api.get("/characters/active").await.1["id"], "goatee");
+}
+
+#[tokio::test]
+async fn personagens_recusam_o_que_nao_pode() {
+    let api = serve().await;
+    let put = |path: &'static str, doc: Value| api.call(Method::PUT, path, Some(doc));
+
+    let mut bad = character("robo", "Robo");
+    bad["states"]["idle"]["frames"][0][1] = json!("b".repeat(16));
+    let (st, body) = put("/characters/robo", bad).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("state \"idle\", frame 1, row 2, column 1"),
+        "{body}"
+    );
+    let (st, _) = put("/characters/outro", character("robo", "Robo")).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // embutidos são só leitura
+    let (st, _) = put("/characters/goatee", character("goatee", "Outro")).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _) = api.call(Method::DELETE, "/characters/curly", None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(api.get("/characters/goatee").await.1["name"], "Goatee");
+
+    // nada sai da pasta dos personagens
+    let data = api.env.core.config.data_dir.clone();
+    std::fs::create_dir_all(data.join("characters")).unwrap();
+    std::fs::write(data.join("fora.json"), "intacto").unwrap();
+    let (st, _) = put("/characters/..%2Ffora", character("../fora", "X")).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    for method in [Method::GET, Method::DELETE] {
+        let (st, _) = api.call(method, "/characters/..%2Ffora", None).await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+    }
+    let (st, _) = put("/characters/active", json!({"id": "../fora"})).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert_eq!(
+        std::fs::read_to_string(data.join("fora.json")).unwrap(),
+        "intacto"
+    );
+
+    let res = api.http.get(api.url("/characters")).send().await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
