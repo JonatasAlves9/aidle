@@ -29,6 +29,10 @@ pub struct Inner {
     pub(crate) routine_start: tokio::sync::Mutex<()>,
     /// Catálogo do agente por worktree.
     pub(crate) catalogs: Catalogs,
+    /// Endereço do próprio `/mcp`, para o conductor. Vazio até a API estar escutando.
+    pub(crate) mcp_url: std::sync::OnceLock<String>,
+    /// O conductor é criado uma vez só.
+    pub(crate) conductor_start: tokio::sync::Mutex<()>,
 }
 
 /// O núcleo do daemon: store, git, agente e bus. Barato de clonar (é um `Arc`).
@@ -60,8 +64,16 @@ impl Core {
                 terminals: Terminals::default(),
                 routine_start: Default::default(),
                 catalogs: Default::default(),
+                mcp_url: Default::default(),
+                conductor_start: Default::default(),
             }),
         }
+    }
+
+    /// Informa onde a API escuta (loopback), para o conductor chamar o `/mcp`. Só vale a
+    /// primeira chamada.
+    pub fn set_listen_addr(&self, addr: std::net::SocketAddr) {
+        let _ = self.mcp_url.set(format!("http://{addr}/mcp"));
     }
 
     /// Roda uma operação do store fora das threads async (o store é síncrono, ADR 0007).

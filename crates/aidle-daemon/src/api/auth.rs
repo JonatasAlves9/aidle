@@ -54,7 +54,7 @@ pub fn load_or_create_token(data_dir: &Path) -> Result<String> {
 }
 
 /// Comparação em tempo constante (o tamanho do token não é segredo).
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())
@@ -118,6 +118,10 @@ fn preflight() -> Response {
     response
 }
 
+/// Quem chamou o `/mcp` com o token restrito de uma sessão do conductor.
+#[derive(Debug, Clone)]
+pub struct McpCaller(pub String);
+
 /// Só os WebSockets aceitam o token na URL.
 fn is_websocket_path(path: &str) -> bool {
     path == "/ws" || (path.starts_with("/terminals/") && path.ends_with("/ws"))
@@ -144,7 +148,7 @@ fn presented_token(req: &Request) -> Option<&str> {
         .find_map(|p| p.strip_prefix("token="))
 }
 
-pub async fn guard(State(st): State<AppState>, req: Request, next: Next) -> Response {
+pub async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
     let deny = |status, code, msg: &str| ApiError::new(status, code, msg).into_response();
 
     let host = req
@@ -172,7 +176,19 @@ pub async fn guard(State(st): State<AppState>, req: Request, next: Next) -> Resp
     {
         return with_cors(preflight(), origin.clone());
     }
-    if req.uri().path() != "/health" && !presented_token(&req).is_some_and(|t| same(t, &st.token)) {
+    let mut authorized =
+        req.uri().path() == "/health" || presented_token(&req).is_some_and(|t| same(t, &st.token));
+    // O token restrito vale só para `POST /mcp`: o resto da API roda comandos na máquina.
+    if !authorized
+        && req.method() == Method::POST
+        && req.uri().path() == "/mcp"
+        && let Some(token) = presented_token(&req).map(str::to_owned)
+        && let Some(session_id) = st.core.mcp_caller(&token).await
+    {
+        req.extensions_mut().insert(McpCaller(session_id));
+        authorized = true;
+    }
+    if !authorized {
         let refused = deny(
             StatusCode::UNAUTHORIZED,
             "unauthorized",

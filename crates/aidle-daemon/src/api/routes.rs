@@ -6,6 +6,7 @@ use aidle_host::MergeMethod;
 use aidle_store::{
     RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter, WorkspaceStatus,
 };
+use axum::Extension;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
@@ -16,6 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::AppState;
+use super::auth::McpCaller;
 use super::dto::*;
 use super::error::{ApiError, ApiResult};
 use crate::attachments::AttachmentDto;
@@ -106,10 +108,25 @@ pub async fn search(
     Ok(Json(v.into_iter().map(Into::into).collect()))
 }
 
+// ── conductor ───────────────────────────────────────────────────────────────────────────
+
+/// Devolve o conductor, criando o workspace e a conversa dele no primeiro uso.
+pub async fn conductor(State(st): State<AppState>) -> ApiResult<Json<ConductorResponse>> {
+    let c = st.core.get_or_create_conductor().await?;
+    Ok(Json(ConductorResponse {
+        workspace: c.workspace.into(),
+        session: session_view(&st.core, c.session).await?,
+    }))
+}
+
 // ── MCP ─────────────────────────────────────────────────────────────────────────────────
 
 /// O servidor MCP do daemon (ver `crate::mcp`): uma mensagem JSON-RPC por requisição.
-pub async fn mcp(State(st): State<AppState>, body: Body<Value>) -> Response {
+pub async fn mcp(
+    State(st): State<AppState>,
+    caller: Option<Extension<McpCaller>>,
+    body: Body<Value>,
+) -> Response {
     let rpc_error = |code, message| {
         (
             StatusCode::BAD_REQUEST,
@@ -123,7 +140,8 @@ pub async fn mcp(State(st): State<AppState>, body: Body<Value>) -> Response {
     if msg.is_array() {
         return rpc_error(-32600, "batches are not supported");
     }
-    match crate::mcp::handle(&st.core, msg).await {
+    let caller = caller.map(|Extension(McpCaller(id))| id);
+    match crate::mcp::handle(&st.core, msg, caller.as_deref()).await {
         Some(reply) => Json(reply).into_response(),
         None => StatusCode::ACCEPTED.into_response(),
     }

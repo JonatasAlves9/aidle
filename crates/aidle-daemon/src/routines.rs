@@ -297,7 +297,7 @@ impl Core {
 
         let repository_id = match &routine.repository_id {
             Some(id) => id.clone(),
-            None => self.scratch_repository().await?.id,
+            None => self.scratch_repository(SCRATCH_DIR).await?.id,
         };
         let base_name = workspace_name(&routine.name, Local::now());
         let mut name = base_name.clone();
@@ -458,15 +458,21 @@ impl Core {
         Ok(())
     }
 
-    /// O repositório das rotinas que não são de projeto nenhum, criado no primeiro uso.
-    async fn scratch_repository(&self) -> Result<Repository> {
-        let path = self.config.data_dir.join(SCRATCH_DIR);
+    /// Um repositório vazio em `data_dir`, para o que não é de projeto nenhum, criado no
+    /// primeiro uso.
+    pub(crate) async fn scratch_repository(&self, dir: &str) -> Result<Repository> {
+        let path = self.config.data_dir.join(dir);
         self.git.init_empty_repo(&path).await?;
         let root = self.git.detect_repo(&path).await?.root;
         let key = root.to_string_lossy().into_owned();
-        match self.db(move |s| s.find_repository_by_path(&key)).await? {
-            Some(repo) => Ok(repo),
-            None => self.register_repository(&path).await,
+        let find = |key: String| self.db(move |s| s.find_repository_by_path(&key));
+        if let Some(repo) = find(key.clone()).await? {
+            return Ok(repo);
+        }
+        match self.register_repository(&path).await {
+            // outro pedido registrou no meio do caminho
+            Err(CoreError::Conflict(m)) => find(key).await?.ok_or(CoreError::Conflict(m)),
+            other => other,
         }
     }
 

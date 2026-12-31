@@ -13,7 +13,7 @@ use crate::guardrails::{Guard, Rules, Verdict};
 use aidle_agent::{AgentEvent, AgentPermissionMode, AgentProcess, PermissionDecision, StartOpts};
 use aidle_store::{
     EventType, NewSession, PermissionMode, SearchHit, Session, SessionEvent, SessionPatch,
-    SessionState, Workspace, WorkspaceState,
+    SessionState, Workspace, WorkspaceKind, WorkspaceState,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -25,7 +25,7 @@ use crate::routines::system_prompt;
 
 /// Diz ao agente onde guardar o que o usuário vai querer ver e baixar. O Aidle mostra esses
 /// arquivos no chat e no painel de artifacts.
-const ARTIFACTS_PROMPT: &str = "When you produce a file meant for the user (an image, a report, \
+pub(crate) const ARTIFACTS_PROMPT: &str = "When you produce a file meant for the user (an image, a report, \
     a page, a document, an export), save it under `.context/` in the working directory and \
     mention its path, for example `.context/chart.png`. Aidle shows those files in the chat and \
     lets the user open and download them; files saved anywhere else (such as /tmp) are not shown. \
@@ -189,6 +189,19 @@ impl Core {
     /// Cria a sessão (sem processo: ele só nasce na primeira mensagem).
     pub async fn create_session(&self, req: NewSessionRequest) -> Result<Session> {
         let ws = self.get_workspace(&req.workspace_id).await?;
+        if ws.kind == WorkspaceKind::Conductor {
+            return Err(CoreError::Conflict(
+                "the conductor has a single conversation".into(),
+            ));
+        }
+        self.insert_session(ws, req).await
+    }
+
+    pub(crate) async fn insert_session(
+        &self,
+        ws: Workspace,
+        req: NewSessionRequest,
+    ) -> Result<Session> {
         ensure_ready(&ws)?;
         let new = NewSession {
             workspace_id: ws.id,
@@ -210,6 +223,13 @@ impl Core {
         let session = self.get_session(id).await?;
         if session.state == SessionState::Archived {
             return Err(CoreError::Conflict("the session is archived".into()));
+        }
+        if patch.permission_mode.is_some()
+            && self.get_workspace(&session.workspace_id).await?.kind == WorkspaceKind::Conductor
+        {
+            return Err(CoreError::Conflict(
+                "the conductor's permission mode cannot be changed".into(),
+            ));
         }
         let mut patch = patch;
         if let Some(effort) = patch.effort.take() {
@@ -253,6 +273,7 @@ impl Core {
     pub async fn delete_session(&self, id: &str) -> Result<()> {
         self.set_session_state(id, SessionState::Archived).await?;
         self.kill_live(id, false).await;
+        self.forget_mcp_token(id);
         let sid = id.to_string();
         self.db(move |s| s.delete_session(&sid)).await
     }
@@ -296,6 +317,30 @@ impl Core {
             None
         };
         let guard = self.guard_for(&ws).await;
+        let mut opts = StartOpts {
+            cwd: PathBuf::from(&ws.path),
+            model: session.model.clone(),
+            effort: session.effort.clone(),
+            permission_mode: agent_mode(session.permission_mode),
+            spool: Some(self.spool_dir(id)),
+            resume: session.agent_session_id.clone(),
+            partial_messages: true,
+            system_prompt: Some(match (routine.as_ref(), memory) {
+                (Some(r), None) => format!("{ARTIFACTS_PROMPT} {}", system_prompt(r.mode)),
+                (Some(r), Some(m)) => {
+                    format!("{ARTIFACTS_PROMPT} {}\n\n{m}", system_prompt(r.mode))
+                }
+                (None, None) => ARTIFACTS_PROMPT.to_string(),
+                (None, Some(m)) => format!("{ARTIFACTS_PROMPT}\n\n{m}"),
+            }),
+            allowed_tools: routine.map(|r| r.allowed_rules).unwrap_or_default(),
+            disallowed_tools: vec![],
+            mcp_config: None,
+            env: vec![],
+        };
+        if ws.kind == WorkspaceKind::Conductor {
+            self.equip_conductor(id, &mut opts)?;
+        }
         let cmd = SessionCmd::Send(text.to_string());
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
         let mut cmd = Some(cmd);
@@ -312,27 +357,7 @@ impl Core {
             }
         }
         if let Some(cmd) = cmd {
-            let process = self.agent.start(StartOpts {
-                cwd: PathBuf::from(&ws.path),
-                model: session.model.clone(),
-                effort: session.effort.clone(),
-                permission_mode: agent_mode(session.permission_mode),
-                spool: Some(self.spool_dir(id)),
-                resume: session.agent_session_id.clone(),
-                partial_messages: true,
-                system_prompt: Some(match (routine.as_ref(), memory) {
-                    (Some(r), None) => format!("{ARTIFACTS_PROMPT} {}", system_prompt(r.mode)),
-                    (Some(r), Some(m)) => {
-                        format!("{ARTIFACTS_PROMPT} {}\n\n{m}", system_prompt(r.mode))
-                    }
-                    (None, None) => ARTIFACTS_PROMPT.to_string(),
-                    (None, Some(m)) => format!("{ARTIFACTS_PROMPT}\n\n{m}"),
-                }),
-                allowed_tools: routine.map(|r| r.allowed_rules).unwrap_or_default(),
-                disallowed_tools: vec![],
-                mcp_config: None,
-                env: vec![],
-            })?;
+            let process = self.agent.start(opts)?;
             let (tx, rx) = mpsc::unbounded_channel();
             tx.send(cmd).expect("canal recém-criado");
             let entry = LiveSession {
@@ -560,6 +585,9 @@ impl Core {
     /// Os guardrails do workspace: os embutidos e, se o `aidle.json` foi aprovado, os dele.
     /// Se a configuração não pôde ser lida, valem só os embutidos.
     async fn guard_for(&self, ws: &Workspace) -> Guard {
+        if ws.kind == WorkspaceKind::Conductor {
+            return Guard::conductor(Path::new(&ws.path));
+        }
         let rules = match self.workspace_config(&ws.id).await {
             Ok(config) => config.guardrails,
             Err(e) => {

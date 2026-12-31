@@ -13,6 +13,7 @@ export type Alert = { kind: 'done' | 'attention'; workspaceId: string; title: st
 /** `before` é o estado anterior à mensagem. */
 export function alertFor(before: ServerData, message: ServerMessage): Alert | null {
   if (message.type === 'workspace.updated') {
+    if (message.workspace.kind === 'conductor') return null
     const { id, name, state } = message.workspace
     const was = before.workspaces.find((w) => w.id === id)?.state
     if (state !== 'failed' || was === 'failed') return null

@@ -46,7 +46,8 @@ export function fromSnapshot(data: ServerData, snapshot: SnapshotDto): ServerDat
     ...data,
     repositories: snapshot.repositories,
     sections: snapshot.sections,
-    workspaces: snapshot.workspaces,
+    // o conductor ainda não tem tela: fica fora da sidebar, do Overview e dos avisos
+    workspaces: snapshot.workspaces.filter((w) => w.kind !== 'conductor'),
     sessions: Object.fromEntries(snapshot.sessions.map((s) => [s.id, s])),
     live: {},
     progress: {},
@@ -64,6 +65,7 @@ const without = <T>(record: Record<string, T>, key: string): Record<string, T> =
 
 /** Arquivar não manda `session.updated`: as sessões do workspace saem junto com ele. */
 export function upsertWorkspace(data: ServerData, workspace: Workspace): ServerData {
+  if (workspace.kind === 'conductor') return data
   const others = data.workspaces.filter((w) => w.id !== workspace.id)
   if (workspace.state === 'archived') {
     return {

@@ -7,7 +7,8 @@
 //! `tools/call`; o resto é recusado.
 //!
 //! Limites de propósito:
-//! - Quem chama tem o token do daemon, como qualquer cliente da API.
+//! - Quem chama tem o token do daemon, como qualquer cliente da API, ou o token restrito da
+//!   sessão do conductor, que só abre esta rota. O daemon sabe assim quem está chamando.
 //! - O maestro **não** pode usar o modo `auto`: as sessões que ele cria continuam pedindo
 //!   permissão a você, na tela, como as outras.
 //! - Há um teto de agentes trabalhando ao mesmo tempo, contra um agente que cria agentes
@@ -15,9 +16,12 @@
 
 use std::time::{Duration, Instant};
 
-use aidle_store::{EventType, PermissionMode, Session, SessionState, Workspace, WorkspaceFilter};
+use aidle_store::{
+    EventType, PermissionMode, Session, SessionState, Workspace, WorkspaceFilter, WorkspaceKind,
+};
 use serde_json::{Value, json};
 
+use crate::conductor::TASKS_DIR;
 use crate::core::Core;
 use crate::error::CoreError;
 use crate::sessions::NewSessionRequest;
@@ -53,7 +57,8 @@ impl From<CoreError> for Failure {
 type Done = std::result::Result<Value, Failure>;
 
 /// Responde a uma mensagem JSON-RPC. `None` quando era uma notificação (não tem resposta).
-pub async fn handle(core: &Core, msg: Value) -> Option<Value> {
+/// `caller` é a sessão do conductor, quando a chamada veio com o token restrito dela.
+pub async fn handle(core: &Core, msg: Value, caller: Option<&str>) -> Option<Value> {
     let id = msg.get("id").cloned();
     let Some(method) = msg.get("method").and_then(Value::as_str) else {
         return id.map(|id| error(id, -32600, "invalid request: no method"));
@@ -83,7 +88,7 @@ pub async fn handle(core: &Core, msg: Value) -> Option<Value> {
             let id = id?;
             let name = msg["params"]["name"].as_str().unwrap_or_default();
             let args = msg["params"].get("arguments").cloned().unwrap_or(json!({}));
-            Some(match call(core, name, &args).await {
+            Some(match call(core, name, &args, caller).await {
                 Ok(value) => {
                     json!({"jsonrpc": "2.0", "id": id, "result": text_result(&value, false)})
                 }
@@ -115,7 +120,7 @@ const INSTRUCTIONS: &str = "Aidle runs coding agents in parallel, each in its ow
 Use start_task to hand a job to a new agent, wait_for_sessions to wait for it, then \
 read_messages or get_session to see what it did. Agents you start ask the user for permission \
 like any other, so a session may stop in `waiting_for_user`: tell the user instead of waiting \
-for it.";
+for it. Use stop_session to interrupt an agent and archive_workspace once its work is kept.";
 
 fn tools() -> Vec<Value> {
     let id = json!({"type": "string"});
@@ -130,8 +135,9 @@ fn tools() -> Vec<Value> {
             "description": "Create a workspace (worktree and branch) in a repository, open a session \
                 in it and send it the prompt. Returns at once; use wait_for_sessions to wait. The agent \
                 works in its own worktree and asks the user for permission as usual.",
-            "inputSchema": {"type": "object", "required": ["repositoryId", "prompt"], "properties": {
-                "repositoryId": id,
+            "inputSchema": {"type": "object", "required": ["prompt"], "properties": {
+                "repositoryId": {"type": "string", "description": "Omit it for work that belongs to no \
+                    repository: it runs in an empty scratch repository."},
                 "prompt": {"type": "string", "description": "What the agent should do. It cannot see this conversation, so be complete."},
                 "name": {"type": "string", "description": "Folder and branch name; generated if absent."},
                 "baseBranch": {"type": "string", "description": "Defaults to the repository's base branch."},
@@ -160,18 +166,28 @@ fn tools() -> Vec<Value> {
                 "sessionIds": {"type": "array", "items": id, "minItems": 1, "maxItems": MAX_WORKING},
                 "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": MAX_WAIT,
                     "description": format!("Defaults to {DEFAULT_WAIT}.")}}}}),
+        json!({"name": "stop_session",
+            "description": "Interrupt the turn a session is working on. The conversation stays and \
+                can be continued with send_message.",
+            "inputSchema": {"type": "object", "required": ["sessionId"], "properties": {"sessionId": id}}}),
+        json!({"name": "archive_workspace",
+            "description": "Remove a workspace's worktree and close its sessions; the branch stays. \
+                Refused while a session is working or with uncommitted changes. Ask the user first.",
+            "inputSchema": {"type": "object", "required": ["workspaceId"], "properties": {"workspaceId": id}}}),
     ]
 }
 
-async fn call(core: &Core, name: &str, args: &Value) -> Done {
+async fn call(core: &Core, name: &str, args: &Value, caller: Option<&str>) -> Done {
     match name {
         "list_repositories" => list_repositories(core).await,
         "list_workspaces" => list_workspaces(core, args).await,
-        "start_task" => start_task(core, args).await,
-        "send_message" => send_message(core, args).await,
+        "start_task" => start_task(core, args, caller).await,
+        "send_message" => send_message(core, args, caller).await,
         "get_session" => get_session(core, args).await,
         "read_messages" => read_messages(core, args).await,
         "wait_for_sessions" => wait_for_sessions(core, args).await,
+        "stop_session" => stop_session(core, args).await,
+        "archive_workspace" => archive_workspace(core, args).await,
         other => Err(Failure::Invalid(format!("unknown tool: {other}"))),
     }
 }
@@ -241,6 +257,7 @@ async fn list_workspaces(core: &Core, args: &Value) -> Done {
     Ok(json!(
         workspaces
             .iter()
+            .filter(|w| w.kind == WorkspaceKind::Work)
             .map(|w| workspace_json(w, &sessions))
             .collect::<Vec<_>>()
     ))
@@ -299,19 +316,23 @@ fn permission_mode(args: &Value) -> std::result::Result<PermissionMode, Failure>
     }
 }
 
-async fn start_task(core: &Core, args: &Value) -> Done {
-    let repository_id = text(args, "repositoryId")?;
+async fn start_task(core: &Core, args: &Value, caller: Option<&str>) -> Done {
     let prompt = text(args, "prompt")?;
     let mode = permission_mode(args)?;
     ensure_room(core)?;
+    let repository_id = match opt(args, "repositoryId") {
+        Some(id) => id.to_string(),
+        None => core.scratch_repository(TASKS_DIR).await?.id,
+    };
 
+    let request = NewWorkspaceRequest {
+        repository_id,
+        name: opt(args, "name").map(String::from),
+        base_branch: opt(args, "baseBranch").map(String::from),
+        branch: None,
+    };
     let created = core
-        .create_workspace(NewWorkspaceRequest {
-            repository_id: repository_id.into(),
-            name: opt(args, "name").map(String::from),
-            base_branch: opt(args, "baseBranch").map(String::from),
-            branch: None,
-        })
+        .create_workspace_as(request, WorkspaceKind::Work, caller.map(String::from))
         .await?;
     let ws = until_ready(core, &created.id).await?;
     let session = core
@@ -330,12 +351,49 @@ async fn start_task(core: &Core, args: &Value) -> Done {
     }))
 }
 
-async fn send_message(core: &Core, args: &Value) -> Done {
+async fn send_message(core: &Core, args: &Value, caller: Option<&str>) -> Done {
     let id = text(args, "sessionId")?;
     let message = text(args, "text")?;
+    // O conductor chama sem pedir permissão: mandar a uma sessão automática rodaria sem você ver.
+    if caller.is_some() && core.get_session(id).await?.permission_mode == PermissionMode::Auto {
+        return Err(Failure::Tool(
+            "this session runs in automatic permission mode; only the user can send it messages"
+                .into(),
+        ));
+    }
     ensure_room(core)?;
     core.send_message(id, message).await?;
     Ok(json!({"sessionId": id, "state": "working"}))
+}
+
+async fn stop_session(core: &Core, args: &Value) -> Done {
+    let id = text(args, "sessionId")?;
+    let session = core.get_session(id).await?;
+    if core.get_workspace(&session.workspace_id).await?.kind == WorkspaceKind::Conductor {
+        return Err(Failure::Tool(
+            "the conductor's own session cannot be stopped from here".into(),
+        ));
+    }
+    core.cancel_session(id).await?;
+    let state = core.get_session(id).await?.state;
+    Ok(json!({"sessionId": id, "state": state}))
+}
+
+/// Sem `force`: descartar trabalho não commitado é coisa para você, na tela.
+async fn archive_workspace(core: &Core, args: &Value) -> Done {
+    let id = text(args, "workspaceId")?;
+    if core
+        .list_sessions(id)
+        .await?
+        .iter()
+        .any(|s| core.is_working(&s.id))
+    {
+        return Err(Failure::Tool(
+            "a session of this workspace is still working; use stop_session first".into(),
+        ));
+    }
+    let done = core.archive_workspace(id, false).await?;
+    Ok(json!({"workspaceId": id, "state": done.workspace.state, "warning": done.warning}))
 }
 
 /// Estado de uma sessão para o maestro.

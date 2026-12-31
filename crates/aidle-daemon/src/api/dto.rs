@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use aidle_store::{
     EventType, NamedScript, PermissionMode, PullRequestLink, Repository, Routine, RoutineMode,
     RoutineRun, SearchHit, Section, Session, SessionEvent, SessionMetrics, SessionState, Workspace,
-    WorkspaceHistory, WorkspaceState, WorkspaceStatus,
+    WorkspaceHistory, WorkspaceKind, WorkspaceState, WorkspaceStatus,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -300,6 +300,9 @@ impl From<WorkspaceHistory> for WorkspaceHistoryDto {
 pub struct WorkspaceDto {
     pub id: String,
     pub repository_id: String,
+    /// `conductor` é a conversa geral que delega: fica fora das listas de trabalho.
+    #[ts(type = "\"work\" | \"conductor\"")]
+    pub kind: WorkspaceKind,
     pub name: String,
     /// Rótulo para mostrar no lugar do `name`; vem da primeira mensagem de um workspace sem nome.
     pub title: Option<String>,
@@ -324,6 +327,7 @@ impl From<Workspace> for WorkspaceDto {
         Self {
             id: w.id,
             repository_id: w.repository_id,
+            kind: w.kind,
             name: w.name,
             title: w.title,
             branch: w.branch,
@@ -344,6 +348,15 @@ impl From<Workspace> for WorkspaceDto {
             archived_at: w.archived_at,
         }
     }
+}
+
+/// `POST /conductor`: o workspace e a conversa única do conductor.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ConductorResponse {
+    pub workspace: WorkspaceDto,
+    pub session: SessionDto,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

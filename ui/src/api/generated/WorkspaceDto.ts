@@ -2,7 +2,11 @@
 import type { PullRequestLinkDto } from "./PullRequestLinkDto";
 import type { SetupDto } from "./SetupDto";
 
-export type WorkspaceDto = { id: string, repositoryId: string, name: string, 
+export type WorkspaceDto = { id: string, repositoryId: string, 
+/**
+ * `conductor` é a conversa geral que delega: fica fora das listas de trabalho.
+ */
+kind: "work" | "conductor", name: string, 
 /**
  * Rótulo para mostrar no lugar do `name`; vem da primeira mensagem de um workspace sem nome.
  */

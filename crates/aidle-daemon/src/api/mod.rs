@@ -17,6 +17,7 @@ use axum::{Json, Router, middleware};
 use serde::Serialize;
 
 pub use auth::load_or_create_token;
+pub(crate) use auth::same;
 
 use crate::core::Core;
 
@@ -53,6 +54,7 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/history", get(r::history))
         .route("/search", get(r::search))
         .route("/mcp", post(r::mcp))
+        .route("/conductor", post(r::conductor))
         .route("/sections", post(r::create_section))
         .route(
             "/sections/{id}",

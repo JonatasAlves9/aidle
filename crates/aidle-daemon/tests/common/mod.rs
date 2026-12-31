@@ -96,14 +96,7 @@ use aidle_store::{EventType, Session, SessionState};
 
 /// Cria um workspace e espera ficar pronto.
 pub async fn ready_workspace(e: &Env, name: &str) -> Workspace {
-    let repo = match e
-        .core
-        .db(|s| s.list_repositories())
-        .await
-        .unwrap()
-        .into_iter()
-        .next()
-    {
+    let repo = match e.core.list_repositories().await.unwrap().into_iter().next() {
         Some(r) => r,
         None => e.core.register_repository(&e.repo_path).await.unwrap(),
     };
