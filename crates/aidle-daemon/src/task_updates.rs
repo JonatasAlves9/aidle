@@ -13,12 +13,13 @@
 //! A fila vive **só em memória**: um reinício do daemon não reenvia o que estava nela. O
 //! conductor recupera o estado com `list_workspaces` e `get_session`.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
+use aidle_agent::ContextUsage;
 use aidle_store::{SessionState, WorkspaceKind};
 use serde_json::json;
 
@@ -31,6 +32,8 @@ use crate::sessions::{BUSY, shorten};
 const WAKEUPS: usize = 6;
 /// Quanto da última resposta do agente (e de um erro ou pedido) entra no aviso.
 const QUOTE_CHARS: usize = 600;
+/// Acima disto (em % da janela) o conductor é compactado antes de receber um aviso.
+const COMPACT_ABOVE_PERCENT: u64 = 80;
 
 /// O que aconteceu com uma tarefa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +72,8 @@ struct Inbox {
     sent: VecDeque<Instant>,
     /// Já há uma task esperando para entregar.
     scheduled: bool,
+    /// Já se compactou desde a última entrega: se não bastou, entrega assim mesmo.
+    compacted: bool,
 }
 
 #[derive(Default)]
@@ -76,6 +81,8 @@ struct State {
     /// O daemon está saindo: nada de abrir agente.
     closed: bool,
     inboxes: HashMap<String, Inbox>,
+    /// Sessões cujo último turno acabou com o contexto quase cheio.
+    full: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -132,6 +139,7 @@ impl Core {
     pub(crate) fn forget_task_updates(&self, session_id: &str) {
         let mut all = self.updates.lock();
         all.inboxes.remove(session_id);
+        all.full.remove(session_id);
         for inbox in all.inboxes.values_mut() {
             inbox.notices.retain(|n| n.session_id != session_id);
             if inbox.notices.is_empty() {
@@ -146,7 +154,19 @@ impl Core {
     }
 
     /// Chamada no fim de todo turno: se a sessão é um conductor com avisos na fila, entrega.
-    pub(crate) fn turn_ended(&self, session_id: &str) {
+    pub(crate) fn turn_ended(&self, session_id: &str, context: Option<ContextUsage>) {
+        if let Some(ContextUsage {
+            tokens: Some(tokens),
+            window: Some(window),
+        }) = context
+        {
+            let mut all = self.updates.lock();
+            if tokens.saturating_mul(100) > window.saturating_mul(COMPACT_ABOVE_PERCENT) {
+                all.full.insert(session_id.into());
+            } else {
+                all.full.remove(session_id);
+            }
+        }
         self.schedule_task_updates(session_id);
     }
 
@@ -187,6 +207,10 @@ impl Core {
 
     /// Entrega a fila inteira numa mensagem. Se não der, os avisos voltam para ela.
     async fn deliver_task_updates(&self, conductor: &str) -> Result<()> {
+        // o fim do turno do `/compact` chama a entrega de novo, com a fila intacta
+        if self.wants_compaction(conductor) {
+            return self.send_message(conductor, "/compact").await;
+        }
         let notices = match self.updates.lock().inboxes.get_mut(conductor) {
             Some(inbox) => {
                 inbox.since = None;
@@ -214,7 +238,10 @@ impl Core {
         let mut all = self.updates.lock();
         if let Some(inbox) = all.inboxes.get_mut(conductor) {
             match &sent {
-                Ok(()) => inbox.sent.push_back(Instant::now()),
+                Ok(()) => {
+                    inbox.sent.push_back(Instant::now());
+                    inbox.compacted = false;
+                }
                 // o que chegou enquanto isso é mais novo e prevalece
                 Err(_) => {
                     let newer = std::mem::take(&mut inbox.notices);
@@ -228,6 +255,18 @@ impl Core {
             }
         }
         sent
+    }
+
+    fn wants_compaction(&self, conductor: &str) -> bool {
+        let mut all = self.updates.lock();
+        let State { inboxes, full, .. } = &mut *all;
+        match inboxes.get_mut(conductor) {
+            Some(inbox) if !inbox.compacted && full.remove(conductor) => {
+                inbox.compacted = true;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// O trecho da mensagem sobre uma tarefa. `None` se o aviso envelheceu: o workspace ou a

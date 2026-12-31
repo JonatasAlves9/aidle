@@ -631,3 +631,22 @@ async fn limita_os_despertares_por_janela() {
     both.sort();
     assert_eq!(sessions_of(&seventh), both);
 }
+
+#[tokio::test]
+async fn compacta_o_conductor_cheio_antes_de_avisar() {
+    let (api, conductor, token) = watching(100, 60).await;
+    api.ask(&conductor, "full").await;
+    api.start(&token, "um", "oi").await;
+    api.update(&conductor, 1).await;
+
+    let events = api.env.core.list_session_events(&conductor, 0, 1000).await;
+    let sent: Vec<String> = events
+        .unwrap()
+        .iter()
+        .filter(|e| e.event_type == EventType::UserMessage)
+        .map(|e| e.payload["text"].as_str().unwrap().to_string())
+        .collect();
+    let at = sent.iter().position(|t| t == "/compact").unwrap();
+    assert!(sent[at + 1].starts_with("[task update]"), "{sent:?}");
+    assert_eq!(sent.iter().filter(|t| *t == "/compact").count(), 1);
+}

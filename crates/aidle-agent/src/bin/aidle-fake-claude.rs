@@ -8,6 +8,7 @@
 //! | `echo <x>`        | responde `echo: <x>` (com deltas se `--include-partial-messages`)  |
 //! | `tool <cmd>`      | tool_use + pedido de permissão; segue conforme a resposta          |
 //! | `later`           | responde `pronto` depois de 2 s                                    |
+//! | `full`            | responde com o contexto quase cheio                                |
 //! | `slow`            | começa a responder e trava (teste de cancelamento)                 |
 //! | `crash`           | escreve em stderr e sai com código 2                               |
 //! | `args`            | responde com a linha de comando recebida                           |
@@ -187,6 +188,12 @@ fn main() {
         } else if text == "later" {
             std::thread::sleep(std::time::Duration::from_secs(2));
             say("pronto");
+        } else if text == "full" {
+            emit(
+                json!({"type":"assistant","message":{"id":"msg_full","role":"assistant",
+                "model":"fake-model","usage":{"input_tokens":180000,"output_tokens":1},
+                "content":[{"type":"text","text":"cheio"}]},"session_id":session_id}),
+            );
         } else if text == "partial" {
             // deltas sem a mensagem completa, como um turno interrompido no meio da resposta
             for w in ["metade ", "da ", "resposta"] {

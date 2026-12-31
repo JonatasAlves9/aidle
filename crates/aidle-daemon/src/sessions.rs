@@ -1078,7 +1078,7 @@ impl Actor {
                     };
                     self.core.task_changed(&id, state, error).await;
                 }
-                self.core.turn_ended(&id);
+                self.core.turn_ended(&id, Some(context));
             }
             AgentEvent::Exited { code, stderr_tail } => {
                 self.on_exit(code, &stderr_tail).await;
@@ -1165,7 +1165,7 @@ impl Actor {
                 .await;
         }
         if final_state.is_some() {
-            self.core.turn_ended(&id);
+            self.core.turn_ended(&id, None);
         }
     }
 
