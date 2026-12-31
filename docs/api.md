@@ -80,6 +80,10 @@ Archiving removes the worktree and **keeps the branch**.
 
 **Agent questions** (`AskUserQuestion`) arrive as `permission_request`; answer with `allow` and `answers`, an object mapping `question text → answer` (multiple options joined by `", "`). **Plans** (`ExitPlanMode`) too: `allow` approves, and the agent leaves `plan` mode, which the session then reflects (`session.updated`).
 
+**Sending to an automatic session** (`toolName: "SendToAutomaticSession"`) is the daemon's own `permission_request`, in the conductor's conversation: its agent called `send_message` for a session in automatic permission mode. `input` is `{workspaceId, workspace, sessionId, session, text}`, and `text` is exactly what will be sent. `requestId` starts with `aidle-approval-`. It takes only `allow` or `deny` (with an optional `message` for the conductor); `always` and `answers` are `400`. `allow` sends the message before answering: if it cannot be sent (8 agents already working, the target started working or was archived) the answer is `409` with the reason and nothing is sent. No guardrail or `aidle.json` rule applies to it.
+
+Its `permission_resolved` has `decision` `allow`, `deny` or `expired`; `expired` comes with `reason`: the send failed after your approval, you did not answer within 10 minutes, the turn was stopped or ended, the call was dropped, or the daemon restarted.
+
 **Effort** (`effort`) is `low`, `medium`, `high`, `xhigh` or `max`; empty uses the Claude Code default.
 
 **Catalog and MCP:** the daemon starts a `claude` just to ask (`initialize`, `mcp_status` and `get_usage`), sending nothing to the model, and keeps the answer for 60 s. It answers as soon as commands are known; while MCP servers are still connecting, `complete` is `false` and asking again returns the newer state. The user's session start hooks run during that query. The answer leaves out server configuration, which may hold secrets. Adding and removing go through `claude mcp`; the server JSON is passed as an argument, so headers and variables show in the process list while it runs. After a change, idle agents are stopped and resume with `--resume` on the next message.
@@ -106,7 +110,7 @@ When a session in a workspace started by the conductor finishes a turn, stops fo
 }
 ```
 
-`state` is `finished`, `needs_user` or `failed`. The text also quotes the agent's last reply, the error and the pending requests, each put on one line and cut at 600 characters.
+`state` is `finished`, `needs_user`, `failed` or `not_sent` (a [message waiting for your approval](#conductor-messages-to-automatic-sessions) that a daemon restart dropped; the ids are those of its target). The text also quotes the agent's last reply, the error and the pending requests, each put on one line and cut at 600 characters.
 
 - Notices are held for 3 seconds so that close ones arrive together, one per session (the newest state wins).
 - They are delivered only while the conductor is idle, at most 6 times per minute.
@@ -215,7 +219,7 @@ claude mcp add --transport http aidle http://127.0.0.1:7433/mcp \
 | `list_repositories` | Registered repositories (the conductor's own is left out) |
 | `list_workspaces` | Open workspaces and their sessions; optional `repositoryId`. The conductor's is left out |
 | `start_task` | `prompt`, optional `repositoryId`, `name`, `baseBranch`, `model`, `effort`, `permissionMode`: creates a workspace (waits up to 2 minutes for it), opens a session and sends the prompt. Returns at once. Without `repositoryId` it uses an empty scratch repository, `<data>/Scratch`, registered as `Scratch` |
-| `send_message` | `sessionId`, `text`: a follow-up to a session that is not working |
+| `send_message` | `sessionId`, `text`: a follow-up to a session that is not working. From the conductor to a session in automatic mode, it [asks you first](#conductor-messages-to-automatic-sessions) and returns after your answer |
 | `get_session` | State, pending requests and last reply |
 | `read_messages` | `sessionId`, optional `afterEventId` and `limit` (default 20, max 50): messages without tool calls, oldest first; page with `nextAfterEventId`. Each text is cut at 20,000 characters |
 | `wait_for_sessions` | `sessionIds` (1 to 8), `timeoutSeconds` (default 120, max 600): returns when none is working. A session that needs your permission or an answer counts as stopped (`needsUser`) |
@@ -229,6 +233,14 @@ claude mcp add --transport http aidle http://127.0.0.1:7433/mcp \
 
 Limits: sessions it creates use `ask`, `plan` or `accept-edits`, never automatic mode. At most 8 agents work at once, counting yours and the conductor's own turn (`start_task` and `send_message` refuse past that), which also stops an agent that starts agents without end. A tool that fails returns `isError` with the reason; bad arguments are JSON-RPC errors.
 
+### Conductor messages to automatic sessions
+
+A session in automatic mode acts without asking, and the conductor may have been misled by what another agent reported. So when the caller is the conductor, `send_message` to such a session shows you [the request](#routes) in the conductor's conversation, with the whole text, and waits. The call succeeds with `approvedByUser: true` only if you approve; otherwise it returns `isError` saying why nothing was sent. It is also refused, without asking, when there is no conductor turn running, the target is working or archived, or the text has characters that would not show on screen (control characters other than tab and line breaks, zero-width spaces, direction overrides, Unicode tags). Calls with the daemon token send directly, as before.
+
+After a daemon restart the pending request is expired and the conductor gets a [task update](#task-updates) with `state: "not_sent"`.
+
+The daemon sets a `timeout` for its server in the conductor's MCP configuration and turns off Claude Code's automatic backgrounding of MCP calls (`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0`), so the agent waits for the answer.
+
 ### The conductor's token
 
 The conductor's agent does not receive the daemon token. When its process starts, the daemon passes it a token of its own, `<session id>.<secret>`:
@@ -236,7 +248,7 @@ The conductor's agent does not receive the daemon token. When its process starts
 - The secret is stored in `<data>/mcp-tokens/<session id>/token` (0600 on Unix). The token reaches the agent in the `AIDLE_MCP_TOKEN` environment variable; the MCP configuration on the command line only names the variable.
 - It opens `POST /mcp` and nothing else: every other route answers `401`.
 - It stops working when the session is archived or deleted, or if the session is not the conductor's.
-- Calls made with it are what set `parentSessionId` on new workspaces, and `send_message` with it is refused for sessions in automatic permission mode.
+- Calls made with it are what set `parentSessionId` on new workspaces, and `send_message` with it [needs your approval](#conductor-messages-to-automatic-sessions) for sessions in automatic permission mode.
 - It can call every tool in the table above, and the calls show no permission card.
 
 ## `aidle.json`
@@ -253,7 +265,7 @@ The conductor's agent does not receive the daemon token. When its process starts
 ## Known limitations
 
 - Terminals have only been tested on Unix; Windows ConPTY is not validated yet.
-- Permission requests have no timeout: the agent waits for a reply, a cancel or the end of the process.
+- Permission requests have no timeout: the agent waits for a reply, a cancel or the end of the process. The exception is the conductor's [message to an automatic session](#conductor-messages-to-automatic-sessions), which expires after 10 minutes.
 - A turn in progress survives a daemon restart ([ADR 0008](adr/0008-agent-supervisor.md)); idle agents exit, and the conversation continues with `--resume`. Terminals do not survive. A reattached routine run is not archived on its own when it ends with `[nothing-to-do]`.
 - A second instance on the **same port** fails to start. Two instances on different ports over the same data directory are not detected.
 - No limit on concurrent agents outside the MCP server. One `claude` process stays alive per used session until it is cancelled, archived or the daemon exits.

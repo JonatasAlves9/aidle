@@ -113,6 +113,7 @@ Preferences (preview tabs, default editor, send key, default model and mode, the
 - **Typography:** Public Sans for text and JetBrains Mono for numbers and identifiers. Fonts bundled with `@fontsource` (they work offline).
 - **Each screen answers a question:** Overview answers "what needs me now?". The workspace answers "what did the agent do and what do I need to decide?".
 - **The command in a permission request is never truncated.** Whoever approves it has to read all of it.
+- **So is a message the conductor wants to send to an automatic session.** Its card names the workspace and session and shows the whole text as plain text, with "Send message" and "Don’t send".
 - **Tool calls are plain rows**, without a frame. Only the permission request gets a card.
 - **Agent text is markdown** (`react-markdown`, no embedded HTML). Images become links: loaded automatically, they could leak data through the URL.
 - **A character only becomes canvas pixels:** never SVG or HTML.

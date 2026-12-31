@@ -108,6 +108,8 @@ One built-in conversation (persona `Maestro`) that delegates to other workspaces
 - guardrails of its own: anything else the list does not name is refused, except reading and searching (`Read`, `Glob`, `Grep`, `WebSearch`, `WebFetch`, `ToolSearch`), which follow the usual permission flow, as do questions;
 - a persona appended to the system prompt.
 
+Its `send_message` to a session in automatic permission mode waits for you to approve the exact text on a card ([api.md](api.md#conductor-messages-to-automatic-sessions)). The session's actor owns that request, so stopping the turn and answering it cannot cross.
+
 It does not block waiting for tasks. The daemon wakes it:
 
 1. The conductor calls `start_task`; the new workspace records the conductor's session in `parent_session_id`. The conductor ends its turn.
