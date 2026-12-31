@@ -5,6 +5,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Added
+- Guardrails on permission requests: read-only commands inside the worktree go through without a card, clearly destructive ones (`sudo`, `rm -rf` outside the worktree, force push, `curl | sh`, edits outside the worktree) are refused with the reason, and everything else still asks. Repositories can add `allow`, `deny` and `ask` rules in `aidle.json`
 - Finished shows filters (period, outcome, repository, search), a day-by-day activity heat map, charts over time and cost by model and repository, and a skeleton while loading
 - Sidebar sections to group workspaces, with drag and drop and collapsible groups
 - `aidle.json` in the repository overrides scripts and copied files, after you approve it

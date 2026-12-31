@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::core::Core;
 use crate::error::{CoreError, Result};
+use crate::guardrails::Rules;
 
 pub const CONFIG_FILE: &str = "aidle.json";
 const MAX_BYTES: u64 = 64 * 1024;
@@ -22,6 +23,7 @@ const MAX_BYTES: u64 = 64 * 1024;
 struct FileConfig {
     scripts: Scripts,
     copy: Option<Vec<String>>,
+    guardrails: Rules,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -54,6 +56,8 @@ pub struct RepoConfig {
     pub error: Option<String>,
     /// O repositório com o arquivo aplicado, se aprovado; senão, só o que está no banco.
     pub repository: Repository,
+    /// Regras de guardrails do arquivo; vazias enquanto ele não for aprovado.
+    pub guardrails: Rules,
 }
 
 /// `Ok(None)` se não há arquivo. Links simbólicos são recusados, para não ler fora do worktree.
@@ -78,7 +82,12 @@ fn read(worktree: &Path) -> std::result::Result<Option<String>, String> {
 }
 
 fn parse(text: &str) -> std::result::Result<FileConfig, String> {
-    serde_json::from_str(text).map_err(|e| format!("invalid {CONFIG_FILE}: {e}"))
+    let file: FileConfig =
+        serde_json::from_str(text).map_err(|e| format!("invalid {CONFIG_FILE}: {e}"))?;
+    file.guardrails
+        .validate()
+        .map_err(|e| format!("invalid {CONFIG_FILE}: {e}"))?;
+    Ok(file)
 }
 
 impl Core {
@@ -92,6 +101,7 @@ impl Core {
             trusted: false,
             error: None,
             repository: repo,
+            guardrails: Rules::default(),
         };
         let text = match read(worktree) {
             Ok(Some(text)) => text,
@@ -108,6 +118,7 @@ impl Core {
                 let rid = config.repository.id.clone();
                 config.trusted = self.db(move |s| s.is_config_trusted(&rid, &text)).await?;
                 if config.trusted {
+                    config.guardrails = file.guardrails.clone();
                     config.repository = file.apply(config.repository);
                 }
             }

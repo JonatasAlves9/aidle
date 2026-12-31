@@ -810,3 +810,43 @@ async fn workspace_sem_nome_ganha_titulo_da_primeira_mensagem() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn guardrails_aprovam_leitura_e_recusam_o_perigoso_sem_cartao() {
+    let e = env();
+    let ws = ready_workspace(&e, "lima").await;
+    let s = new_session(&e, &ws).await;
+    let mut rx = e.core.bus.subscribe();
+
+    // leitura simples: segue sozinha, deixando só o registro da decisão
+    e.core.send_message(&s.id, "tool ls").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    assert!(find_event(&seen, &s.id, PermissionRequest).is_none());
+    let resolved = find_event(&seen, &s.id, PermissionResolved).expect("decisão registrada");
+    assert_eq!(resolved.payload["decision"], "allow");
+    assert_eq!(resolved.payload["auto"], true);
+    assert_eq!(resolved.payload["rule"], "read-only command");
+    let result = find_event(&seen, &s.id, ToolResult).unwrap();
+    assert_eq!(result.payload["isError"], false);
+
+    // perigoso: o agente recebe a recusa com o motivo
+    e.core.send_message(&s.id, "tool sudo ls").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    assert!(find_event(&seen, &s.id, PermissionRequest).is_none());
+    let resolved = find_event(&seen, &s.id, PermissionResolved).expect("decisão registrada");
+    assert_eq!(resolved.payload["decision"], "deny");
+    assert_eq!(resolved.payload["auto"], true);
+    let result = find_event(&seen, &s.id, ToolResult).unwrap();
+    assert_eq!(result.payload["isError"], true);
+    assert!(
+        result.payload["content"]
+            .as_str()
+            .unwrap()
+            .contains("Blocked by Aidle guardrails")
+    );
+
+    // o que não é nem uma coisa nem outra continua pedindo
+    e.core.send_message(&s.id, "tool touch a").await.unwrap();
+    until_state(&mut rx, &s.id, SessionState::WaitingForUser).await;
+    assert_eq!(e.core.pending_permissions(&s.id).await.unwrap().len(), 1);
+}

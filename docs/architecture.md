@@ -126,7 +126,12 @@ The configuration lives in the database (`repositories` table, edited through th
     "run": "pnpm dev --port $PORT",
     "archive": ""
   },
-  "copy": [".env", ".env.local"]
+  "copy": [".env", ".env.local"],
+  "guardrails": {
+    "allow": ["Bash(cargo test:*)", "Edit"],
+    "deny": ["Bash(git push:*)"],
+    "ask": ["Bash(git commit:*)"]
+  }
 }
 ```
 
@@ -136,8 +141,15 @@ Personal settings and secrets stay in the user's store, not in the repository.
 
 - Agents execute arbitrary code. Layers:
   1. The agent's permission mode (plan / ask / accept) per session.
-  2. Working directory restricted to the worktree (best effort).
-  3. Optional sandbox (planned): `sandbox-exec` (macOS), bubblewrap/landlock (Linux), container (all). Windows starts with container/WSL only.
+  2. Guardrails (`crates/aidle-daemon/src/guardrails.rs`): every permission request goes through them before it becomes a card. See below.
+  3. Working directory restricted to the worktree (best effort).
+  4. Optional sandbox (planned): `sandbox-exec` (macOS), bubblewrap/landlock (Linux), container (all). Windows starts with container/WSL only.
+- **Guardrails** decide a permission request with one of three verdicts: *deny* (the agent gets the refusal with the reason and keeps going), *allow* (no card) or *ask* (the usual card, and the default). Order: built-in denials, then `deny`, then `ask`, then `allow`; a denial is never overridden.
+  - Built-in denials: `sudo`, recursive `rm` outside the worktree (or of the worktree itself), force push, `curl | sh`, writing to a device or formatting a disk, and `Write`/`Edit` outside the worktree or inside `.git`. It also looks inside `bash -c "..."`, `env` and `time`.
+  - Built-in approvals are narrow on purpose: known read-only commands (`ls`, `cat`, `grep`, `git status`, `git log`, `git diff`, ...) with every path inside the worktree and no redirection, `$(...)`, backticks, subshell or comment. Anything else asks.
+  - `aidle.json` can add rules (`Bash(cmd)`, `Bash(cmd:*)` for a prefix, or a bare tool name such as `Edit`), and like its scripts they only count after you approve the file. An invalid rule makes the file invalid. `AskUserQuestion` and `ExitPlanMode` always reach you.
+  - Decisions made this way are recorded as `permission_resolved` events with `auto: true` and the rule; the UI shows only the refusals, as a note.
+  - It is a text filter, not a sandbox: shell has too many ways to say the same thing and symlinks are not resolved. That is why approvals are narrow and denials cover only what is clearly destructive.
 - Local API: mandatory token, loopback bind, `Host` and `Origin` checks (against DNS rebinding and CSRF). Only the UI's own origin is accepted, because the API runs commands (agent and terminal).
 - Remote access (planned): only with TLS, per-device tokens and the option to sit behind the user's own proxy or tunnel.
 - Integration secrets go in the OS keychain.

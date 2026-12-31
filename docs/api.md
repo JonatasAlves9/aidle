@@ -148,6 +148,8 @@ Moving is `PATCH /workspaces/{id}` with `sectionId` (`null` removes it). `/snaps
 | `GET /workspaces/{id}/config` | | `RepoConfigDto`: the file content, whether it is approved, the read error and the setup and run scripts in effect |
 | `POST /workspaces/{id}/config/trust` | `TrustConfigBody`: the reviewed content | `RepoConfigDto`; `409` if the file changed since the review |
 
+`permission_resolved` events decided by the guardrails carry `auto: true`, `rule`, `toolName` and, when refused, `reason`; they have no `permission_request` before them. See [Security](architecture.md#security).
+
 ## Known limitations
 
 - Terminals have only been tested on Unix; Windows ConPTY is not validated yet.

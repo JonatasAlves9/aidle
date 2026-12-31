@@ -5,10 +5,11 @@
 //! `session_events` **antes** de serem publicados no bus (o `id` do banco é o `lastEventId`).
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::guardrails::{Guard, Rules, Verdict};
 use aidle_agent::{AgentEvent, AgentPermissionMode, AgentProcess, PermissionDecision, StartOpts};
 use aidle_store::{
     EventType, NewSession, PermissionMode, Session, SessionEvent, SessionPatch, SessionState,
@@ -263,6 +264,7 @@ impl Core {
             self.kill_live(id, false).await;
         }
 
+        let guard = self.guard_for(&ws).await;
         let cmd = SessionCmd::Send(text.to_string());
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
         let mut cmd = Some(cmd);
@@ -316,6 +318,7 @@ impl Core {
                 saw_started: false,
                 known_agent_id: session.agent_session_id,
                 reattached: false,
+                guard,
             };
             tokio::spawn(actor.run());
         }
@@ -431,6 +434,19 @@ impl Core {
         }
     }
 
+    /// Os guardrails do workspace: os embutidos e, se o `aidle.json` foi aprovado, os dele.
+    /// Se a configuração não pôde ser lida, valem só os embutidos.
+    async fn guard_for(&self, ws: &Workspace) -> Guard {
+        let rules = match self.workspace_config(&ws.id).await {
+            Ok(config) => config.guardrails,
+            Err(e) => {
+                tracing::warn!(workspace = %ws.id, "guardrails sem a configuração do repositório: {e}");
+                Rules::default()
+            }
+        };
+        Guard::new(Path::new(&ws.path), &rules)
+    }
+
     /// Partida do daemon. Uma sessão `running` ou `waiting_for_user` com supervisor é reatada.
     /// Sem ele não há mais processo: volta a `idle`, registra a interrupção e expira os pedidos
     /// de permissão que ficaram abertos (o agente retomado não os enxerga mais: ver
@@ -456,7 +472,13 @@ impl Core {
                 .filter_map(|r| r.payload["requestId"].as_str().map(String::from))
                 .collect();
             match self.agent.attach(&self.spool_dir(&s.id), &open) {
-                Some(process) => self.adopt(s, process, open),
+                Some(process) => {
+                    let guard = match self.get_workspace(&s.workspace_id).await {
+                        Ok(ws) => self.guard_for(&ws).await,
+                        Err(_) => Guard::new(Path::new(""), &Rules::default()),
+                    };
+                    self.adopt(s, process, open, guard)
+                }
                 None => self.interrupt(&s.id, open).await?,
             }
         }
@@ -465,7 +487,7 @@ impl Core {
     }
 
     /// Volta a acompanhar um turno que um daemon anterior deixou rodando.
-    fn adopt(&self, session: Session, process: AgentProcess, open: Vec<String>) {
+    fn adopt(&self, session: Session, process: AgentProcess, open: Vec<String>, guard: Guard) {
         let (tx, rx) = mpsc::unbounded_channel();
         let entry = LiveSession {
             tx,
@@ -491,6 +513,7 @@ impl Core {
             saw_started: true,
             known_agent_id: session.agent_session_id,
             reattached: true,
+            guard,
         };
         tokio::spawn(actor.run());
     }
@@ -589,6 +612,7 @@ struct Actor {
     registered: bool,
     /// O processo veio de um daemon anterior.
     reattached: bool,
+    guard: Guard,
 }
 
 impl Actor {
@@ -778,6 +802,31 @@ impl Actor {
                 description,
                 suggestions,
             } => {
+                match self.guard.check(&tool_name, &input) {
+                    Verdict::Ask => {}
+                    Verdict::Allow { rule } => {
+                        self.auto_resolve(
+                            &request_id,
+                            &tool_name,
+                            PermissionDecision::Allow,
+                            json!({"decision": "allow", "rule": rule}),
+                        )
+                        .await;
+                        return false;
+                    }
+                    Verdict::Deny { rule, reason } => {
+                        self.auto_resolve(
+                            &request_id,
+                            &tool_name,
+                            PermissionDecision::Deny {
+                                message: Some(reason.clone()),
+                            },
+                            json!({"decision": "deny", "rule": rule, "reason": reason}),
+                        )
+                        .await;
+                        return false;
+                    }
+                }
                 self.pending.insert(request_id.clone());
                 let p = json!({"requestId": request_id, "toolUseId": tool_use_id, "toolName": tool_name,
                     "input": input, "description": description, "suggestions": suggestions});
@@ -977,6 +1026,30 @@ impl Actor {
     async fn state(&self, state: SessionState) {
         let r = self.core.set_session_state(&self.session_id, state).await;
         self.log(r.map(|_| ()));
+    }
+
+    /// Responde sozinho a um pedido que os guardrails decidiram. Fica registrado na conversa
+    /// (`auto: true`, com a regra), mas sem cartão: não houve nada para você decidir.
+    async fn auto_resolve(
+        &mut self,
+        request_id: &str,
+        tool_name: &str,
+        decision: PermissionDecision,
+        mut details: Value,
+    ) {
+        if let Err(e) = self.process.respond_permission(request_id, decision) {
+            // pedido que já não existe (ex.: reentregue depois de uma reconexão): nada a fazer
+            tracing::warn!(session = %self.session_id, "guardrail sem efeito: {e}");
+            return;
+        }
+        details["requestId"] = json!(request_id);
+        details["toolName"] = json!(tool_name);
+        details["auto"] = json!(true);
+        self.log(
+            self.core
+                .emit(&self.session_id, EventType::PermissionResolved, details)
+                .await,
+        );
     }
 
     fn log<T>(&self, r: Result<T>) {

@@ -148,8 +148,12 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
       case 'permission_resolved': {
         const requestId = asString(p.requestId)
         const item = permissions.get(requestId)
-        if (!item) break
         const decision = asString(p.decision)
+        if (!item) {
+          // Decidido pelos guardrails, sem cartão: só o que foi recusado merece aparecer.
+          if (p.auto && decision === 'deny') items.push({ kind: 'note', id, text: asString(p.reason), tone: 'negative' })
+          break
+        }
         item.status = decision === 'deny' ? 'denied' : decision === 'expired' ? 'expired' : 'allowed'
         item.always = decision === 'always'
         if (p.answers) item.answers = asObject(p.answers) as Record<string, string>

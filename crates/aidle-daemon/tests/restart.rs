@@ -40,7 +40,7 @@ async fn pedido_de_permissao_continua_valendo_depois_do_reinicio() {
     let ws = ready_workspace(&e, "oslo").await;
     let s = new_session(&e, &ws).await;
     let mut rx = e.core.bus.subscribe();
-    e.core.send_message(&s.id, "tool ls").await.unwrap();
+    e.core.send_message(&s.id, "tool touch a").await.unwrap();
     until_state(&mut rx, &s.id, SessionState::WaitingForUser).await;
     // dá tempo de o ator anotar o que já gravou
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -76,7 +76,7 @@ async fn pedido_de_permissao_continua_valendo_depois_do_reinicio() {
         events[4].payload["content"]
             .as_str()
             .unwrap()
-            .contains("input=ls")
+            .contains("input=touch a")
     );
     next.shutdown_sessions().await;
 }
