@@ -108,6 +108,7 @@ async fn get_or_create_devolve_sempre_o_mesmo() {
     assert_eq!(first.1["workspace"]["id"], second.1["workspace"]["id"]);
     assert_eq!(first.1["session"]["id"], second.1["session"]["id"]);
     assert_eq!(first.1["workspace"]["kind"], "conductor");
+    assert!(first.1["name"].as_str().is_some_and(|n| !n.is_empty()));
     assert_eq!(first.1["workspace"]["state"], "ready");
 
     let core = &api.env.core;
