@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use crate::bus::ServerEvent;
 use crate::core::Core;
 use crate::error::{CoreError, Result};
+use crate::files::{ExportedDto, downloads_dir, save_new};
 
 use format::{CharacterDocument, MAX_BYTES, check_id, parse};
 
@@ -146,6 +147,12 @@ fn summaries(dir: &Path) -> Result<Vec<CharacterSummary>> {
     Ok(out)
 }
 
+/// Copia o documento para `dest`, sem sobrescrever o que já existe lá.
+fn export_to(dir: &Path, id: &str, dest: &Path) -> Result<ExportedDto> {
+    let text = source(dir, id).ok_or_else(|| not_found(id))?;
+    save_new(dest, &format!("{id}.character.json"), &mut text.as_bytes())
+}
+
 impl Core {
     /// Roda uma operação nos arquivos fora das threads async.
     async fn characters_fs<T, F>(&self, f: F) -> Result<T>
@@ -168,6 +175,14 @@ impl Core {
     pub async fn get_character(&self, id: &str) -> Result<String> {
         let id = id.to_string();
         self.characters_fs(move |dir| source(dir, &id).ok_or_else(|| not_found(&id)))
+            .await
+    }
+
+    /// Grava o documento na pasta Downloads.
+    pub async fn export_character(&self, id: &str) -> Result<ExportedDto> {
+        let id = id.to_string();
+        let dest = downloads_dir()?;
+        self.characters_fs(move |dir| export_to(dir, &id, &dest))
             .await
     }
 
@@ -243,5 +258,41 @@ impl Core {
         .await?;
         self.bus.publish(ServerEvent::CharactersChanged);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exporta_sem_sobrescrever() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (dir, dest) = (tmp.path().join("characters"), tmp.path().join("Downloads"));
+        let first = export_to(&dir, "curly", &dest).unwrap();
+        assert!(first.saved_to.ends_with("curly.character.json"));
+        let second = export_to(&dir, "curly", &dest).unwrap();
+        assert!(second.saved_to.ends_with("curly.character (1).json"));
+        assert_eq!(
+            std::fs::read_to_string(second.saved_to).unwrap(),
+            BUILTINS[1].1
+        );
+        assert!(export_to(&dir, "../x", &dest).is_err());
+    }
+
+    #[test]
+    fn a_troca_atomica_nao_deixa_temporarios() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_atomic(tmp.path(), "a.json", b"um").unwrap();
+        write_atomic(tmp.path(), "a.json", b"dois").unwrap();
+        let names: Vec<_> = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["a.json"]);
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("a.json")).unwrap(),
+            "dois"
+        );
     }
 }

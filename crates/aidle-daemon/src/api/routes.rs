@@ -167,6 +167,13 @@ pub async fn save_character(
     })
 }
 
+pub async fn export_character(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ExportedDto>> {
+    Ok(Json(st.core.export_character(&id).await?))
+}
+
 pub async fn delete_character(
     State(st): State<AppState>,
     Path(id): Path<String>,

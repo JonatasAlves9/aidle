@@ -66,6 +66,7 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
                 .put(r::save_character)
                 .delete(r::delete_character),
         )
+        .route("/characters/{id}/export", post(r::export_character))
         .route("/sections", post(r::create_section))
         .route(
             "/sections/{id}",
