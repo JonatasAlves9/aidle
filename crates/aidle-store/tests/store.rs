@@ -539,3 +539,232 @@ fn historico_guarda_uso_pr_solto_e_sessao_excluida() {
         ]
     );
 }
+
+fn say(store: &Store, session: &Session, kind: EventType, text: &str) -> i64 {
+    store
+        .append_event(&session.id, kind, &json!({"text": text}))
+        .unwrap()
+        .id
+}
+
+#[test]
+fn busca_acha_mensagens_ignora_acento_e_aceita_prefixo() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "api");
+    let w = workspace(&store, &r, "um");
+    let s = session(&store, &w);
+    let ask = say(
+        &store,
+        &s,
+        EventType::UserMessage,
+        "Como configurar o login?",
+    );
+    let answer = say(
+        &store,
+        &s,
+        EventType::AssistantMessage,
+        "A configuração do login fica em auth.rs",
+    );
+    // ferramentas não são conversa
+    store
+        .append_event(
+            &s.id,
+            EventType::ToolUse,
+            &json!({"name": "Bash", "input": {"command": "grep login"}}),
+        )
+        .unwrap();
+    // texto vazio não entra
+    say(&store, &s, EventType::AssistantMessage, "  ");
+
+    let hits = store.search_messages("login", 10).unwrap();
+    let mut ids: Vec<i64> = hits.iter().map(|h| h.event_id).collect();
+    ids.sort();
+    assert_eq!(ids, [ask, answer]);
+    let hit = hits.iter().find(|h| h.event_id == ask).unwrap();
+    assert!(hit.from_user);
+    assert_eq!(hit.session_id, s.id);
+    assert_eq!(hit.workspace_id, w.id);
+    assert_eq!(hit.repository_name, "api");
+    assert!(!hit.archived);
+    assert!(
+        hit.snippet
+            .contains(&format!("{MATCH_START}login{MATCH_END}"))
+    );
+
+    // sem acento acha com acento, e prefixo funciona
+    let hits = store.search_messages("configuracao", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].event_id, answer);
+    assert!(!hits[0].from_user);
+    assert_eq!(store.search_messages("config", 10).unwrap().len(), 2);
+    // todas as palavras precisam aparecer
+    assert_eq!(store.search_messages("login auth", 10).unwrap().len(), 1);
+    assert!(
+        store
+            .search_messages("login banana", 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn busca_nao_quebra_com_sintaxe_do_fts_e_respeita_o_limite() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "api");
+    let w = workspace(&store, &r, "um");
+    let s = session(&store, &w);
+    for i in 0..5 {
+        say(
+            &store,
+            &s,
+            EventType::UserMessage,
+            &format!("c++ foo-bar {i}"),
+        );
+    }
+    for q in [
+        "", "   ", "\"", "c++", "foo-bar", "a OR b", "NEAR(", "*", "col:x", "'; DROP",
+    ] {
+        store.search_messages(q, 10).unwrap();
+    }
+    assert_eq!(store.search_messages("foo-bar", 10).unwrap().len(), 5);
+    assert_eq!(store.search_messages("foo-bar", 2).unwrap().len(), 2);
+    assert_eq!(match_query("foo-bar!"), Some("\"foo\"* \"bar\"*".into()));
+    assert_eq!(match_query("-- !!"), None);
+    assert_eq!(match_query("c++ ui"), Some("\"c\" \"ui\"".into()));
+}
+
+#[test]
+fn busca_marca_arquivados_e_esquece_sessao_excluida() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "api");
+    let w = workspace(&store, &r, "um");
+    let keep = session(&store, &w);
+    let gone = session(&store, &w);
+    say(
+        &store,
+        &keep,
+        EventType::UserMessage,
+        "banana na sessão que fica",
+    );
+    say(
+        &store,
+        &gone,
+        EventType::UserMessage,
+        "banana na sessão excluída",
+    );
+    assert_eq!(store.search_messages("banana", 10).unwrap().len(), 2);
+
+    store.delete_session(&gone.id).unwrap();
+    let hits = store.search_messages("banana", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].session_id, keep.id);
+
+    store.archive_workspace(&w.id).unwrap();
+    assert!(store.search_messages("banana", 10).unwrap()[0].archived);
+}
+
+#[test]
+fn migracao_da_busca_indexa_o_que_ja_existia() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("aidle.db");
+    let id = {
+        let store = Store::open(&path).unwrap();
+        let r = repo(&store, "api");
+        let w = workspace(&store, &r, "um");
+        let s = session(&store, &w);
+        say(
+            &store,
+            &s,
+            EventType::UserMessage,
+            "mensagem antiga sobre pêssego",
+        )
+    };
+    // volta o banco ao estado anterior à busca
+    let conn = rusqlite_conn(&path);
+    conn.execute_batch(
+        "DROP TRIGGER message_search_insert; DROP TRIGGER message_search_delete; \
+         DROP TABLE message_search; ALTER TABLE repositories DROP COLUMN memory; \
+         ALTER TABLE repositories DROP COLUMN named_scripts; PRAGMA user_version = 11;",
+    )
+    .unwrap();
+    drop(conn);
+
+    let store = Store::open(&path).unwrap();
+    let hits = store.search_messages("pessego", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].event_id, id);
+}
+
+#[test]
+fn memoria_recupera_de_outras_conversas_so_do_mesmo_repositorio() {
+    let store = Store::open_in_memory().unwrap();
+    let api = repo(&store, "api");
+    let site = repo(&store, "site");
+    let old = workspace(&store, &api, "velho");
+    let old_s = session(&store, &old);
+    let note = say(
+        &store,
+        &old_s,
+        EventType::AssistantMessage,
+        "The checkout rounding bug was in cart.js: totals must round half up.",
+    );
+    say(
+        &store,
+        &old_s,
+        EventType::UserMessage,
+        "Thanks, unrelated chatter",
+    );
+    store.archive_workspace(&old.id).unwrap();
+    // outro repositório com o mesmo assunto: não pode vazar
+    let other = workspace(&store, &site, "outro");
+    let other_s = session(&store, &other);
+    say(
+        &store,
+        &other_s,
+        EventType::AssistantMessage,
+        "checkout rounding secret of another repo",
+    );
+
+    let now = workspace(&store, &api, "novo");
+    let now_s = session(&store, &now);
+    say(
+        &store,
+        &now_s,
+        EventType::UserMessage,
+        "checkout rounding again",
+    );
+
+    let notes = store
+        .recall(&api.id, &now_s.id, "Fix the checkout rounding issue", 5)
+        .unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].event_id, note);
+    assert_eq!(notes[0].workspace_name, "velho");
+    assert!(!notes[0].from_user);
+    assert!(notes[0].text.contains("round half up"));
+
+    // a própria conversa e mensagens sem palavras suficientes não buscam nada
+    let others = store
+        .recall(&api.id, &old_s.id, "checkout rounding", 5)
+        .unwrap();
+    assert!(others.iter().all(|n| n.session_id != old_s.id));
+    assert!(
+        store
+            .recall(&api.id, &now_s.id, "fix the bug please", 5)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn palavras_chave_da_memoria_ignoram_o_que_nao_diz_nada() {
+    assert_eq!(
+        recall_query("Please fix the checkout rounding, 2024!"),
+        Some("\"checkout\" OR \"rounding\"".into())
+    );
+    // repetidas contam uma vez; curtas, números e palavras comuns não contam
+    assert_eq!(recall_query("login login login"), None);
+    assert_eq!(recall_query("fix the bug in 12345"), None);
+    assert_eq!(recall_query("quero fazer isso com você"), None);
+    assert!(recall_query("configuração do ambiente").is_some());
+}

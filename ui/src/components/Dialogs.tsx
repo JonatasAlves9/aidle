@@ -12,6 +12,7 @@ import { Actions, Modal } from './dialog'
 import { AddMcpServer } from './Mcp'
 import { MergePr } from './PrDialogs'
 import { RoutineDialog } from './RoutineDialog'
+import { SearchDialog } from './Search'
 
 function AddRepository() {
   const { actions } = useStore()
@@ -225,6 +226,7 @@ export function Dialogs() {
   const { dialog } = state
   if (!dialog) return null
   if (dialog.type === 'add-mcp') return <AddMcpServer workspaceId={dialog.workspaceId} />
+  if (dialog.type === 'search') return <SearchDialog />
   if (dialog.type === 'repository') return <AddRepository />
   if (dialog.type === 'routine') return <RoutineDialog routine={dialog.routine} />
   if (dialog.type === 'archive') return <Archive workspaceId={dialog.workspaceId} />

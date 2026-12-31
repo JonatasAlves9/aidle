@@ -2,6 +2,7 @@
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { RepoConfigDto } from './generated/RepoConfigDto'
+import type { SearchHitDto } from './generated/SearchHitDto'
 import type { SectionDto } from './generated/SectionDto'
 import type { CatalogDto } from './generated/CatalogDto'
 import type { McpScopeDto } from './generated/McpScopeDto'
@@ -96,6 +97,7 @@ export const api = {
   openWorkspace: (ws: string, editor: string) => request<void>('POST', `/workspaces/${id(ws)}/open`, { editor }),
 
   finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
+  search: (q: string) => request<SearchHitDto[]>('GET', `/search?q=${encodeURIComponent(q)}`),
 
   addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),
   updateRepository: (repo: string, patch: RepositoryPatchBody) =>
@@ -172,8 +174,9 @@ export const catalogs = {
 
 export const terminals = {
   list: (workspace: string) => request<TerminalDto[]>('GET', `${ws(workspace)}/terminals`),
-  create: (workspace: string, kind: TerminalDto['kind']) =>
-    request<TerminalDto>('POST', `${ws(workspace)}/terminals`, { kind }),
+  /** `name` é o do script, quando `kind` é `script`. */
+  create: (workspace: string, kind: TerminalDto['kind'], name?: string) =>
+    request<TerminalDto>('POST', `${ws(workspace)}/terminals`, name ? { kind, name } : { kind }),
   remove: (terminal: string) => request<void>('DELETE', `/terminals/${id(terminal)}`),
   stop: (terminal: string) => request<void>('POST', `/terminals/${id(terminal)}/stop`),
   config: (workspace: string) => request<RepoConfigDto>('GET', `${ws(workspace)}/config`),

@@ -239,7 +239,7 @@ fn main() {
                 json!({"type":"system","subtype":"init","session_id":session_id,"model":"fake-model",
                     "tools":[],"mcp_servers":[]}),
             );
-        } else if text == "args" {
+        } else if text == "args" || text.starts_with("args ") {
             say(&args.join(" "));
         } else if let Some(cmd) = text.strip_prefix("tool ") {
             let tool_use_id = format!("toolu_{turns}");

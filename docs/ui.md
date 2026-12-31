@@ -35,9 +35,11 @@ Deep links: `#/` (Overview), `#/workspace/<id>` and `#/settings/<section>`. `?th
 | Comment on diff lines and send the comments to the agent, or ask for a review | right panel → Changes and "Review" |
 | Browse worktree files; a click opens a preview tab (italic) and a double click keeps it, configurable in General (markdown and HTML can toggle to source; code is highlighted) | right panel → All files and Artifacts |
 | Real terminals in the worktree, with your shell | dock below the right panel |
+| Add scripts with a name in Settings → repository (reinstall the app, lint, a tunnel…) and start any of them from the Scripts button in the dock; each one gets a tab with its name | Settings → repository; dock → Scripts |
 | Run the `run` script (with the workspace `$PORT`) and stop it; rerun setup and see its output | dock → Run and Setup |
 | Create the pull request (or draft) and send new changes by asking Claude; see checks, reviewers and commits, and merge | top of the right panel and the "PR #n" tab |
 | After the merge, continue in the same worktree on a new branch (the message field gets an attachment telling the agent) or archive | PR banner → Continue and Finish |
+| Search what you and the agents said in every conversation, finished ones included, and jump to it (⌘K; arrows and Enter) | sidebar → Search |
 | See what was finished or archived: date, sessions, tokens and cost; finishing shows a success screen | sidebar → Finished |
 | Open the worktree in an installed editor; the one picked from the menu becomes the default | button in the workspace header |
 | Change the workspace status; archive (with extra confirmation if there are uncommitted changes) | workspace header |

@@ -42,6 +42,7 @@ export type Route =
   /** Sem `id`, a lista. `celebrate` só vale logo depois de finalizar: não vai para o endereço. */
   | { name: 'finished'; id?: string; celebrate?: boolean }
 export type Dialog =
+  | { type: 'search' }
   | { type: 'add-mcp'; workspaceId: string }
   | { type: 'workspace' }
   | { type: 'repository' }

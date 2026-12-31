@@ -128,7 +128,60 @@ pub struct Repository {
     pub run_script: Option<String>,
     pub archive_script: Option<String>,
     pub copy_files: Vec<String>,
+    /// Conversas novas recebem trechos de conversas antigas deste repositório.
+    pub memory: bool,
+    /// Scripts que o usuário dispara pelo nome, além de setup, run e archive.
+    pub named_scripts: Vec<NamedScript>,
     pub created_at: i64,
+}
+
+/// Um script com nome. O nome o identifica na tela e no terminal que ele abre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedScript {
+    pub name: String,
+    pub command: String,
+}
+
+pub const MAX_NAMED_SCRIPTS: usize = 20;
+pub const MAX_SCRIPT_NAME: usize = 40;
+
+/// Confere e arruma a lista: nomes sem espaço nas pontas, de 1 a 40 caracteres, sem repetir
+/// (maiúscula não conta), cada um com um comando. A mensagem de erro é para o usuário.
+pub fn clean_named_scripts(
+    scripts: Vec<NamedScript>,
+) -> std::result::Result<Vec<NamedScript>, String> {
+    if scripts.len() > MAX_NAMED_SCRIPTS {
+        return Err(format!(
+            "at most {MAX_NAMED_SCRIPTS} scripts per repository"
+        ));
+    }
+    let mut out: Vec<NamedScript> = Vec::with_capacity(scripts.len());
+    for s in scripts {
+        let name = s.name.trim().to_string();
+        if name.is_empty() {
+            return Err("every script needs a name".into());
+        }
+        if name.chars().count() > MAX_SCRIPT_NAME || name.chars().any(char::is_control) {
+            return Err(format!(
+                "the script name \"{name}\" must be at most {MAX_SCRIPT_NAME} characters, on one line"
+            ));
+        }
+        if s.command.trim().is_empty() {
+            return Err(format!("the script \"{name}\" has no command"));
+        }
+        if out
+            .iter()
+            .any(|o| o.name.to_lowercase() == name.to_lowercase())
+        {
+            return Err(format!("two scripts are named \"{name}\""));
+        }
+        out.push(NamedScript {
+            name,
+            command: s.command,
+        });
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -154,6 +207,8 @@ pub struct RepositoryPatch {
     pub run_script: Option<Option<String>>,
     pub archive_script: Option<Option<String>>,
     pub copy_files: Option<Vec<String>>,
+    pub memory: Option<bool>,
+    pub named_scripts: Option<Vec<NamedScript>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

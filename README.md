@@ -21,10 +21,12 @@ Aidle is a local orchestrator for [Claude Code](https://claude.com/claude-code).
 
 - **Isolated workspaces:** one git worktree and branch per task, with per-repository setup and run scripts and an allocated port.
 - **Live sessions:** streaming replies, tool calls, several sessions per workspace, model, effort and permission mode switching, token and cost tracking.
-- **You stay in control:** permission requests, plans and agent questions show up as cards, and an overview lists everything waiting for you.
+- **You stay in control:** permission requests, plans and agent questions show up as cards, and an overview lists everything waiting for you. Guardrails approve plain reads and refuse clearly destructive commands on their own.
 - **Review in place:** diff against the base branch, line comments sent back to the agent, file browser and real terminals.
 - **GitHub flow:** create, follow and merge pull requests through the `gh` CLI.
 - **Routines:** prompts that run on a schedule.
+- **Search and memory:** search every conversation (⌘K), and optionally start new ones with notes from earlier work in the same repository.
+- **Conductor:** an MCP server in the daemon lets an agent start and follow tasks in other workspaces.
 
 | Overview | Permission request |
 |---|---|

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { workspaceLabel } from '../api/workspaceLabel'
 import { useEffect, useState } from 'react'
-import { CalendarClock, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Settings, Sun } from 'lucide-react'
+import { CalendarClock, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Search, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import { clearUnread, useUnread } from '../state/unread'
@@ -10,6 +10,7 @@ import type { Workspace } from '../types'
 import { BrandMark, StateIcon } from './parts'
 import { Resizer } from './Resizer'
 import { SIDEBAR } from '../state/panelWidth'
+import { shortcut } from '../state/platform'
 import { Group, MoveMenu, NameForm, SectionGroup } from './Sections'
 import { NavControls, TitleBar } from './TitleBar'
 
@@ -128,6 +129,12 @@ export function Sidebar() {
       )}
 
       <div className="sidebar-scroll">
+        <button className="nav-item" title={`Search conversations (${shortcut('K')})`} onClick={() => actions.openDialog({ type: 'search' })}>
+          <Search size={16} className="icon" aria-hidden="true" />
+          Search
+          <kbd className="nav-kbd">{shortcut('K')}</kbd>
+        </button>
+
         <button
           className="nav-item"
           aria-current={route.name === 'overview' ? 'page' : undefined}

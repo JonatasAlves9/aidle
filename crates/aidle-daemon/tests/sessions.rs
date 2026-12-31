@@ -810,3 +810,114 @@ async fn workspace_sem_nome_ganha_titulo_da_primeira_mensagem() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn guardrails_aprovam_leitura_e_recusam_o_perigoso_sem_cartao() {
+    let e = env();
+    let ws = ready_workspace(&e, "lima").await;
+    let s = new_session(&e, &ws).await;
+    let mut rx = e.core.bus.subscribe();
+
+    // leitura simples: segue sozinha, deixando só o registro da decisão
+    e.core.send_message(&s.id, "tool ls").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    assert!(find_event(&seen, &s.id, PermissionRequest).is_none());
+    let resolved = find_event(&seen, &s.id, PermissionResolved).expect("decisão registrada");
+    assert_eq!(resolved.payload["decision"], "allow");
+    assert_eq!(resolved.payload["auto"], true);
+    assert_eq!(resolved.payload["rule"], "read-only command");
+    let result = find_event(&seen, &s.id, ToolResult).unwrap();
+    assert_eq!(result.payload["isError"], false);
+
+    // perigoso: o agente recebe a recusa com o motivo
+    e.core.send_message(&s.id, "tool sudo ls").await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    assert!(find_event(&seen, &s.id, PermissionRequest).is_none());
+    let resolved = find_event(&seen, &s.id, PermissionResolved).expect("decisão registrada");
+    assert_eq!(resolved.payload["decision"], "deny");
+    assert_eq!(resolved.payload["auto"], true);
+    let result = find_event(&seen, &s.id, ToolResult).unwrap();
+    assert_eq!(result.payload["isError"], true);
+    assert!(
+        result.payload["content"]
+            .as_str()
+            .unwrap()
+            .contains("Blocked by Aidle guardrails")
+    );
+
+    // o que não é nem uma coisa nem outra continua pedindo
+    e.core.send_message(&s.id, "tool touch a").await.unwrap();
+    until_state(&mut rx, &s.id, SessionState::WaitingForUser).await;
+    assert_eq!(e.core.pending_permissions(&s.id).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn memoria_do_repositorio_entra_so_na_primeira_mensagem_e_so_se_ligada() {
+    use aidle_store::RepositoryPatch;
+
+    let e = env();
+    let old = ready_workspace(&e, "velho").await;
+    let s_old = new_session(&e, &old).await;
+    let mut rx = e.core.bus.subscribe();
+    e.core
+        .send_message(&s_old.id, "The checkout rounding bug lives in cart.js")
+        .await
+        .unwrap();
+    until_state(&mut rx, &s_old.id, SessionState::Idle).await;
+
+    let now = ready_workspace(&e, "novo").await;
+    let ask = "args checkout rounding";
+
+    // desligada (o padrão): nada é injetado nem registrado
+    let s = new_session(&e, &now).await;
+    let mut rx = e.core.bus.subscribe(); // sem os eventos da criação
+    e.core.send_message(&s.id, ask).await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    assert!(find_event(&seen, &s.id, Context).is_none());
+    let args = find_event(&seen, &s.id, AssistantMessage).unwrap();
+    assert!(
+        !args.payload["text"]
+            .as_str()
+            .unwrap()
+            .contains("Background")
+    );
+
+    // ligada: a conversa nova recebe os trechos e uma nota diz o que entrou
+    e.core
+        .update_repository(
+            &now.repository_id,
+            RepositoryPatch {
+                memory: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let s = new_session(&e, &now).await;
+    let mut rx = e.core.bus.subscribe(); // sem os eventos da criação
+    e.core.send_message(&s.id, ask).await.unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    let note = find_event(&seen, &s.id, Context).expect("nota da memória");
+    assert_eq!(note.payload["kind"], "memory");
+    let used = note.payload["notes"].as_array().unwrap();
+    assert!(!used.is_empty() && used.len() <= 3);
+    assert!(used.iter().all(|n| n["sessionId"] != s.id));
+    let from_old = used.iter().find(|n| n["sessionId"] == s_old.id);
+    assert_eq!(from_old.expect("a conversa antiga")["workspace"], "velho");
+    let args = find_event(&seen, &s.id, AssistantMessage).unwrap();
+    let args = args.payload["text"].as_str().unwrap();
+    assert!(
+        args.contains("Background from earlier conversations"),
+        "{args}"
+    );
+    assert!(args.contains("cart.js"), "{args}");
+
+    // a segunda mensagem da mesma conversa não busca de novo
+    let mut rx = e.core.bus.subscribe();
+    e.core
+        .send_message(&s.id, "args checkout rounding again")
+        .await
+        .unwrap();
+    let seen = until_state(&mut rx, &s.id, SessionState::Idle).await;
+    assert!(find_event(&seen, &s.id, Context).is_none());
+}

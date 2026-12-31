@@ -11,7 +11,7 @@ use aidle_git::{
 };
 use aidle_store::{
     NewRepository, NewWorkspace, Repository, RepositoryPatch, Workspace, WorkspaceFilter,
-    WorkspaceHistory, WorkspaceState, WorkspaceStatus,
+    WorkspaceHistory, WorkspaceState, WorkspaceStatus, clean_named_scripts,
 };
 
 use crate::bus::ServerEvent;
@@ -263,7 +263,14 @@ impl Core {
         Ok(self.git.list_branches(Path::new(&repo.path)).await?)
     }
 
-    pub async fn update_repository(&self, id: &str, patch: RepositoryPatch) -> Result<Repository> {
+    pub async fn update_repository(
+        &self,
+        id: &str,
+        mut patch: RepositoryPatch,
+    ) -> Result<Repository> {
+        if let Some(scripts) = patch.named_scripts.take() {
+            patch.named_scripts = Some(clean_named_scripts(scripts).map_err(CoreError::Invalid)?);
+        }
         let id = id.to_string();
         self.db(move |s| s.update_repository(&id, patch)).await
     }

@@ -13,6 +13,7 @@ mod migrate;
 mod model;
 mod repositories;
 mod routines;
+mod search;
 mod sections;
 mod sessions;
 mod workspaces;
@@ -26,6 +27,7 @@ use rusqlite::Connection;
 pub use error::{Result, StoreError};
 pub use migrate::LATEST_VERSION;
 pub use model::*;
+pub use search::{MATCH_END, MATCH_START, MemoryNote, SearchHit, match_query, recall_query};
 
 #[derive(Clone)]
 pub struct Store {

@@ -109,7 +109,9 @@ function Shell() {
       const run =
         e.key === ','
           ? () => actions.go({ name: 'settings', section: 'general' })
-          : e.code === 'KeyB'
+          : e.code === 'KeyK'
+            ? () => actions.openDialog({ type: 'search' })
+            : e.code === 'KeyB'
             ? () => actions.togglePanel(e.altKey ? 'right' : 'left')
             : e.key === '['
               ? () => actions.travel(-1)

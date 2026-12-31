@@ -31,6 +31,8 @@ pub enum TerminalKind {
     Shell,
     Setup,
     Run,
+    /// Um dos scripts com nome do repositório.
+    Script,
 }
 
 impl TerminalKind {
@@ -39,6 +41,7 @@ impl TerminalKind {
             Self::Shell => "shell",
             Self::Setup => "setup",
             Self::Run => "run",
+            Self::Script => "script",
         }
     }
 }
@@ -83,6 +86,8 @@ pub struct Terminal {
     pub id: String,
     pub workspace_id: String,
     pub kind: TerminalKind,
+    /// O nome do script, em `Script`.
+    pub name: Option<String>,
     shared: Arc<Shared>,
     input: Sender<Vec<u8>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
@@ -173,6 +178,7 @@ fn command(script: Option<&str>) -> CommandBuilder {
 struct Spawn<'a> {
     workspace_id: &'a str,
     kind: TerminalKind,
+    name: Option<String>,
     cwd: &'a Path,
     env: Vec<(String, String)>,
     script: Option<&'a str>,
@@ -242,6 +248,7 @@ fn spawn(req: Spawn<'_>) -> anyhow::Result<Terminal> {
         id: uuid::Uuid::now_v7().to_string(),
         workspace_id: req.workspace_id.into(),
         kind: req.kind,
+        name: req.name,
         shared,
         input,
         master: Mutex::new(pty.master),
@@ -274,6 +281,8 @@ impl Terminals {
 pub struct NewTerminalRequest {
     pub workspace_id: String,
     pub kind: TerminalKind,
+    /// Só para `Script`: qual deles.
+    pub name: Option<String>,
     pub cols: u16,
     pub rows: u16,
 }
@@ -302,23 +311,38 @@ impl Core {
             TerminalKind::Shell => repo,
             _ => self.runnable_repository(repo, &path).await?,
         };
-        let script = match req.kind {
-            TerminalKind::Shell => None,
-            TerminalKind::Setup => Some(("setup", repo.setup_script.clone())),
-            TerminalKind::Run => Some(("run", repo.run_script.clone())),
-        };
-        let script = match script {
-            None => None,
-            Some((name, script)) => {
-                Some(script.filter(|s| !s.trim().is_empty()).ok_or_else(|| {
-                    CoreError::Conflict(format!("this repository has no {name} script"))
-                })?)
+        // O que vai rodar, com o nome para a mensagem de erro e para a aba.
+        let (label, script, name) = match req.kind {
+            TerminalKind::Shell => (String::new(), None, None),
+            TerminalKind::Setup => ("setup script".into(), repo.setup_script.clone(), None),
+            TerminalKind::Run => ("run script".into(), repo.run_script.clone(), None),
+            TerminalKind::Script => {
+                let asked = req.name.as_deref().map(str::trim).unwrap_or_default();
+                if asked.is_empty() {
+                    return Err(CoreError::Invalid("a script needs a name".into()));
+                }
+                let found = repo
+                    .named_scripts
+                    .iter()
+                    .find(|s| s.name.to_lowercase() == asked.to_lowercase());
+                (
+                    format!("script named \"{asked}\""),
+                    found.map(|s| s.command.clone()),
+                    found.map(|s| s.name.clone()),
+                )
             }
         };
+        let script =
+            match req.kind {
+                TerminalKind::Shell => None,
+                _ => Some(script.filter(|s| !s.trim().is_empty()).ok_or_else(|| {
+                    CoreError::Conflict(format!("this repository has no {label}"))
+                })?),
+            };
 
         if req.kind != TerminalKind::Shell {
             for old in self.terminals.of(&ws.id) {
-                if old.kind == req.kind {
+                if old.kind == req.kind && old.name == name {
                     self.remove_terminal(&old.id);
                 }
             }
@@ -333,6 +357,7 @@ impl Core {
         let terminal = spawn(Spawn {
             workspace_id: &ws.id,
             kind: req.kind,
+            name,
             cwd: &path,
             env,
             script: script.as_deref(),

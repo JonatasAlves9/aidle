@@ -94,6 +94,12 @@ export function permissionItem(event: SessionEvent): PermissionItem {
 }
 
 function contextNote(p: Payload): string {
+  if (p.kind === 'memory') {
+    const notes = Array.isArray(p.notes) ? p.notes.map(asObject) : []
+    const where = [...new Set(notes.map((n) => asString(n.workspace)))].filter(Boolean).join(', ')
+    const count = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`
+    return where ? `Memory: Claude was given ${count} from earlier work (${where}).` : `Memory: Claude was given ${count} from earlier work.`
+  }
   if (p.kind === 'cleared') return 'Context cleared. Claude no longer remembers the messages above.'
   const how = p.automatic ? 'Context compacted automatically' : 'Context compacted'
   return typeof p.preTokens === 'number' && typeof p.postTokens === 'number'
@@ -148,8 +154,12 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
       case 'permission_resolved': {
         const requestId = asString(p.requestId)
         const item = permissions.get(requestId)
-        if (!item) break
         const decision = asString(p.decision)
+        if (!item) {
+          // Decidido pelos guardrails, sem cartão: só o que foi recusado merece aparecer.
+          if (p.auto && decision === 'deny') items.push({ kind: 'note', id, text: asString(p.reason), tone: 'negative' })
+          break
+        }
         item.status = decision === 'deny' ? 'denied' : decision === 'expired' ? 'expired' : 'allowed'
         item.always = decision === 'always'
         if (p.answers) item.answers = asObject(p.answers) as Record<string, string>

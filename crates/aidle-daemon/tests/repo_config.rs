@@ -3,7 +3,7 @@ mod common;
 
 use aidle_daemon::{CoreError, NewTerminalRequest, NewWorkspaceRequest, TerminalKind};
 use aidle_store::WorkspaceState;
-use common::{env, git, wait_workspace};
+use common::{env, git, ready_workspace, wait_workspace};
 
 const FILE: &str = r#"{ "scripts": { "setup": "echo ok > from-file.txt" }, "copy": [".env"] }"#;
 
@@ -59,6 +59,7 @@ async fn aidle_json_so_roda_depois_de_aprovado_e_pede_de_novo_se_mudar() {
         .create_terminal(NewTerminalRequest {
             workspace_id: ws.id.clone(),
             kind: TerminalKind::Run,
+            name: None,
             cols: 80,
             rows: 24,
         })
@@ -68,4 +69,44 @@ async fn aidle_json_so_roda_depois_de_aprovado_e_pede_de_novo_se_mudar() {
     std::fs::write(dir.join("aidle.json"), "{ \"scritps\": {} }").unwrap();
     let config = e.core.workspace_config(&ws.id).await.unwrap();
     assert!(config.error.unwrap().contains("invalid aidle.json"));
+}
+
+#[tokio::test]
+async fn aidle_json_define_scripts_com_nome_depois_de_aprovado() {
+    let e = env();
+    let ws = ready_workspace(&e, "arquivo").await;
+    let dir = std::path::PathBuf::from(&ws.path);
+    let file = r#"{ "namedScripts": [ { "name": "Reinstall", "command": "echo do-arquivo" } ] }"#;
+    std::fs::write(dir.join("aidle.json"), file).unwrap();
+
+    // sem aprovação, nada do arquivo vale
+    let config = e.core.workspace_config(&ws.id).await.unwrap();
+    assert!(!config.trusted && config.repository.named_scripts.is_empty());
+    let r = e
+        .core
+        .create_terminal(NewTerminalRequest {
+            workspace_id: ws.id.clone(),
+            kind: TerminalKind::Script,
+            name: Some("Reinstall".into()),
+            cols: 80,
+            rows: 24,
+        })
+        .await;
+    assert!(matches!(r, Err(CoreError::Conflict(_))));
+
+    let config = e
+        .core
+        .trust_workspace_config(&ws.id, file.into())
+        .await
+        .unwrap();
+    assert_eq!(config.repository.named_scripts[0].name, "Reinstall");
+
+    // um nome repetido ou sem comando invalida o arquivo, como qualquer outro erro
+    std::fs::write(
+        dir.join("aidle.json"),
+        r#"{ "namedScripts": [ { "name": "A", "command": "x" }, { "name": "a", "command": "y" } ] }"#,
+    )
+    .unwrap();
+    let config = e.core.workspace_config(&ws.id).await.unwrap();
+    assert!(config.error.unwrap().contains("two scripts are named"));
 }

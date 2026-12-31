@@ -11,7 +11,9 @@ use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
+use serde_json::Value;
 
 use super::AppState;
 use super::dto::*;
@@ -80,6 +82,51 @@ pub async fn snapshot(State(st): State<AppState>) -> ApiResult<Json<SnapshotDto>
 pub async fn history(State(st): State<AppState>) -> ApiResult<Json<Vec<WorkspaceHistoryDto>>> {
     let v = st.core.workspace_history().await?;
     Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+// ── busca ───────────────────────────────────────────────────────────────────────────────
+
+const SEARCH_DEFAULT: usize = 20;
+const SEARCH_MAX: usize = 50;
+
+#[derive(Deserialize)]
+pub struct SearchQuery {
+    #[serde(default)]
+    q: String,
+    limit: Option<usize>,
+}
+
+pub async fn search(
+    State(st): State<AppState>,
+    q: Result<Query<SearchQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<SearchHitDto>>> {
+    let q = q?.0;
+    let limit = q.limit.unwrap_or(SEARCH_DEFAULT).clamp(1, SEARCH_MAX);
+    let v = st.core.search_messages(&q.q, limit).await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+// ── MCP ─────────────────────────────────────────────────────────────────────────────────
+
+/// O servidor MCP do daemon (ver `crate::mcp`): uma mensagem JSON-RPC por requisição.
+pub async fn mcp(State(st): State<AppState>, body: Body<Value>) -> Response {
+    let rpc_error = |code, message| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(crate::mcp::error(Value::Null, code, message)),
+        )
+            .into_response()
+    };
+    let Ok(Json(msg)) = body else {
+        return rpc_error(-32700, "parse error: expected one JSON-RPC message");
+    };
+    if msg.is_array() {
+        return rpc_error(-32600, "batches are not supported");
+    }
+    match crate::mcp::handle(&st.core, msg).await {
+        Some(reply) => Json(reply).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    }
 }
 
 // ── aidle.json ──────────────────────────────────────────────────────────────────────────
@@ -206,6 +253,10 @@ pub async fn update_repository(
         run_script: b.run_script,
         archive_script: b.archive_script,
         copy_files: b.copy_files,
+        memory: b.memory,
+        named_scripts: b
+            .named_scripts
+            .map(|l| l.into_iter().map(Into::into).collect()),
     };
     Ok(Json(st.core.update_repository(&id, patch).await?.into()))
 }
@@ -616,6 +667,7 @@ fn terminal_view(t: &Terminal) -> TerminalDto {
         id: t.id.clone(),
         workspace_id: t.workspace_id.clone(),
         kind: t.kind.as_str(),
+        name: t.name.clone(),
         running: exit.is_none(),
         exit_code: exit.flatten(),
     }
@@ -649,6 +701,7 @@ pub async fn create_terminal(
         "shell" => TerminalKind::Shell,
         "setup" => TerminalKind::Setup,
         "run" => TerminalKind::Run,
+        "script" => TerminalKind::Script,
         other => return Err(CoreError::Invalid(format!("unknown terminal kind: {other}")).into()),
     };
     let terminal = st
@@ -656,6 +709,7 @@ pub async fn create_terminal(
         .create_terminal(NewTerminalRequest {
             workspace_id,
             kind,
+            name: b.name,
             cols: b.cols.unwrap_or(80),
             rows: b.rows.unwrap_or(24),
         })

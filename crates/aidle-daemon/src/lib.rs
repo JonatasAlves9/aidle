@@ -11,6 +11,8 @@ mod core;
 mod editors;
 mod error;
 mod files;
+mod guardrails;
+mod mcp;
 mod pr_watcher;
 mod pull_requests;
 mod repo_config;

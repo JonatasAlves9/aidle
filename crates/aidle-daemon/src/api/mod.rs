@@ -51,6 +51,8 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/snapshot", get(r::snapshot))
         .route("/ws", get(ws::handler))
         .route("/history", get(r::history))
+        .route("/search", get(r::search))
+        .route("/mcp", post(r::mcp))
         .route("/sections", post(r::create_section))
         .route(
             "/sections/{id}",

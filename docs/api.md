@@ -21,10 +21,12 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `GET /repositories` | | `RepositoryDto[]` |
 | `POST /repositories` | `{path}` (absolute; any folder inside the repository) | `201 RepositoryDto` |
 | `GET /repositories/{id}` | | `RepositoryDto` |
-| `PATCH /repositories/{id}` | `RepositoryPatchBody` (absent keeps, `null` clears the script) | `RepositoryDto` |
+| `PATCH /repositories/{id}` | `RepositoryPatchBody` (absent keeps, `null` clears the script; `memory` turns repository memory on or off; `namedScripts` replaces the whole list of named scripts, see below) | `RepositoryDto` |
 | `DELETE /repositories/{id}` | | `204`; `409` while it has open workspaces or a routine uses it |
 | `GET /repositories/{id}/branches` | | `string[]`: local and remote branches |
 | `GET /history` | | `WorkspaceHistoryDto[]`: archived workspaces, newest first, with PRs and usage per session |
+| `GET /search?q=&limit=` | | `SearchHitDto[]`: messages from every conversation (also finished workspaces) that contain all the words in `q`, best match first; `limit` defaults to 20, max 50. Words match as prefixes from 3 letters, ignore case and accents, and English variations count as one (`round`, `rounded`). The `snippet` marks what matched between `\u0001` and `\u0002`. Tool calls and outputs are not indexed |
+| `POST /mcp` | one JSON-RPC message | the MCP server (see [MCP server](#mcp-server)); `202` for notifications, `400` for batches and invalid JSON, `405` for `GET` |
 | `GET /routines` | | `RoutineDto[]`, each with its last run |
 | `POST /routines` | `RoutineBody` | `201 RoutineDto` |
 | `PATCH /routines/{id}` | `RoutineBody` (the whole form; without `allowedRules`, rules are kept) | `RoutineDto` |
@@ -56,7 +58,7 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `POST /workspaces/{id}/pr/merge` | `{method: squash\|merge\|rebase, headOid}` | merge on GitHub; the branch stays |
 | `GET /workspaces/{id}/setup-log` | | `{log}`: output of the setup run at creation, or `null` |
 | `GET /workspaces/{id}/terminals` | | `TerminalDto[]` |
-| `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run, cols?, rows?}` | `201 TerminalDto`; `setup` and `run` replace the previous one; `409` without the script |
+| `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run\|script, name?, cols?, rows?}` | `201 TerminalDto`; `setup` and `run` replace the previous one, and a `script` replaces the previous one with the same name (names ignore case); `kind: script` needs `name`, the name of one of the repository's named scripts; `409` without the script |
 | `DELETE /terminals/{id}` | | `204`; ends the process and forgets the terminal |
 | `POST /terminals/{id}/stop` | | `204`; Ctrl+C, then kill after 3 s |
 | `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
@@ -141,12 +143,43 @@ Terminals live only in the daemon's memory: restarting it ends them all. At most
 
 Moving is `PATCH /workspaces/{id}` with `sectionId` (`null` removes it). `/snapshot` includes `sections`, and every change sends `sections.changed` with the whole list.
 
+## Named scripts
+
+Besides setup, run and archive, a repository has any number of scripts with a name (`namedScripts`: `[{name, command}]`, in `RepositoryDto`, `RepositoryPatchBody` and `RepoConfigDto`). You start one by name with `POST /workspaces/{id}/terminals {kind: "script", name}`; it runs in the worktree with the same environment as the other scripts (`$PORT` and friends), and its terminal carries the name. Names are 1 to 40 characters on one line, unique ignoring case, each with a command, at most 20 per repository; a bad list is a `400`. An approved `aidle.json` can define `namedScripts` too, and then it replaces the list from Settings.
+
+## MCP server
+
+`POST /mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over plain HTTP, so an agent can hand work to other workspaces (a "conductor"). It is stateless: one JSON-RPC message per request, the reply in the body, no SSE and no session. It serves `initialize`, `ping`, `tools/list` and `tools/call`. It needs the same bearer token as the rest of the API.
+
+To give Claude Code access (the token is in `~/.aidle/token`; the Add MCP server dialog in Aidle takes the same URL and header):
+
+```sh
+claude mcp add --transport http aidle http://127.0.0.1:7433/mcp \
+  --header "Authorization: Bearer $(cat ~/.aidle/token)"
+```
+
+| Tool | What it does |
+|---|---|
+| `list_repositories` | Registered repositories |
+| `list_workspaces` | Open workspaces and their sessions; optional `repositoryId` |
+| `start_task` | `repositoryId`, `prompt`, optional `name`, `baseBranch`, `model`, `effort`, `permissionMode`: creates a workspace (waits up to 2 minutes for it), opens a session and sends the prompt. Returns at once |
+| `send_message` | `sessionId`, `text`: a follow-up to a session that is not working |
+| `get_session` | State, pending requests and last reply |
+| `read_messages` | Messages without tool calls, oldest first, paged with `afterEventId` and `nextAfterEventId` |
+| `wait_for_sessions` | `sessionIds` (up to 8), `timeoutSeconds` (default 120, max 600): returns when none is working. A session that needs your permission or an answer counts as stopped (`needsUser`) |
+
+Limits: sessions it creates use `ask`, `plan` or `accept-edits`, never automatic mode, so the permission cards still reach you. At most 8 agents work at once, counting yours (`start_task` and `send_message` refuse past that), which also stops an agent that starts agents without end. A tool that fails returns `isError` with the reason; bad arguments are JSON-RPC errors.
+
 ## `aidle.json`
 
 | Route | Body | Response |
 |---|---|---|
 | `GET /workspaces/{id}/config` | | `RepoConfigDto`: the file content, whether it is approved, the read error and the setup and run scripts in effect |
 | `POST /workspaces/{id}/config/trust` | `TrustConfigBody`: the reviewed content | `RepoConfigDto`; `409` if the file changed since the review |
+
+**Memory.** With `memory` on for a repository, the first message of a new conversation searches the repository's earlier messages (finished workspaces included, the conversation itself excluded) for the message's keywords: words of 4+ letters that are not common ones, at least two of them. The best three go into the system prompt as background to check, not as instructions, and the conversation gets a `context` event `{kind: "memory", notes: [{sessionId, workspace, fromUser, preview}]}` before the user message. Later messages of the same conversation and resumed conversations do not search again.
+
+`permission_resolved` events decided by the guardrails carry `auto: true`, `rule`, `toolName` and, when refused, `reason`; they have no `permission_request` before them. See [Security](architecture.md#security).
 
 ## Known limitations
 
