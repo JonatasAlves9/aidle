@@ -51,7 +51,8 @@ export function alertFor(
   if (!workspace && !conductor) return null
   const payload = (event.payload ?? {}) as { ok?: boolean; toolName?: string; requestId?: string }
   const title = workspace ? workspaceLabel(workspace) : (before.conductor?.name ?? 'Conductor')
-  const agent = conductor ? title : 'The agent'
+  // O título do conductor já é o nome dele: repetir no texto não diz nada.
+  const who = (rest: string) => (conductor ? rest[0].toUpperCase() + rest.slice(1) : `The agent ${rest}`)
   const alert = (kind: Alert['kind'], cause: Alert['cause'], what: string): Alert => ({
     kind,
     cause,
@@ -68,11 +69,11 @@ export function alertFor(
 
   if (event.type === 'permission_request') {
     const ask = (what: string) => alert('attention', 'permission', what)
-    if (payload.toolName === 'AskUserQuestion') return ask(`${agent} has a question`)
+    if (payload.toolName === 'AskUserQuestion') return ask(who('has a question'))
     if (payload.toolName === 'ExitPlanMode') return ask('A plan is ready for review')
     return ask(`Permission needed for ${payload.toolName ?? 'a tool'}`)
   }
-  if (event.type === 'error') return alert('attention', 'error', `${agent} stopped with an error`)
+  if (event.type === 'error') return alert('attention', 'error', who('stopped with an error'))
   // O fim de cada resposta do conductor não é uma tarefa concluída.
   if (conductor) return null
   // Um turno interrompido pelo usuário não gera `usage`; um que falhou já vem com `error`.
