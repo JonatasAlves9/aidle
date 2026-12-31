@@ -707,11 +707,12 @@ export function StoreProvider({
   }, [petShow, main])
   useEffect(() => {
     if (!main || !desktop) return
-    pet.setShortcut(petShortcut || null).then(
+    // Sem o mascote na tela não há atalho: desligado, o app não prende tecla nenhuma.
+    pet.setShortcut(petShow ? petShortcut || null : null).then(
       () => dispatch({ type: 'set', patch: { shortcutError: null } }),
       (e) => dispatch({ type: 'set', patch: { shortcutError: message(e) } }),
     )
-  }, [petShortcut, main])
+  }, [petShortcut, petShow, main])
 
   // O nome do conductor aparece na sidebar antes de a tela dele ser aberta. Um daemon que não o
   // conhece só fica sem a entrada com nome; o erro aparece na tela dele.

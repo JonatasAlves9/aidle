@@ -111,6 +111,18 @@ fn set_shortcut(
     Ok(())
 }
 
+/// Solta o atalho global. É o que garante que, sem o mascote na tela, nenhum atalho fique preso
+/// ao app, mesmo que a UI demore a pedir.
+pub fn release_shortcut(app: &AppHandle) {
+    let hotkey = app.state::<Hotkey>();
+    let mut current = hotkey.0.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(old) = current.take()
+        && let Err(e) = app.global_shortcut().unregister(old)
+    {
+        eprintln!("falha ao soltar o atalho: {e}");
+    }
+}
+
 /// Com o mascote na tela, fechar a janela principal só a esconde; sem ele, o app sai como antes
 /// (o daemon segue no ar de propósito, para não matar agentes).
 fn close_main(window: &tauri::Window) {
@@ -186,7 +198,6 @@ fn main() {
             pet::pet_reset_position,
             tray::pet_menu,
         ])
-        .setup(|app| Ok(tray::setup(app.handle())?))
         .on_menu_event(tray::on_menu)
         .on_window_event(|window, event| {
             let app = window.app_handle();

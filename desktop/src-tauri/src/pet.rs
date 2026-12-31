@@ -211,23 +211,41 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Mostra (criando) ou esconde (destruindo) o mascote e avisa a janela principal.
+///
+/// O ícone da barra de menus e o atalho global só existem com o mascote na tela: esconder tira
+/// os dois. E, como com ele ligado fechar a janela principal só a esconde, esconder o mascote
+/// traz a janela principal de volta: sem isso o app ficaria sem janela e sem ícone.
 pub fn set_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     match (visible, app.get_webview_window(LABEL)) {
-        (true, None) => create(app).map_err(|e| e.to_string())?,
+        (true, None) => {
+            create(app).map_err(|e| e.to_string())?;
+            // sem o ícone o mascote continua funcionando: só se avisa
+            if let Err(e) = crate::tray::show(app) {
+                eprintln!("falha ao mostrar o ícone da barra de menus: {e}");
+            }
+        }
         (false, Some(window)) => {
             save(app);
             window.destroy().map_err(|e| e.to_string())?;
+            crate::tray::hide(app);
+            crate::release_shortcut(app);
+            let main_visible = app
+                .get_webview_window(crate::MAIN)
+                .is_some_and(|w| w.is_visible().unwrap_or(true));
+            if !main_visible && let Err(e) = crate::show_main(app, None) {
+                eprintln!("falha ao mostrar a janela principal: {e}");
+            }
         }
         _ => return Ok(()),
     }
-    crate::tray::sync(app, visible);
     let _ = app.emit_to(crate::MAIN, "pet:visible", visible);
     Ok(())
 }
 
-/// O atalho global: abre ou fecha a conversa, mostrando o mascote antes se preciso.
+/// O atalho global: abre ou fecha a conversa. Ele só fica registrado com o mascote ligado; se a
+/// janela não está lá (a criação falhou), tenta criá-la de novo.
 pub fn toggle_chat(app: &AppHandle) {
     let exists = app.get_webview_window(LABEL).is_some();
     {

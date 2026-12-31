@@ -4,27 +4,24 @@
 
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager};
 
 use crate::{pet, show_main};
 
-struct Toggle(MenuItem<Wry>);
+const ID: &str = "aidle";
 
-fn label(visible: bool) -> &'static str {
-    if visible {
-        "Hide Maestro"
-    } else {
-        "Show Maestro"
+/// Põe o ícone na barra de menus. Ele só existe com o mascote na tela: desligado, o app não
+/// deixa ícone nenhum para trás. Sem efeito se já está lá.
+pub fn show(app: &AppHandle) -> tauri::Result<()> {
+    if app.tray_by_id(ID).is_some() {
+        return Ok(());
     }
-}
-
-pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let toggle = MenuItem::with_id(app, "tray-toggle", label(false), true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, "pet-hide", "Hide Maestro", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Aidle", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&toggle, &open, &separator, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("aidle")
+    let menu = Menu::with_items(app, &[&hide, &open, &separator, &quit])?;
+    let mut tray = TrayIconBuilder::with_id(ID)
         .menu(&menu)
         .tooltip("Aidle")
         .show_menu_on_left_click(true);
@@ -32,14 +29,12 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    app.manage(Toggle(toggle));
     Ok(())
 }
 
-pub fn sync(app: &AppHandle, visible: bool) {
-    if let Some(toggle) = app.try_state::<Toggle>() {
-        let _ = toggle.0.set_text(label(visible));
-    }
+/// Tira o ícone da barra de menus.
+pub fn hide(app: &AppHandle) {
+    let _ = app.remove_tray_by_id(ID);
 }
 
 /// Menu nativo sobre o mascote: a janela é pequena demais para um desenhado por nós.
@@ -62,7 +57,6 @@ pub fn on_menu(app: &AppHandle, event: MenuEvent) {
     // Fora do laço de eventos: criar uma janela nele trava no Windows.
     tauri::async_runtime::spawn(async move {
         let result = match id.as_str() {
-            "tray-toggle" => pet::set_visible(&app, app.get_webview_window(pet::LABEL).is_none()),
             "pet-hide" => pet::set_visible(&app, false),
             "open" => show_main(&app, None),
             "pet-settings" => show_main(&app, Some(crate::Navigation::settings("mascot"))),

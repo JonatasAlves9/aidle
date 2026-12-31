@@ -29,8 +29,8 @@ Off by default (Settings → Floating mascot). It is a second window (`pet`), cr
 
 - **Window:** frameless, transparent, always on top, asked to appear on every Space; sized to what it shows (character, character and bubble, or chat). Its position is kept in `pet.json` in the app's config folder. It is not expected to cover other apps' full-screen spaces on macOS. Full-screen apps, Spaces and several monitors were not verified natively.
 - **Permissions:** its own capability (`capabilities/pet.json`): events, dragging itself and a few app commands ([architecture.md](../docs/architecture.md#tauri-shell)). No dialogs, links or notifications; a link in the mini chat opens the main window on the conversation.
-- **Menu bar icon:** present even while the mascot is off; Show/Hide Maestro, Open Aidle, Quit. Right-clicking the mascot offers Hide, Open Aidle and Settings.
-- **Shortcut:** Ctrl+Alt+M (⌃⌥M) opens or closes the mini chat; change or turn it off in Settings. It is registered even while the mascot is off, and pressing it was not verified natively. The system does not always report that another app uses the same keys.
+- **Menu bar icon:** present only while the mascot is on screen; Hide Maestro, Open Aidle, Quit. Hiding the mascot removes it and, if the main window was hidden, shows the main window again. Right-clicking the mascot offers Hide, Open Aidle and Settings.
+- **Shortcut:** Ctrl+Alt+M (⌃⌥M) opens or closes the mini chat; change or turn it off in Settings. It is registered only while the mascot is on, and releasing it on hide and pressing it were not verified natively. The system does not always report that another app uses the same keys.
 - **Closing the main window:** with the mascot on screen it is only hidden; without it the app quits, as before. Either way the daemon keeps running.
 
 Daemon files: `~/.aidle/daemon.log` (output) and `~/.aidle/daemon.json` (PID and version the app started). To stop the daemon: `kill $(lsof -ti tcp:7433 -sTCP:LISTEN)`; agents in the middle of a turn keep running, each in an `aidle-daemon __agent-host` process (`pkill -f __agent-host` ends them).

@@ -12,6 +12,8 @@ import { Row, Toggle } from './parts'
 function ShortcutRow() {
   const { state, actions } = useStore()
   const current = state.settings.petShortcut
+  // O atalho só existe com o mascote na tela; desligado não há o que registrar nem validar.
+  const on = desktop && state.settings.petShow
   const [recording, setRecording] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -47,11 +49,13 @@ function ShortcutRow() {
   return (
     <Row
       title="Shortcut"
-      desc="Opens or closes the mini chat from any app, showing the mascot first if it's hidden."
+      desc="Opens or closes the mini chat from any app. It only works while the mascot is on screen."
       hint={
         <span aria-live="polite">
           {error ? (
             <span className="form-error">{error}</span>
+          ) : !on ? (
+            desktop && 'Turn on "Show on screen" to use a shortcut.'
           ) : (
             'Some apps share shortcuts without telling the system: if nothing happens, try another one.'
           )}
@@ -61,7 +65,7 @@ function ShortcutRow() {
       <div className="srow-inline">
         <button
           className="btn btn--sm mono"
-          disabled={!desktop}
+          disabled={!on}
           aria-pressed={recording}
           onClick={() => {
             setProblem(null)
@@ -73,12 +77,12 @@ function ShortcutRow() {
         </button>
         <button
           className="btn btn--sm btn--text"
-          disabled={!desktop || current === DEFAULT_SHORTCUT}
+          disabled={!on || current === DEFAULT_SHORTCUT}
           onClick={() => choose(DEFAULT_SHORTCUT)}
         >
           Default
         </button>
-        <button className="btn btn--sm btn--text" disabled={!desktop || !current} onClick={() => choose('')}>
+        <button className="btn btn--sm btn--text" disabled={!on || !current} onClick={() => choose('')}>
           Turn off
         </button>
       </div>
@@ -98,7 +102,7 @@ export function Mascot() {
       )}
       <Row
         title="Show on screen"
-        desc="Your character stays on top of other windows, speaks up when something happens and opens a mini chat. While it's there, closing the main window only hides it."
+        desc="Your character stays on top of other windows, speaks up when something happens and opens a mini chat. While it's there you also get a menu bar icon and the shortcut, and closing the main window only hides it."
       >
         <Toggle
           label="Show on screen"
