@@ -168,18 +168,28 @@ fn export(root: &Path, path: &str, dest: &Path) -> Result<ExportedDto> {
     if !file.starts_with(root.join(ARTIFACTS_DIR)) || !file.is_file() {
         return Err(CoreError::Invalid(format!("not an artifact: {path}")));
     }
-    std::fs::create_dir_all(dest).map_err(|e| CoreError::Internal(e.to_string()))?;
     let name = file
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .ok_or_else(missing)?;
+    let mut src = std::fs::File::open(&file).map_err(|_| missing())?;
+    save_new(dest, &name, &mut src)
+}
+
+/// Grava `src` em `dest/name` sem sobrescrever nada: no conflito, vira `nome (1).ext`.
+pub(crate) fn save_new(
+    dest: &Path,
+    name: &str,
+    src: &mut impl std::io::Read,
+) -> Result<ExportedDto> {
+    std::fs::create_dir_all(dest).map_err(|e| CoreError::Internal(e.to_string()))?;
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
-        _ => (name.clone(), String::new()),
+        _ => (name.to_string(), String::new()),
     };
     for n in 0..1000 {
         let candidate = if n == 0 {
-            name.clone()
+            name.to_string()
         } else {
             format!("{stem} ({n}){ext}")
         };
@@ -192,13 +202,20 @@ fn export(root: &Path, path: &str, dest: &Path) -> Result<ExportedDto> {
         else {
             continue;
         };
-        let mut src = std::fs::File::open(&file).map_err(|_| missing())?;
-        std::io::copy(&mut src, &mut out).map_err(|e| CoreError::Internal(e.to_string()))?;
+        std::io::copy(src, &mut out).map_err(|e| CoreError::Internal(e.to_string()))?;
         return Ok(ExportedDto {
             saved_to: target.to_string_lossy().into_owned(),
         });
     }
     Err(CoreError::Conflict("too many copies of this file".into()))
+}
+
+/// A pasta Downloads do usuário (ou `AIDLE_DOWNLOADS_DIR`).
+pub(crate) fn downloads_dir() -> Result<PathBuf> {
+    std::env::var_os("AIDLE_DOWNLOADS_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|h| h.join("Downloads")))
+        .ok_or_else(|| CoreError::Internal("no home directory".into()))
 }
 
 fn walk(root: &Path, dir: &Path, depth: u32, out: &mut Vec<ArtifactDto>) {
@@ -320,10 +337,7 @@ impl Core {
     /// Copia um artifact para a pasta Downloads (ou `AIDLE_DOWNLOADS_DIR`).
     pub async fn export_artifact(&self, id: &str, file: &str) -> Result<ExportedDto> {
         let (_, root) = self.workspace_tree(id).await?;
-        let dest = std::env::var_os("AIDLE_DOWNLOADS_DIR")
-            .map(PathBuf::from)
-            .or_else(|| std::env::home_dir().map(|h| h.join("Downloads")))
-            .ok_or_else(|| CoreError::Internal("no home directory".into()))?;
+        let dest = downloads_dir()?;
         let file = file.to_string();
         blocking(move || export(&root, &file, &dest)).await?
     }

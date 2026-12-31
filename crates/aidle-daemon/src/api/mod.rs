@@ -55,6 +55,18 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
         .route("/search", get(r::search))
         .route("/mcp", post(r::mcp))
         .route("/conductor", post(r::conductor))
+        .route("/characters", get(r::list_characters))
+        .route(
+            "/characters/active",
+            get(r::active_character).put(r::set_active_character),
+        )
+        .route(
+            "/characters/{id}",
+            get(r::get_character)
+                .put(r::save_character)
+                .delete(r::delete_character),
+        )
+        .route("/characters/{id}/export", post(r::export_character))
         .route("/sections", post(r::create_section))
         .route(
             "/sections/{id}",

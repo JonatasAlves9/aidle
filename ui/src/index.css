@@ -543,6 +543,91 @@ svg.icon {
   display: none;
 }
 
+/* ── Personagem ────────────────────────────────────────────────────────────────────── */
+.sprite {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.character-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.character-stage {
+  display: grid;
+  place-items: center;
+  min-width: 288px;
+  min-height: 288px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.character-states {
+  flex-wrap: wrap;
+}
+
+.character-states .mode[data-missing='true'] {
+  text-decoration: line-through;
+}
+
+.character-note {
+  min-height: 20px;
+  margin: 0;
+}
+
+.character-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.character-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* Cabe o maior desenho (32 px × 3): os cartões ficam alinhados. */
+.character-thumb {
+  display: grid;
+  place-items: end center;
+  height: 96px;
+}
+
+.character-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.character-name .muted {
+  font-size: var(--fs-small);
+}
+
+.character-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 /* ── Controles ─────────────────────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex;
