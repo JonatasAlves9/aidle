@@ -1478,6 +1478,11 @@ button.lane:hover .lane-name {
   word-break: break-all;
 }
 
+.perm pre[data-message] {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 .perm pre[data-shell]::before {
   content: '$ ';
   color: var(--faint);
