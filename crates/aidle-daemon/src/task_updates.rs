@@ -34,6 +34,9 @@ const WAKEUPS: usize = 6;
 const QUOTE_CHARS: usize = 600;
 /// Acima disto (em % da janela) o conductor é compactado antes de receber um aviso.
 const COMPACT_ABOVE_PERCENT: u64 = 80;
+/// `source` da mensagem `/compact` que o daemon manda sozinho. A UI e a busca a tratam como
+/// coisa do sistema, não como algo que o usuário escreveu.
+pub(crate) const AUTO_COMPACT: &str = "auto_compact";
 
 /// O que aconteceu com uma tarefa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,17 +138,24 @@ impl Core {
             .then_some((parent.id, ws.id))
     }
 
-    /// Tira da fila o que se sabe de uma sessão (ela foi parada ou excluída).
-    pub(crate) fn forget_task_updates(&self, session_id: &str) {
+    /// Tira de todas as filas os avisos **sobre** uma sessão (ela foi parada ou excluída): parar
+    /// uma tarefa não avisa. A fila da própria sessão, se ela for um conductor, fica: os avisos
+    /// dela são de outras tarefas e continuam valendo.
+    pub(crate) fn forget_task_notices(&self, session_id: &str) {
         let mut all = self.updates.lock();
-        all.inboxes.remove(session_id);
-        all.full.remove(session_id);
         for inbox in all.inboxes.values_mut() {
             inbox.notices.retain(|n| n.session_id != session_id);
             if inbox.notices.is_empty() {
                 inbox.since = None;
             }
         }
+    }
+
+    /// A conversa foi excluída: some também a fila dela e a marca de contexto cheio.
+    pub(crate) fn forget_task_inbox(&self, session_id: &str) {
+        let mut all = self.updates.lock();
+        all.inboxes.remove(session_id);
+        all.full.remove(session_id);
     }
 
     /// Daemon saindo: nenhuma entrega a partir daqui.
@@ -209,7 +219,11 @@ impl Core {
     async fn deliver_task_updates(&self, conductor: &str) -> Result<()> {
         // o fim do turno do `/compact` chama a entrega de novo, com a fila intacta
         if self.wants_compaction(conductor) {
-            return self.send_message(conductor, "/compact").await;
+            // com a marca, a conversa mostra uma nota e não "você disse /compact"
+            let marker = json!({"source": AUTO_COMPACT});
+            return self
+                .send_user_message(conductor, "/compact", Some(marker))
+                .await;
         }
         let notices = match self.updates.lock().inboxes.get_mut(conductor) {
             Some(inbox) => {

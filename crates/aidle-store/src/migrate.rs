@@ -69,6 +69,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0016_search_skips_task_updates",
         include_str!("../migrations/0016_search_skips_task_updates.sql"),
     ),
+    (
+        "0017_search_skips_system_messages",
+        include_str!("../migrations/0017_search_skips_system_messages.sql"),
+    ),
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;

@@ -277,7 +277,8 @@ impl Core {
         self.set_session_state(id, SessionState::Archived).await?;
         self.kill_live(id, false).await;
         self.forget_mcp_token(id);
-        self.forget_task_updates(id);
+        self.forget_task_notices(id);
+        self.forget_task_inbox(id);
         let sid = id.to_string();
         self.db(move |s| s.delete_session(&sid)).await
     }
@@ -411,8 +412,9 @@ impl Core {
         let working = self.is_working(id);
         self.kill_live(id, true).await;
         if working {
-            // o que estava na fila sobre o turno interrompido já não vale
-            self.forget_task_updates(id);
+            // Os avisos *sobre* esta sessão (se for uma tarefa) já não valem. Se ela for o
+            // conductor, a fila dele é de outras tarefas e segue: chega quando o turno acabar.
+            self.forget_task_notices(id);
         }
         Ok(())
     }

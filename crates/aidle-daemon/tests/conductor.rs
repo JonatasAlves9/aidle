@@ -650,6 +650,47 @@ async fn compacta_o_conductor_cheio_antes_de_avisar() {
     let at = sent.iter().position(|t| t == "/compact").unwrap();
     assert!(sent[at + 1].starts_with("[task update]"), "{sent:?}");
     assert_eq!(sent.iter().filter(|t| *t == "/compact").count(), 1);
+
+    // o `/compact` do daemon leva a marca: a UI o mostra como nota, não como algo que você disse
+    let events = api.env.core.list_session_events(&conductor, 0, 1000).await;
+    let compact = events
+        .unwrap()
+        .into_iter()
+        .find(|e| e.payload["text"] == "/compact")
+        .unwrap();
+    assert_eq!(compact.payload["source"], "auto_compact");
+}
+
+#[tokio::test]
+async fn parar_o_conductor_nao_descarta_os_avisos_das_tarefas() {
+    // A coalescência é longa de propósito: ao parar, o aviso ainda espera para sair. Com ela
+    // curta o aviso saía antes do descarte e o teste passava mesmo com o defeito.
+    let (api, conductor, token) = watching(1500, 60).await;
+    api.hold(&conductor).await;
+    let (_, task) = api.start(&token, "um", "echo pronto").await;
+    api.state(&task, SessionState::Idle).await;
+    assert!(api.updates(&conductor).await.is_empty());
+
+    api.env.core.cancel_session(&conductor).await.unwrap();
+    let update = api.update(&conductor, 1).await;
+    assert_eq!(sessions_of(&update), vec![task]);
+}
+
+#[tokio::test]
+async fn parar_uma_tarefa_continua_descartando_o_aviso_dela() {
+    let (api, conductor, token) = watching(100, 60).await;
+    api.hold(&conductor).await;
+    let (_, stopped) = api.start(&token, "parada", "echo pronto").await;
+    let (_, done) = api.start(&token, "pronta", "echo pronto").await;
+    api.state(&stopped, SessionState::Idle).await;
+    api.state(&done, SessionState::Idle).await;
+    // a tarefa volta a trabalhar e é parada: o aviso "terminou" que estava na fila já não vale
+    api.env.core.send_message(&stopped, "slow").await.unwrap();
+    api.state(&stopped, SessionState::Running).await;
+    api.env.core.cancel_session(&stopped).await.unwrap();
+    api.answer(&conductor).await;
+    let update = api.update(&conductor, 1).await;
+    assert_eq!(sessions_of(&update), vec![done]);
 }
 
 // ── personagens ─────────────────────────────────────────────────────────────────────────

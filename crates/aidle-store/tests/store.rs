@@ -687,6 +687,25 @@ fn avisos_de_tarefas_nao_entram_na_busca() {
 }
 
 #[test]
+fn compactacao_automatica_nao_entra_na_busca() {
+    let store = Store::open_in_memory().unwrap();
+    let r = repo(&store, "api");
+    let w = workspace(&store, &r, "um");
+    let s = session(&store, &w);
+    store
+        .append_event(
+            &s.id,
+            EventType::UserMessage,
+            &json!({"source": "auto_compact", "text": "/compact abacate"}),
+        )
+        .unwrap();
+    let mine = say(&store, &s, EventType::UserMessage, "e o abacate?");
+    let hits = store.search_messages("abacate", 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].event_id, mine);
+}
+
+#[test]
 fn migracao_da_busca_indexa_o_que_ja_existia() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("aidle.db");
