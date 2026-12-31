@@ -12,8 +12,8 @@ use std::time::Duration;
 use crate::guardrails::{Guard, Rules, Verdict};
 use aidle_agent::{AgentEvent, AgentPermissionMode, AgentProcess, PermissionDecision, StartOpts};
 use aidle_store::{
-    EventType, NewSession, PermissionMode, Session, SessionEvent, SessionPatch, SessionState,
-    Workspace, WorkspaceState,
+    EventType, NewSession, PermissionMode, SearchHit, Session, SessionEvent, SessionPatch,
+    SessionState, Workspace, WorkspaceState,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -432,6 +432,12 @@ impl Core {
                 let _ = tokio::time::timeout(KILL_TIMEOUT, rx).await;
             }
         }
+    }
+
+    /// Procura nas mensagens de todas as conversas. Consulta vazia não acha nada.
+    pub async fn search_messages(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
+        let query = query.to_string();
+        self.db(move |s| s.search_messages(&query, limit)).await
     }
 
     /// Os guardrails do workspace: os embutidos e, se o `aidle.json` foi aprovado, os dele.

@@ -2,6 +2,7 @@
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { RepoConfigDto } from './generated/RepoConfigDto'
+import type { SearchHitDto } from './generated/SearchHitDto'
 import type { SectionDto } from './generated/SectionDto'
 import type { CatalogDto } from './generated/CatalogDto'
 import type { McpScopeDto } from './generated/McpScopeDto'
@@ -96,6 +97,7 @@ export const api = {
   openWorkspace: (ws: string, editor: string) => request<void>('POST', `/workspaces/${id(ws)}/open`, { editor }),
 
   finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
+  search: (q: string) => request<SearchHitDto[]>('GET', `/search?q=${encodeURIComponent(q)}`),
 
   addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),
   updateRepository: (repo: string, patch: RepositoryPatchBody) =>

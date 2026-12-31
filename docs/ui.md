@@ -38,6 +38,7 @@ Deep links: `#/` (Overview), `#/workspace/<id>` and `#/settings/<section>`. `?th
 | Run the `run` script (with the workspace `$PORT`) and stop it; rerun setup and see its output | dock → Run and Setup |
 | Create the pull request (or draft) and send new changes by asking Claude; see checks, reviewers and commits, and merge | top of the right panel and the "PR #n" tab |
 | After the merge, continue in the same worktree on a new branch (the message field gets an attachment telling the agent) or archive | PR banner → Continue and Finish |
+| Search what you and the agents said in every conversation, finished ones included, and jump to it (⌘K; arrows and Enter) | sidebar → Search |
 | See what was finished or archived: date, sessions, tokens and cost; finishing shows a success screen | sidebar → Finished |
 | Open the worktree in an installed editor; the one picked from the menu becomes the default | button in the workspace header |
 | Change the workspace status; archive (with extra confirmation if there are uncommitted changes) | workspace header |

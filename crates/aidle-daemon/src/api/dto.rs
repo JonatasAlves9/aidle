@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 
 use aidle_store::{
     EventType, PermissionMode, PullRequestLink, Repository, Routine, RoutineMode, RoutineRun,
-    Section, Session, SessionEvent, SessionMetrics, SessionState, Workspace, WorkspaceHistory,
-    WorkspaceState, WorkspaceStatus,
+    SearchHit, Section, Session, SessionEvent, SessionMetrics, SessionState, Workspace,
+    WorkspaceHistory, WorkspaceState, WorkspaceStatus,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -178,6 +178,44 @@ impl From<SessionMetrics> for SessionMetricsDto {
             cache_read_tokens: m.cache_read_tokens,
             cache_creation_tokens: m.cache_creation_tokens,
             cost_usd: m.cost_usd,
+        }
+    }
+}
+
+/// Uma mensagem de conversa que casou com a busca. O `snippet` marca o que casou entre
+/// `\u0001` e `\u0002`.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SearchHitDto {
+    pub event_id: i64,
+    pub session_id: String,
+    pub workspace_id: String,
+    pub repository_name: String,
+    pub workspace_name: String,
+    pub workspace_title: Option<String>,
+    pub session_title: Option<String>,
+    pub from_user: bool,
+    pub snippet: String,
+    pub created_at: i64,
+    /// O workspace já foi arquivado: a conversa só existe no histórico.
+    pub archived: bool,
+}
+
+impl From<SearchHit> for SearchHitDto {
+    fn from(h: SearchHit) -> Self {
+        Self {
+            event_id: h.event_id,
+            session_id: h.session_id,
+            workspace_id: h.workspace_id,
+            repository_name: h.repository_name,
+            workspace_name: h.workspace_name,
+            workspace_title: h.workspace_title,
+            session_title: h.session_title,
+            from_user: h.from_user,
+            snippet: h.snippet,
+            created_at: h.created_at,
+            archived: h.archived,
         }
     }
 }

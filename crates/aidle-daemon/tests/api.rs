@@ -689,3 +689,44 @@ async fn secoes_agrupam_workspaces_e_excluir_nao_leva_nada_junto() {
     assert_eq!(snapshot["workspaces"][0]["sectionId"], Value::Null);
     assert_eq!(snapshot["workspaces"][0]["status"], "review");
 }
+
+#[tokio::test]
+async fn busca_nas_conversas_pela_api() {
+    use aidle_store::SessionState;
+
+    let api = serve().await;
+    let ws = common::ready_workspace(&api.env, "oslo").await;
+    let s = common::new_session(&api.env, &ws).await;
+    let mut rx = api.env.core.bus.subscribe();
+    api.env
+        .core
+        .send_message(&s.id, "Qual é a configuração do pêssego?")
+        .await
+        .unwrap();
+    common::until_state(&mut rx, &s.id, SessionState::Idle).await;
+
+    let (st, hits) = api.get("/search?q=configuracao%20pessego").await;
+    assert_eq!(st, StatusCode::OK, "{hits}");
+    // a pergunta e a resposta do agente (que a repete) casam
+    let hits = hits.as_array().unwrap();
+    assert_eq!(hits.len(), 2);
+    let hit = hits
+        .iter()
+        .find(|h| h["fromUser"] == true)
+        .expect("a pergunta");
+    assert_eq!(hit["sessionId"], s.id);
+    assert_eq!(hit["workspaceId"], ws.id);
+    assert_eq!(hit["archived"], false);
+    assert!(
+        hit["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("\u{1}configuração\u{2}")
+    );
+
+    // sem texto, sem resultado; sem token, recusado
+    assert_eq!(api.get("/search").await.1, json!([]));
+    assert_eq!(api.get("/search?q=zzzz").await.1, json!([]));
+    let res = api.http.get(api.url("/search?q=oi")).send().await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}

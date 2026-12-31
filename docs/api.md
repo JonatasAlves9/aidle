@@ -25,6 +25,7 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `DELETE /repositories/{id}` | | `204`; `409` while it has open workspaces or a routine uses it |
 | `GET /repositories/{id}/branches` | | `string[]`: local and remote branches |
 | `GET /history` | | `WorkspaceHistoryDto[]`: archived workspaces, newest first, with PRs and usage per session |
+| `GET /search?q=&limit=` | | `SearchHitDto[]`: messages from every conversation (also finished workspaces) that contain all the words in `q`, best match first; `limit` defaults to 20, max 50. Words match as prefixes from 3 letters, ignore case and accents, and English variations count as one (`round`, `rounded`). The `snippet` marks what matched between `\u0001` and `\u0002`. Tool calls and outputs are not indexed |
 | `GET /routines` | | `RoutineDto[]`, each with its last run |
 | `POST /routines` | `RoutineBody` | `201 RoutineDto` |
 | `PATCH /routines/{id}` | `RoutineBody` (the whole form; without `allowedRules`, rules are kept) | `RoutineDto` |

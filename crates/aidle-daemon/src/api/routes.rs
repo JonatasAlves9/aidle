@@ -82,6 +82,28 @@ pub async fn history(State(st): State<AppState>) -> ApiResult<Json<Vec<Workspace
     Ok(Json(v.into_iter().map(Into::into).collect()))
 }
 
+// ── busca ───────────────────────────────────────────────────────────────────────────────
+
+const SEARCH_DEFAULT: usize = 20;
+const SEARCH_MAX: usize = 50;
+
+#[derive(Deserialize)]
+pub struct SearchQuery {
+    #[serde(default)]
+    q: String,
+    limit: Option<usize>,
+}
+
+pub async fn search(
+    State(st): State<AppState>,
+    q: Result<Query<SearchQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<SearchHitDto>>> {
+    let q = q?.0;
+    let limit = q.limit.unwrap_or(SEARCH_DEFAULT).clamp(1, SEARCH_MAX);
+    let v = st.core.search_messages(&q.q, limit).await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
 // ── aidle.json ──────────────────────────────────────────────────────────────────────────
 
 pub async fn workspace_config(
