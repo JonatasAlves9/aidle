@@ -29,7 +29,7 @@ export type ToolItem = {
 }
 
 /** Chamada a uma ferramenta do MCP do Aidle: pode virar um cartão de tarefa. */
-export type TaskItem = Omit<ToolItem, 'kind'> & { kind: 'task' }
+export type TaskItem = Omit<ToolItem, 'kind'> & { kind: 'task'; input?: unknown }
 
 /** Um workspace e uma sessão citados por uma ferramenta ou por um aviso do daemon. */
 export type TaskRef = { workspaceId?: string; sessionId?: string }
@@ -160,6 +160,7 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
           summary: relative(summarize(p.input), root),
           status: 'running',
           file: writtenFile(asString(p.name), p.input, root),
+          input: p.input,
         }
         tools.set(asString(p.toolUseId), tool)
         items.push(tool)

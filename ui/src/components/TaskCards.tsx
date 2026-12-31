@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// As ferramentas do MCP do Aidle viram cartões de tarefa. Do resultado só saem os ids; tudo o
-// que o cartão mostra vem da store, ao vivo. Ferramenta nova: uma entrada em `REGISTRY`.
-import { useEffect, type ComponentType, type ReactNode } from 'react'
+// As ferramentas do MCP do Aidle viram cartões de tarefa e de personagem. Do resultado só saem os
+// ids; o que o cartão mostra vem ao vivo (a exceção é a prévia de um documento não salvo).
+// Ferramenta nova: uma entrada em `REGISTRY`.
+import { useEffect, type ReactNode } from 'react'
 import { GitBranch, GitPullRequest, LoaderCircle } from 'lucide-react'
 import { workspaceLabel } from '../api/workspaceLabel'
 import { AIDLE_TOOL, taskRef, type TaskItem, type TaskRef } from '../state/chat'
 import { useStore } from '../state/ctx'
 import { displayState, repoName, sessionsOf } from '../state/derive'
 import type { SessionEvent } from '../types'
+import { CharacterList, DraftCharacter, StoredCharacter } from './CharacterCards'
 import { StateIcon } from './parts'
 
 /** A última linha com texto do que o agente escreveu (ou está escrevendo). */
@@ -102,9 +104,8 @@ export function TaskUpdate({ tasks, note }: { tasks: TaskRef[]; note?: string })
 type Card = {
   /** O que mostrar enquanto a ferramenta roda. */
   pending: string
-  /** Os ids do resultado; `null` se o formato não for o esperado. */
-  parse: (result: unknown) => TaskRef[] | null
-  Component: ComponentType<{ tasks: TaskRef[] }>
+  /** O cartão de uma ferramenta que terminou bem; `plain` se o formato não for o esperado. */
+  view: (item: TaskItem, plain: ReactNode) => ReactNode
 }
 
 const all = (refs: (TaskRef | null)[]): TaskRef[] | null =>
@@ -129,22 +130,73 @@ function waited(result: unknown): TaskRef[] | null {
   return Array.isArray(sessions) ? all(sessions.map(taskRef)) : null
 }
 
-const REGISTRY: Partial<Record<string, Card>> = {
-  start_task: { pending: 'Starting a task…', parse: one, Component: TaskList },
-  send_message: { pending: 'Sending a message…', parse: one, Component: TaskList },
-  get_session: { pending: 'Checking a task…', parse: one, Component: TaskList },
-  stop_session: { pending: 'Stopping a task…', parse: one, Component: TaskList },
-  archive_workspace: { pending: 'Archiving a task…', parse: one, Component: TaskList },
-  list_workspaces: { pending: 'Looking at the tasks…', parse: workspaces, Component: TaskList },
-  wait_for_sessions: { pending: 'Waiting for tasks…', parse: waited, Component: TaskList },
-}
-
 function json(text: string | undefined): unknown {
   try {
     return JSON.parse(text ?? '')
   } catch {
     return null
   }
+}
+
+/** Cartões de tarefa: os ids saem do resultado. */
+function tasks(pending: string, parse: (result: unknown) => TaskRef[] | null): Card {
+  return {
+    pending,
+    view: (item, plain) => {
+      const refs = parse(json(item.output))
+      return refs ? <TaskList tasks={refs} /> : plain
+    },
+  }
+}
+
+const idIn = (value: unknown): string | undefined => {
+  const id = (value as { id?: unknown } | null)?.id
+  return typeof id === 'string' && id ? id : undefined
+}
+
+/** Cartão de um personagem guardado, cujo id está no resultado ou na chamada. */
+function character(pending: string, from: 'input' | 'output'): Card {
+  return {
+    pending,
+    view: (item, plain) => {
+      const id = idIn(from === 'input' ? item.input : json(item.output))
+      return id ? <StoredCharacter id={id} /> : plain
+    },
+  }
+}
+
+const preview: Card = {
+  pending: 'Drawing a preview…',
+  view: (item, plain) => {
+    const document = (item.input as { document?: unknown } | null | undefined)?.document
+    if (document != null) return <DraftCharacter input={document} fallback={plain} />
+    const id = idIn(item.input)
+    return id ? <StoredCharacter id={id} /> : plain
+  },
+}
+
+const characterList: Card = {
+  pending: 'Looking at the characters…',
+  view: (item, plain) => {
+    const result = json(item.output)
+    const ids = Array.isArray(result) ? result.map(idIn).filter((id) => id !== undefined) : []
+    return ids.length ? <CharacterList ids={ids} /> : plain
+  },
+}
+
+const REGISTRY: Partial<Record<string, Card>> = {
+  start_task: tasks('Starting a task…', one),
+  send_message: tasks('Sending a message…', one),
+  get_session: tasks('Checking a task…', one),
+  stop_session: tasks('Stopping a task…', one),
+  archive_workspace: tasks('Archiving a task…', one),
+  list_workspaces: tasks('Looking at the tasks…', workspaces),
+  wait_for_sessions: tasks('Waiting for tasks…', waited),
+  list_characters: characterList,
+  get_character: character('Opening a character…', 'input'),
+  save_character: character('Saving the character…', 'output'),
+  preview_character: preview,
+  set_active_character: character('Switching character…', 'input'),
 }
 
 /** Sem cartão para a ferramenta, ou com erro ou um resultado estranho, vale a linha simples. */
@@ -160,6 +212,5 @@ export function TaskTool({ item, plain }: { item: TaskItem; plain: ReactNode }) 
         </span>
       </div>
     )
-  const tasks = item.status === 'done' ? card.parse(json(item.output)) : null
-  return tasks ? <card.Component tasks={tasks} /> : plain
+  return item.status === 'done' ? card.view(item, plain) : plain
 }
