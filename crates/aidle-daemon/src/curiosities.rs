@@ -20,7 +20,7 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 /// Quanto guardar uma falha, para não insistir a cada abertura da conversa.
 const FAILURE_TTL: Duration = Duration::from_secs(10 * 60);
 /// Textos maiores que isto não cabem numa caixa pequena.
-const MAX_TEXT: usize = 280;
+const MAX_TEXT: usize = 200;
 /// Quantas curiosidades guardar.
 const MAX_ITEMS: usize = 60;
 

@@ -226,7 +226,13 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
       {/* Depois de aberta, só se esconde: o rascunho, a fila e a rolagem continuam. */}
       {opened && <Conversation focus={focus} onClose={() => setExpanded(false)} />}
       {showTip && tip.item && shown.mode !== 'sprite' && (
-        <TipBubble item={tip.item} more={tip.more} onNext={tip.next} onDismiss={tip.hide} />
+        <TipBubble
+          item={tip.item}
+          more={tip.more}
+          leaving={tip.leaving}
+          onNext={tip.next}
+          onDismiss={tip.hide}
+        />
       )}
       {notice && shown.mode !== 'sprite' && (
         <PetBubble notice={notice} onOpen={open} onDismiss={() => notify({ type: 'dismiss', alert: notice.alert })} />

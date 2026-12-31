@@ -96,7 +96,7 @@ A small window of the desktop app, always on top, with the active character ([de
 
 **Mini chat:** the conductor's conversation, the same one as in the main window, in a 460×700 window (smaller when the screen is). Esc or the arrow closes it, and the draft stays. A link or "Open in Aidle" goes to the main window.
 
-**Fact of the day:** with Settings → Floating mascot → Fact of the day on, the character says an "On this day" event (from Wikipedia) in a speech bubble: 5 s after the window opens, for 30 s, and again with another one every 20 min. A bubble with an alert always comes first, and with the mini chat open there is none. The bubble has buttons for another fact and to dismiss it. With no answer from the source there is no bubble, never filler text.
+**Fact of the day:** with Settings → Floating mascot → Fact of the day on, the character says an "On this day" event (from Wikipedia) in a speech bubble beside the character, drawn in pixels with a tail towards it, 5 s after the window opens, for 25 s, and again with another one every 4 min. A bubble with an alert always comes first, and with the mini chat open there is none. The bubble has buttons for another fact and to dismiss it. With no answer from the source there is no bubble, never filler text.
 
 **Shortcut and menu bar:** both exist only while the mascot is on screen; turning it off releases the shortcut and removes the icon, and the shortcut field in Settings is disabled until it is back. The shortcut opens the mini chat and closes it when it is open and focused. The menu bar icon has Hide Maestro, Open Aidle and Quit. With the mascot on screen, closing the main window only hides it, so hiding the mascot while the main window is hidden brings the main window back.
 

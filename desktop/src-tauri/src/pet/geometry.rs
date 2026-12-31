@@ -41,7 +41,7 @@ impl Mode {
     pub fn size(self) -> (f64, f64) {
         match self {
             Mode::Sprite => (CHARACTER, CHARACTER),
-            Mode::Bubble => (288.0, CHARACTER + 112.0),
+            Mode::Bubble => (CHARACTER + 300.0, CHARACTER),
             Mode::Chat => (460.0, 700.0),
         }
     }

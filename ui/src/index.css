@@ -5647,8 +5647,8 @@ html[data-surface='pet'] #splash {
 }
 
 .pet[data-browser='true'][data-mode='bubble'] {
-  width: 288px;
-  height: 256px;
+  width: 444px;
+  height: var(--pet-box);
 }
 
 .pet[data-browser='true'][data-mode='chat'] {
@@ -5683,28 +5683,120 @@ html[data-surface='pet'] #splash {
   outline-offset: -4px;
 }
 
+/* A fala do personagem: pixel art, ao lado dele, com o rabinho na direção da boca.
+   O contorno é feito de quadrados de 4px (sombras sem desfoque), então os cantos ficam em degrau. */
 .pet-bubble {
+  --ink: currentColor;
+  --fill: var(--raised);
   position: absolute;
-  top: var(--pet-box);
-  left: 8px;
-  right: 8px;
+  top: 50%;
+  left: 4px;
+  right: calc(var(--pet-box) + 20px);
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  max-height: 104px;
-  padding: 8px 6px 8px 12px;
-  background: var(--raised);
-  border: 1px solid var(--control);
-  border-radius: 12px;
+  max-height: 128px;
+  padding: 10px 8px 10px 14px;
+  background: var(--fill);
+  border-radius: 0;
+  box-shadow:
+    0 -4px 0 0 var(--ink),
+    0 4px 0 0 var(--ink),
+    -4px 0 0 0 var(--ink),
+    4px 0 0 0 var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 16px;
+  transform: translateY(-50%);
+  animation: pet-pop 280ms steps(4) both;
 }
 
-.pet[data-bottom='true'] .pet-bubble {
-  top: auto;
-  bottom: var(--pet-box);
+.pet-bubble[data-leaving='true'] {
+  animation: pet-unpop 240ms steps(3) both;
+}
+
+.pet[data-right='false'] .pet-bubble {
+  left: calc(var(--pet-box) + 20px);
+  right: 4px;
+}
+
+/* o rabinho: dois degraus iguais, o de trás em cor de contorno e deslocado */
+.pet-bubble::before,
+.pet-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: 12px;
+  width: 24px;
+  height: 24px;
+  clip-path: polygon(
+    0 0,
+    16.67% 0,
+    16.67% 16.67%,
+    33.33% 16.67%,
+    33.33% 33.33%,
+    50% 33.33%,
+    50% 50%,
+    66.67% 50%,
+    66.67% 66.67%,
+    83.33% 66.67%,
+    83.33% 83.33%,
+    100% 83.33%,
+    100% 100%,
+    0 100%
+  );
+}
+
+.pet-bubble::after {
+  left: calc(100% - 4px);
+  background: var(--fill);
+}
+
+.pet-bubble::before {
+  left: 100%;
+  margin-bottom: -4px;
+  background: var(--ink);
+}
+
+.pet[data-right='false'] .pet-bubble::after,
+.pet[data-right='false'] .pet-bubble::before {
+  transform: scaleX(-1);
+}
+
+.pet[data-right='false'] .pet-bubble::after {
+  left: auto;
+  right: calc(100% - 4px);
+}
+
+.pet[data-right='false'] .pet-bubble::before {
+  left: auto;
+  right: 100%;
 }
 
 .pet-bubble[data-kind='attention'] {
-  border-color: var(--warning);
+  --ink: var(--warning);
+}
+
+/* aparece aos pulos, como um sprite, e some do mesmo jeito */
+@keyframes pet-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+}
+
+@keyframes pet-unpop {
+  from {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.6);
+  }
 }
 
 .pet-bubble-body {
@@ -5737,12 +5829,9 @@ html[data-surface='pet'] #splash {
   font-size: var(--fs-small);
 }
 
-.pet-bubble--tip {
-  max-height: 112px;
-}
-
 .pet-bubble--tip .pet-bubble-text {
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 5;
+  color: inherit;
 }
 
 .pet-bubble-actions {
@@ -5752,40 +5841,11 @@ html[data-surface='pet'] #splash {
   gap: 2px;
 }
 
-/* o rabinho da fala, na direção do personagem */
-.pet-bubble--tip::before {
-  content: '';
-  position: absolute;
-  top: -6px;
-  left: 56px;
-  width: 10px;
-  height: 10px;
-  background: var(--raised);
-  border-top: 1px solid var(--control);
-  border-left: 1px solid var(--control);
-  transform: rotate(45deg);
-}
-
-.pet[data-right='true'] .pet-bubble--tip::before {
-  left: auto;
-  right: 56px;
-}
-
-.pet[data-bottom='true'] .pet-bubble--tip::before {
-  top: auto;
-  bottom: -6px;
-  transform: rotate(225deg);
-}
-
-/* Com a conversa aberta, o balão fica ao lado do personagem. */
+/* Com a conversa aberta, o balão continua ao lado do personagem, no canto da janela. */
 .pet[data-mode='chat'] .pet-bubble {
   top: 20px;
-  left: calc(var(--pet-box) + 4px);
-}
-
-.pet[data-mode='chat'][data-right='true'] .pet-bubble {
-  left: 4px;
-  right: calc(var(--pet-box) + 4px);
+  transform: none;
+  animation: none;
 }
 
 .pet[data-mode='chat'][data-bottom='true'] .pet-bubble {

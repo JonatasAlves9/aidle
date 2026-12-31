@@ -24,17 +24,19 @@ export function PetBubble({ notice, onOpen, onDismiss }: { notice: Notice; onOpe
 export function TipBubble({
   item,
   more,
+  leaving,
   onNext,
   onDismiss,
 }: {
   item: CuriosityDto
   more: boolean
+  leaving: boolean
   onNext: () => void
   onDismiss: () => void
 }) {
   const when = item.year ? `In ${item.year}` : 'On this day'
   return (
-    <div className="pet-bubble pet-bubble--tip" role="status">
+    <div className="pet-bubble pet-bubble--tip" data-leaving={leaving} role="status">
       <p className="pet-bubble-body">
         <span className="pet-bubble-title">{when}</span>
         <span className="pet-bubble-text">{item.text}</span>

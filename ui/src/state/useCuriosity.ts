@@ -50,16 +50,18 @@ export function useCuriosity(enabled: boolean, online: boolean) {
 }
 
 /** Quanto a curiosidade fica no balão. */
-const SHOWN_MS = 30_000
-/** De quanto em quanto tempo o personagem volta com outra. */
-const EVERY_MS = 20 * 60_000
+const SHOWN_MS = 25_000
+/** De quanto em quanto tempo o personagem volta com outra (conta do início de uma ao início da próxima). */
+const EVERY_MS = 4 * 60_000
 /** Espera depois de a janela abrir, para não competir com o que o usuário está vendo. */
 const FIRST_MS = 5_000
+/** A saída do balão: a janela só encolhe depois dela. */
+const LEAVE_MS = 260
 
-/** A curiosidade como fala do personagem: aparece um pouco, some e volta com outra. */
+/** A curiosidade como fala do personagem: aparece, fica um pouco, some e volta com outra. */
 export function useTip(enabled: boolean, online: boolean) {
   const { current, next, count } = useCuriosity(enabled, online)
-  const [visible, setVisible] = useState(false)
+  const [phase, setPhase] = useState<'hidden' | 'shown' | 'leaving'>('hidden')
   const ready = useRef(false)
   useEffect(() => {
     ready.current = !!current
@@ -69,7 +71,7 @@ export function useTip(enabled: boolean, online: boolean) {
   const has = !!current
   useEffect(() => {
     if (!enabled || !has) return
-    const first = window.setTimeout(() => setVisible(true), FIRST_MS)
+    const first = window.setTimeout(() => setPhase('shown'), FIRST_MS)
     return () => window.clearTimeout(first)
   }, [enabled, has, count])
 
@@ -78,22 +80,29 @@ export function useTip(enabled: boolean, online: boolean) {
     const every = window.setInterval(() => {
       if (!ready.current) return
       next()
-      setVisible(true)
+      setPhase('shown')
     }, EVERY_MS)
     return () => window.clearInterval(every)
   }, [enabled, next])
 
   useEffect(() => {
-    if (!visible) return
-    const hide = window.setTimeout(() => setVisible(false), SHOWN_MS)
-    return () => window.clearTimeout(hide)
-  }, [visible, current])
+    if (phase === 'shown') {
+      const timer = window.setTimeout(() => setPhase('leaving'), SHOWN_MS)
+      return () => window.clearTimeout(timer)
+    }
+    if (phase === 'leaving') {
+      const timer = window.setTimeout(() => setPhase('hidden'), LEAVE_MS)
+      return () => window.clearTimeout(timer)
+    }
+  }, [phase, current])
 
+  const on = enabled && !!current
   return {
     item: current,
     more: count > 1,
-    visible: enabled && visible && !!current,
+    visible: on && phase !== 'hidden',
+    leaving: phase === 'leaving',
     next,
-    hide: () => setVisible(false),
+    hide: () => setPhase((p) => (p === 'shown' ? 'leaving' : p)),
   }
 }
