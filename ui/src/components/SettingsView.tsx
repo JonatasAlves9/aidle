@@ -5,6 +5,7 @@ import { useStore } from '../state/ctx'
 import { groups } from './settings/meta'
 import { About, Appearance, General, Models, Repository, Shortcuts, Usage } from './settings/pages'
 import { Character } from './settings/character'
+import { Mascot } from './settings/mascot'
 import { BrandMark } from './parts'
 import { TitleBar } from './TitleBar'
 
@@ -12,6 +13,7 @@ const pages: Record<string, () => ReactNode> = {
   general: General,
   appearance: Appearance,
   character: Character,
+  mascot: Mascot,
   shortcuts: Shortcuts,
   models: Models,
   usage: Usage,

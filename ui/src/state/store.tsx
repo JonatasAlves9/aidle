@@ -13,7 +13,8 @@ import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
 import type { RoutineDto } from '../api/generated/RoutineDto'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
 import type { DiffComment, PermissionMode, Theme, Workspace, WorkspaceStatus } from '../types'
-import { alertFor, raise, unlockAlerts } from './alerts'
+import { alertFor, allowed, raise, unlockAlerts, type Alert } from './alerts'
+import { announcePrefs, isRoute, on, pet, PREFS, type Navigation } from './petBridge'
 import { markUnread } from './unread'
 import { withAttachments } from './attachments'
 import { Ctx } from './ctx'
@@ -99,6 +100,10 @@ export type State = ServerData & {
   sidebarOpen: boolean
   /** Último erro de uma ação, mostrado no rodapé. */
   error: string | null
+  /** O mascote está na tela (só a janela principal acompanha). */
+  petVisible: boolean
+  /** Por que o atalho global não pôde ser registrado. */
+  shortcutError: string | null
 }
 
 type Action =
@@ -108,6 +113,8 @@ type Action =
   | { type: 'panel'; side: keyof Panels }
   | { type: 'data'; update: (data: ServerData) => ServerData }
   | { type: 'history'; sessionId: string }
+  /** O shell mostrou ou escondeu o mascote (menu, bandeja ou atalho). */
+  | { type: 'pet'; visible: boolean }
   | { type: 'pull'; workspaceId: string; status: PullRequestStatusDto }
   | { type: 'select'; workspaceId: string; sessionId: string }
 
@@ -129,6 +136,12 @@ function reducer(state: State, a: Action): State {
     }
     case 'panel':
       return { ...state, panels: { ...state.panels, [a.side]: !state.panels[a.side] } }
+    case 'pet':
+      return {
+        ...state,
+        petVisible: a.visible,
+        settings: state.settings.petShow === a.visible ? state.settings : { ...state.settings, petShow: a.visible },
+      }
     case 'data':
       return { ...state, ...a.update(state) }
     case 'pull':
@@ -200,6 +213,8 @@ const init = (): State => ({
   handoff: {},
   sidebarOpen: false,
   error: null,
+  petVisible: false,
+  shortcutError: null,
 })
 
 export type Actions = {
@@ -271,8 +286,26 @@ export type Actions = {
   removeRepository: (id: string) => Promise<void>
 }
 
-export function StoreProvider({ children }: { children: ReactNode }) {
+/**
+ * `pet` é a janela do mascote: os mesmos dados, mas sem som, sem notificação e sem mexer no
+ * endereço; o que leva a outra tela é pedido à janela principal.
+ */
+export function StoreProvider({
+  children,
+  surface = 'main',
+  onAlert,
+}: {
+  children: ReactNode
+  surface?: 'main' | 'pet'
+  /** Os avisos que o modo escolhido deixa passar, para o balão. */
+  onAlert?: (alert: Alert) => void
+}) {
+  const main = surface === 'main'
   const [state, dispatch] = useReducer(reducer, undefined, init)
+  const alerted = useRef(onAlert)
+  useEffect(() => {
+    alerted.current = onAlert
+  })
   const stateRef = useRef(state)
   useEffect(() => {
     stateRef.current = state
@@ -298,21 +331,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           histories.forEach(([sessionId]) => dispatch({ type: 'history', sessionId }))
         },
         onMessage: (m) => {
-          const { settings, route } = stateRef.current
+          const { settings, route, petVisible } = stateRef.current
           const alert = alertFor(stateRef.current, m)
-          if (alert) {
-            const watching = document.hasFocus() && route.name === 'workspace' && route.id === alert.workspaceId
-            raise(alert, settings, watching)
+          if (alert && main) {
+            const onScreen = alert.conductor
+              ? route.name === 'conductor'
+              : route.name === 'workspace' && route.id === alert.workspaceId
+            const watching = document.hasFocus() && onScreen
+            raise(alert, settings, { watching, bubble: petVisible })
             // Terminou e o usuário não estava olhando: fica um ponto na sidebar até ele abrir.
             if (alert.kind === 'done' && !watching) markUnread(alert.workspaceId)
-          }
+          } else if (alert && allowed(alert, settings.notificationMode)) alerted.current?.(alert)
           dispatch({ type: 'data', update: (d) => applyMessage(d, m) })
         },
       }),
-    [],
+    [main],
   )
 
   useEffect(() => {
+    if (!main) return
     const unlock = () => unlockAlerts(stateRef.current.settings)
     window.addEventListener('pointerdown', unlock)
     window.addEventListener('keydown', unlock)
@@ -320,9 +357,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('pointerdown', unlock)
       window.removeEventListener('keydown', unlock)
     }
-  }, [])
+  }, [main])
 
   useEffect(() => {
+    if (!main) return
     const r = state.route
     const hash =
       r.name === 'workspace'
@@ -335,34 +373,54 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ? `#/${r.name}`
               : '#/'
     if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
-  }, [state.route])
+  }, [state.route, main])
 
   useEffect(() => {
+    if (!main) return
     try {
       localStorage.setItem('aidle-panels', JSON.stringify(state.panels))
     } catch {
       /* ignora */
     }
-  }, [state.panels])
+  }, [state.panels, main])
 
+  // As preferências e o tema que as janelas já conhecem: só o que muda aqui é gravado e avisado,
+  // para uma janela não passar por cima do que a outra acabou de mudar.
+  const shared = useRef<string>(null)
+  shared.current ??= JSON.stringify({ settings: state.settings, theme: state.theme })
   useEffect(() => {
-    saveSettings(state.settings)
     document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduced' : 'full'
-  }, [state.settings])
+    const prefs = JSON.stringify({ settings: state.settings, theme: state.theme })
+    if (prefs === shared.current) return
+    shared.current = prefs
+    saveSettings(state.settings)
+    announcePrefs(prefs)
+  }, [state.settings, state.theme])
+  useEffect(
+    () =>
+      on<string>(PREFS, (prefs) => {
+        if (prefs === shared.current) return
+        shared.current = prefs
+        const { settings, theme } = JSON.parse(prefs) as { settings: Settings; theme: Theme }
+        saveSettings(settings)
+        dispatch({ type: 'set', patch: { settings, theme } })
+      }),
+    [],
+  )
 
   const { accent, glass, glassTint } = state.settings
-  useEffect(() => applyAppearance({ accent, glass, glassTint }), [accent, glass, glassTint])
+  useEffect(() => applyAppearance({ accent, glass, glassTint }, main), [accent, glass, glassTint, main])
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme
     // No app, a barra de título do sistema acompanha o tema.
-    if (desktop) void getCurrentWindow().setTheme(state.theme)
+    if (desktop && main) void getCurrentWindow().setTheme(state.theme)
     try {
       localStorage.setItem('aidle-theme', state.theme)
     } catch {
       /* ignora */
     }
-  }, [state.theme])
+  }, [state.theme, main])
 
   const actions = useMemo<Actions>(() => {
     const data = (update: (d: ServerData) => ServerData) => dispatch({ type: 'data', update })
@@ -482,7 +540,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'set', patch: { comments: stateRef.current.comments.filter((c) => c.id !== id) } }),
 
       setTheme: (theme) => dispatch({ type: 'set', patch: { theme } }),
-      go: (route) => dispatch({ type: 'route', route }),
+      go: (route) => {
+        if (main) dispatch({ type: 'route', route })
+        else void pet.openMain({ route }).catch(fail)
+      },
       travel: (delta) => dispatch({ type: 'travel', delta }),
       togglePanel: (side) => dispatch({ type: 'panel', side }),
       goBack: () => dispatch({ type: 'route', route: stateRef.current.backTo }),
@@ -490,7 +551,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       openDialog: (dialog) => dispatch({ type: 'set', patch: { dialog } }),
       openSidebar: (sidebarOpen) => dispatch({ type: 'set', patch: { sidebarOpen } }),
       dismissError: () => dispatch({ type: 'set', patch: { error: null } }),
-      selectSession: (workspaceId, sessionId) => dispatch({ type: 'select', workspaceId, sessionId }),
+      selectSession: (workspaceId, sessionId) => {
+        if (main) dispatch({ type: 'select', workspaceId, sessionId })
+        else void pet.openMain({ route: { name: 'workspace', id: workspaceId }, sessionId }).catch(fail)
+      },
 
       loadHistory: (sessionId) => {
         if (opened.current.has(sessionId)) return
@@ -610,7 +674,44 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'route', route: { name: 'settings', section: 'general' } })
       },
     }
-  }, [])
+  }, [main])
+
+  // O que o mascote (ou o menu dele) pede à janela principal.
+  useEffect(() => {
+    if (!main) return
+    const navigate = (to: Navigation | null) => {
+      if (!to || !isRoute(to.route)) return
+      dispatch({ type: 'route', route: to.route })
+      if (to.route.name === 'workspace' && to.sessionId)
+        dispatch({ type: 'select', workspaceId: to.route.id, sessionId: to.sessionId })
+    }
+    // Uma janela recriada busca o que pediram antes de ela existir.
+    void pet.takeNavigation().then(navigate, () => {})
+    const stopNavigate = on<Navigation>('main:navigate', navigate)
+    const stopVisible = on<boolean>('pet:visible', (visible) =>
+      dispatch({ type: 'pet', visible }),
+    )
+    return () => {
+      stopNavigate()
+      stopVisible()
+    }
+  }, [main])
+
+  const { petShow, petShortcut } = state.settings
+  useEffect(() => {
+    if (!main || !desktop) return
+    pet.setVisible(petShow).then(
+      () => dispatch({ type: 'set', patch: { petVisible: petShow } }),
+      (e) => dispatch({ type: 'set', patch: { error: message(e) } }),
+    )
+  }, [petShow, main])
+  useEffect(() => {
+    if (!main || !desktop) return
+    pet.setShortcut(petShortcut || null).then(
+      () => dispatch({ type: 'set', patch: { shortcutError: null } }),
+      (e) => dispatch({ type: 'set', patch: { shortcutError: message(e) } }),
+    )
+  }, [petShortcut, main])
 
   // O nome do conductor aparece na sidebar antes de a tela dele ser aberta. Um daemon que não o
   // conhece só fica sem a entrada com nome; o erro aparece na tela dele.
