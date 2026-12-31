@@ -140,3 +140,127 @@ async fn conductor_com_o_claude_real() {
     );
     e.core.shutdown_sessions().await;
 }
+
+/// Um "7" magenta de 16x16: o conductor só sabe o que é olhando a imagem da prévia.
+fn seven() -> serde_json::Value {
+    let mut rows = vec![".".repeat(16); 16];
+    for (y, row) in rows.iter_mut().enumerate() {
+        match y {
+            2..=3 => *row = format!("...{}...", "m".repeat(10)),
+            4..=13 => {
+                let x = 11 - (y - 4) / 2;
+                *row = format!("{}mm{}", ".".repeat(x), ".".repeat(14 - x));
+            }
+            _ => {}
+        }
+    }
+    serde_json::json!({"format": "aidle.character/1", "id": "sample", "name": "Sample",
+        "size": [16, 16], "palette": {"m": "#ff00ff"},
+        "states": {"idle": {"fps": 1, "frames": [rows]}}})
+}
+
+/// Um turno inteiro (desenhar demora bem mais que os 30 s de [`until_state`]).
+async fn turn(core: &Core, session: &str, message: &str) -> Vec<aidle_store::SessionEvent> {
+    let mut rx = core.bus.subscribe();
+    core.send_message(session, message).await.unwrap();
+    let mut events = vec![];
+    tokio::time::timeout(std::time::Duration::from_secs(900), async {
+        loop {
+            match &*rx.recv().await.unwrap() {
+                ServerEvent::SessionEvent(ev) if ev.session_id == session => {
+                    let line: String = ev.payload.to_string().chars().take(400).collect();
+                    println!("{} {line}", ev.event_type);
+                    events.push(ev.clone());
+                }
+                ServerEvent::SessionUpdated(s)
+                    if s.id == session && s.state == SessionState::Idle =>
+                {
+                    return;
+                }
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("o turno não terminou");
+    events
+}
+
+/// O que só o `claude` real confirma no desenho: a imagem da ferramenta chega ao modelo, e o
+/// conductor sabe criar um personagem, olhar a prévia e salvar.
+#[tokio::test]
+#[ignore = "usa o claude real"]
+async fn conductor_desenha_um_personagem_com_o_claude_real() {
+    let mut e = env();
+    let cfg = Config::new(e._dir.path().join("data"), e._dir.path().join("workspaces"));
+    e.core = Core::new(
+        cfg,
+        Store::open_in_memory().unwrap(),
+        Arc::new(ClaudeAdapter::detect().expect("claude no PATH")),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    e.core.set_listen_addr(listener.local_addr().unwrap());
+    let router = aidle_daemon::router(e.core.clone(), "token-de-teste-0123456789abcdef0123456789");
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    e.core
+        .save_character("sample", seven().to_string().into_bytes())
+        .await
+        .unwrap();
+
+    let c = e.core.get_or_create_conductor().await.unwrap();
+    let patch = SessionPatch {
+        model: Some(Some("sonnet".into())),
+        ..Default::default()
+    };
+    e.core.update_session(&c.session.id, patch).await.unwrap();
+    let used = |events: &[aidle_store::SessionEvent], tool: &str| {
+        events.iter().any(|e| {
+            e.event_type == EventType::ToolUse && e.payload["name"] == format!("mcp__aidle__{tool}")
+        })
+    };
+
+    let seen = turn(
+        &e.core,
+        &c.session.id,
+        "Call preview_character with id \"sample\" and do not call any other tool. Looking only at \
+         the image, which digit is drawn, and in what color? Answer in a few words.",
+    )
+    .await;
+    assert!(used(&seen, "preview_character"));
+    assert!(!used(&seen, "get_character"));
+    let reply = e.core.last_assistant_message(&c.session.id).await.unwrap();
+    let reply = reply.unwrap().payload["text"]
+        .as_str()
+        .unwrap()
+        .to_lowercase();
+    assert!(reply.contains('7') || reply.contains("seven"), "{reply}");
+    assert!(
+        ["magenta", "pink", "purple", "fuchsia"]
+            .iter()
+            .any(|color| reply.contains(color)),
+        "{reply}"
+    );
+
+    let seen = turn(
+        &e.core,
+        &c.session.id,
+        "Create a simple robot character with a different palette from goatee and save it. Keep \
+         it simple: no more than two frames per state. Do not activate it.",
+    )
+    .await;
+    assert!(used(&seen, "preview_character"), "não pediu a prévia");
+    assert!(!used(&seen, "set_active_character"));
+    let list = e.core.list_characters().await.unwrap();
+    let robot = list
+        .iter()
+        .find(|c| !c.builtin && c.id != "sample")
+        .expect("nenhum personagem salvo");
+    let saved = e.core.get_character(&robot.id).await.unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    println!("SAVED {saved}");
+    let goatee = e.core.get_character("goatee").await.unwrap();
+    let goatee: serde_json::Value = serde_json::from_str(&goatee).unwrap();
+    assert_ne!(saved["palette"], goatee["palette"]);
+    println!("COST {:?}", e.core.session_cost_usd(&c.session.id).await);
+    e.core.shutdown_sessions().await;
+}
