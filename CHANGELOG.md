@@ -6,6 +6,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 
 ### Added
 - A conductor (Maestro) built in: one conversation in the sidebar that hands your requests to agents in other workspaces, shows them as task cards and is woken by the daemon when one finishes, needs you or fails. It cannot edit files or run commands
+- The conductor can message a session in automatic permission mode after you approve it: a card shows the workspace and the whole text, and nothing else is sent
 - The MCP server can stop a session, archive a workspace and start a task without a repository (in a `Scratch` one)
 - Mascot characters: pixel art in the `aidle.character/1` format, with two built-ins, and import, export and preview in Settings → Character
 - Draw characters by asking the conductor, which previews them as an image before saving

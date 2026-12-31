@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleAlert, LoaderCircle, Paperclip, X } from 'lucide-react'
-import { buildChat, isArtifactPath, mentionedPaths, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
+import { buildChat, isArtifactPath, mentionedPaths, relative, SEND_TOOL, summarize, type PermissionItem, type ToolItem } from '../state/chat'
 import type { PermissionBody } from '../api/generated/PermissionBody'
 import { splitAttachments } from '../state/attachments'
 import { useStore } from '../state/ctx'
@@ -80,6 +80,17 @@ function RequestBody({ item, root }: { item: PermissionItem; root: string }) {
   const { input, tool } = item
   const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : undefined)
 
+  // Texto puro e inteiro: é exatamente o que vai ser enviado.
+  if (tool === SEND_TOOL)
+    return (
+      <>
+        <p className="perm-desc">
+          To workspace <strong>{text('workspace')}</strong>
+          {text('session') && <>, session “{text('session')}”</>}. It runs in automatic mode: it will act on this without asking you.
+        </p>
+        <pre data-message="true">{text('text')}</pre>
+      </>
+    )
   if (tool === 'Bash' && text('command'))
     return (
       <>
@@ -126,10 +137,17 @@ function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId
     void actions.respond(sessionId, item.requestId, body).finally(() => setBusy(false))
   }
 
+  const send = tool === SEND_TOOL
   const subject = plan ? 'Plan' : questions ? 'Question' : tool
   const outcome =
     status === 'allowed' ? (plan ? 'approved' : questions ? 'answered' : 'allowed') : status === 'denied' ? (questions ? 'dismissed' : 'denied') : 'expired'
-  const title = !pending
+  const title = send
+    ? pending
+      ? 'Send this message?'
+      : status === 'allowed'
+        ? 'Message sent'
+        : 'Message not sent'
+    : !pending
     ? `${subject} ${outcome}`
     : plan
       ? 'Claude has a plan'
@@ -137,8 +155,13 @@ function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId
         ? 'Claude has a question'
         : `Claude wants to use ${tool}`
 
-  const note =
-    status === 'expired'
+  const note = send
+    ? status === 'allowed'
+      ? 'You approved it.'
+      : status === 'denied'
+        ? 'You denied it, and the conductor was told.'
+        : `Nothing was sent: ${item.reason ?? 'the request is no longer active'}.`
+    : status === 'expired'
       ? 'The agent stopped before you answered.'
       : status === 'denied'
         ? questions
@@ -190,10 +213,10 @@ function Permission({ item, sessionId, root }: { item: PermissionItem; sessionId
       ) : (
         <div className="perm-actions">
           <button className="btn btn--primary" disabled={busy} onClick={() => answer({ decision: 'allow' })}>
-            {plan ? 'Approve plan' : 'Allow once'}
+            {send ? 'Send message' : plan ? 'Approve plan' : 'Allow once'}
           </button>
           <button className="btn" disabled={busy} onClick={() => answer({ decision: 'deny' })}>
-            {plan ? 'Keep planning' : 'Deny'}
+            {send ? 'Don’t send' : plan ? 'Keep planning' : 'Deny'}
           </button>
           {item.rule && !plan && (
             <button className="btn btn--text perm-rule" disabled={busy} onClick={() => answer({ decision: 'always' })}>

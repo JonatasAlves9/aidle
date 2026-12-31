@@ -15,6 +15,8 @@ export type PermissionItem = {
   always?: boolean
   /** Respostas dadas a uma pergunta do agente. */
   answers?: Record<string, string>
+  /** Por que o daemon anulou um pedido dele. */
+  reason?: string
 }
 
 export type ToolItem = {
@@ -50,6 +52,9 @@ const asObject = (v: unknown): Payload => (v && typeof v === 'object' && !Array.
 const asString = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 export const AIDLE_TOOL = 'mcp__aidle__'
+
+/** Pedido do daemon: o conductor quer mandar uma mensagem a uma sessão em modo automático. */
+export const SEND_TOOL = 'SendToAutomaticSession'
 
 /** Mensagem que o daemon escreveu para o conductor, e não o usuário. */
 export const isTaskUpdate = (payload: unknown): boolean => asObject(payload).source === 'task_update'
@@ -200,6 +205,7 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
         }
         item.status = decision === 'deny' ? 'denied' : decision === 'expired' ? 'expired' : 'allowed'
         item.always = decision === 'always'
+        item.reason = asString(p.reason) || undefined
         if (p.answers) item.answers = asObject(p.answers) as Record<string, string>
         const tool = tools.get(asking.get(requestId) ?? '')
         if (tool) {

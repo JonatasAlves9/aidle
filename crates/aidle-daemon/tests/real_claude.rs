@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use aidle_agent::ClaudeAdapter;
 use aidle_daemon::{Config, Core, PermissionDecision, ServerEvent};
-use aidle_store::{EventType, SessionPatch, SessionState, Store};
+use aidle_store::{EventType, PermissionMode, SessionPatch, SessionState, Store};
 use common::*;
 
 #[tokio::test]
@@ -138,6 +138,66 @@ async fn conductor_com_o_claude_real() {
             .join("ola.txt")
             .exists()
     );
+    e.core.shutdown_sessions().await;
+}
+
+/// O que só o `claude` real confirma no envio com aprovação: ele espera a resposta do MCP muito
+/// além dos 60 s de um pedido HTTP e dos 2 min em que passaria a chamada para o fundo.
+#[tokio::test]
+#[ignore = "usa o claude real e leva uns 3 minutos"]
+async fn conductor_espera_a_aprovacao_com_o_claude_real() {
+    let mut e = env();
+    let cfg = Config::new(e._dir.path().join("data"), e._dir.path().join("workspaces"));
+    e.core = Core::new(
+        cfg,
+        Store::open_in_memory().unwrap(),
+        Arc::new(ClaudeAdapter::detect().expect("claude no PATH")),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    e.core.set_listen_addr(listener.local_addr().unwrap());
+    let router = aidle_daemon::router(e.core.clone(), "token-de-teste-0123456789abcdef0123456789");
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    let ws = ready_workspace(&e, "solto").await;
+    let target = new_session(&e, &ws).await;
+    let c = e.core.get_or_create_conductor().await.unwrap();
+    for (id, mode) in [
+        (&target.id, Some(PermissionMode::Auto)),
+        (&c.session.id, None),
+    ] {
+        let patch = SessionPatch {
+            model: Some(Some("haiku".into())),
+            permission_mode: mode,
+            ..Default::default()
+        };
+        e.core.update_session(id, patch).await.unwrap();
+    }
+
+    let mut rx = e.core.bus.subscribe();
+    let ask = format!(
+        "Call send_message once with sessionId {} and text \"Reply only: ok\". Then tell me \
+         what the tool returned.",
+        target.id
+    );
+    e.core.send_message(&c.session.id, &ask).await.unwrap();
+    let seen = until_state(&mut rx, &c.session.id, SessionState::WaitingForUser).await;
+    let card = find_event(&seen, &c.session.id, EventType::PermissionRequest).expect("cartão");
+
+    tokio::time::sleep(std::time::Duration::from_secs(150)).await;
+    assert!(
+        e.core.is_working(&c.session.id),
+        "o turno não podia ter acabado"
+    );
+    let request = card.payload["requestId"].as_str().unwrap();
+    e.core
+        .respond_permission(&c.session.id, request, PermissionDecision::Allow)
+        .await
+        .unwrap();
+    let seen = until_state(&mut rx, &c.session.id, SessionState::Idle).await;
+    let result = find_event(&seen, &c.session.id, EventType::ToolResult).expect("resultado");
+    println!("{}", result.payload);
+    assert_eq!(result.payload["isError"], false);
+    assert!(result.payload.to_string().contains("approvedByUser"));
     e.core.shutdown_sessions().await;
 }
 

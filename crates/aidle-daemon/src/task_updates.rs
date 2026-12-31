@@ -44,6 +44,8 @@ pub(crate) enum TaskState {
     Finished,
     NeedsUser,
     Failed,
+    /// Uma mensagem que o conductor pediu para mandar e que o reinício do daemon descartou.
+    NotSent,
 }
 
 impl TaskState {
@@ -52,6 +54,7 @@ impl TaskState {
             TaskState::Finished => "finished",
             TaskState::NeedsUser => "needs_user",
             TaskState::Failed => "failed",
+            TaskState::NotSent => "not_sent",
         }
     }
 }
@@ -62,6 +65,14 @@ struct Notice {
     session_id: String,
     state: TaskState,
     error: Option<String>,
+}
+
+impl Notice {
+    /// O estado mais novo de uma sessão vale; o de uma mensagem não enviada é outro assunto.
+    fn replaced_by(&self, newer: &Notice) -> bool {
+        self.session_id == newer.session_id
+            && (self.state == TaskState::NotSent) == (newer.state == TaskState::NotSent)
+    }
 }
 
 /// A fila de um conductor.
@@ -110,19 +121,43 @@ impl Core {
         let Some((conductor, workspace_id)) = self.task_parent(session_id).await else {
             return;
         };
-        {
-            let mut all = self.updates.lock();
-            let inbox = all.inboxes.entry(conductor.clone()).or_default();
-            inbox.notices.retain(|n| n.session_id != session_id);
-            inbox.notices.push(Notice {
+        self.queue_notice(
+            &conductor,
+            Notice {
                 workspace_id,
                 session_id: session_id.into(),
                 state,
                 error,
-            });
+            },
+        );
+    }
+
+    /// Avisa o conductor de que um envio que esperava a sua resposta foi descartado.
+    pub(crate) fn queue_not_sent(&self, conductor: &str, workspace_id: String, session_id: String) {
+        self.queue_notice(
+            conductor,
+            Notice {
+                workspace_id,
+                session_id,
+                state: TaskState::NotSent,
+                error: Some(
+                    "your message was not sent: the Aidle daemon restarted before the user \
+                     answered"
+                        .into(),
+                ),
+            },
+        );
+    }
+
+    fn queue_notice(&self, conductor: &str, notice: Notice) {
+        {
+            let mut all = self.updates.lock();
+            let inbox = all.inboxes.entry(conductor.into()).or_default();
+            inbox.notices.retain(|n| !n.replaced_by(&notice));
+            inbox.notices.push(notice);
             inbox.since.get_or_insert_with(Instant::now);
         }
-        self.schedule_task_updates(&conductor);
+        self.schedule_task_updates(conductor);
     }
 
     /// `(conversa do conductor, workspace)` se a sessão é de uma tarefa dele.
@@ -261,7 +296,7 @@ impl Core {
                     let newer = std::mem::take(&mut inbox.notices);
                     inbox.notices = notices
                         .into_iter()
-                        .filter(|n| !newer.iter().any(|m| m.session_id == n.session_id))
+                        .filter(|n| !newer.iter().any(|m| n.replaced_by(m)))
                         .collect();
                     inbox.notices.extend(newer);
                     inbox.since.get_or_insert_with(Instant::now);
@@ -291,6 +326,7 @@ impl Core {
         let stale = match n.state {
             TaskState::NeedsUser => session.state != SessionState::WaitingForUser,
             TaskState::Finished | TaskState::Failed => self.is_working(&n.session_id),
+            TaskState::NotSent => false,
         };
         if stale
             || session.state == SessionState::Archived
@@ -308,7 +344,8 @@ impl Core {
         if let Some(error) = &n.error {
             out.push_str(&format!("\n  Error: {}", quote(error)));
         }
-        if let Ok(Some(last)) = self.last_assistant_message(&n.session_id).await
+        if n.state != TaskState::NotSent
+            && let Ok(Some(last)) = self.last_assistant_message(&n.session_id).await
             && let Some(text) = last.payload["text"].as_str()
         {
             out.push_str(&format!("\n  Last reply: {}", quote(text)));

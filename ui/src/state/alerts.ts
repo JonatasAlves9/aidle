@@ -5,6 +5,7 @@ import { workspaceLabel } from '../api/workspaceLabel'
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from '../api/connection'
 import type { ServerMessage } from '../api/generated/ServerMessage'
+import { SEND_TOOL } from './chat'
 import type { ServerData } from './server'
 import type { NotificationMode, Settings, Sound } from './settings'
 
@@ -71,6 +72,7 @@ export function alertFor(
     const ask = (what: string) => alert('attention', 'permission', what)
     if (payload.toolName === 'AskUserQuestion') return ask(who('has a question'))
     if (payload.toolName === 'ExitPlanMode') return ask('A plan is ready for review')
+    if (payload.toolName === SEND_TOOL) return ask('A message is waiting for your approval')
     return ask(`Permission needed for ${payload.toolName ?? 'a tool'}`)
   }
   if (event.type === 'error') return alert('attention', 'error', who('stopped with an error'))

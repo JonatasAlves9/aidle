@@ -147,7 +147,7 @@ CREATE TABLE pull_request_links (
 | `tool_use` | `toolUseId`, `name`, `input` |
 | `tool_result` | `toolUseId`, `isError`, `content` |
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
-| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (only when answering a question) |
+| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (only when answering a question), `reason` (only when the daemon expires [its own request](api.md#conductor-messages-to-automatic-sessions)) |
 | `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: 0 to 1), `apiKeySource` (`none` on a subscription), `mcpServers` (`name`, `status`, `tools`). The last five may be `null` |
 | `context` | `kind` (`compacted` or `cleared`); on compaction, `automatic`, `preTokens` and `postTokens` (the agent's estimate). Comes from `/compact` and `/clear`, which are ordinary messages |
 | `status` | `state` (`cancelled`, `interrupted`) |

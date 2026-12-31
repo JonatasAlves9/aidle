@@ -31,6 +31,8 @@ pub struct Config {
     /// De onde vêm as curiosidades do mascote; `{lang}`, `{month}` e `{day}` são trocados.
     /// `None` desliga o recurso (nenhuma chamada de rede).
     pub curiosities_url: Option<String>,
+    /// Quanto o envio do conductor a uma sessão automática espera a sua resposta.
+    pub approval_timeout: Duration,
 }
 
 /// Padrão de `pr_check_interval`: merges não são urgentes, e cada PR custa uma chamada ao `gh`.
@@ -55,6 +57,7 @@ impl Config {
             task_update_delay: Duration::from_secs(3),
             task_update_window: Duration::from_secs(60),
             curiosities_url: Some(DEFAULT_CURIOSITIES_URL.into()),
+            approval_timeout: Duration::from_secs(10 * 60),
         }
     }
 
