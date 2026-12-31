@@ -54,6 +54,12 @@ export const AIDLE_TOOL = 'mcp__aidle__'
 /** Mensagem que o daemon escreveu para o conductor, e não o usuário. */
 export const isTaskUpdate = (payload: unknown): boolean => asObject(payload).source === 'task_update'
 
+/** O `/compact` que o daemon manda sozinho quando o contexto do conductor está quase cheio. */
+export const isAutoCompact = (payload: unknown): boolean => asObject(payload).source === 'auto_compact'
+
+/** Qualquer mensagem escrita pelo daemon (tem `source`): não é algo que o usuário digitou. */
+export const isFromDaemon = (payload: unknown): boolean => typeof asObject(payload).source === 'string'
+
 /** Os ids de um objeto qualquer; `null` se não houver nenhum. */
 export function taskRef(value: unknown): TaskRef | null {
   const o = asObject(value)
@@ -147,7 +153,10 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
     const id = String(event.id)
     switch (event.type) {
       case 'user_message':
-        items.push(isTaskUpdate(p) ? taskUpdate(id, p) : { kind: 'user', id, text: asString(p.text) })
+        if (isTaskUpdate(p)) items.push(taskUpdate(id, p))
+        else if (isAutoCompact(p))
+          items.push({ kind: 'note', id, text: 'Compacting the conversation: the context is nearly full.' })
+        else items.push({ kind: 'user', id, text: asString(p.text) })
         break
       case 'assistant_message':
         if (asString(p.text).trim()) items.push({ kind: 'assistant', id, text: asString(p.text) })

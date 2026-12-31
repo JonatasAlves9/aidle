@@ -44,7 +44,7 @@ export function Sidebar() {
     return () => window.removeEventListener('focus', seen)
   }, [openId, unread])
 
-  const needs = needsYou(workspaces, sessions).length
+  const needs = needsYou(workspaces, sessions, conductor).length
   // Repositórios removidos não podem continuar filtrando; vazio significa todos.
   const selected = scope.selected.filter((id) => repositories.some((r) => r.id === id))
   const filtering = selected.length > 0

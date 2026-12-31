@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { worktree } from '../api/client'
 import { splitAttachments } from '../state/attachments'
-import { isTaskUpdate } from '../state/chat'
+import { isFromDaemon } from '../state/chat'
 import { loadCatalog, useCatalog } from '../state/catalog'
 import { updateDraft, useMessageDraft, type Attached } from '../state/drafts'
 import { useStore } from '../state/ctx'
@@ -420,7 +420,7 @@ export function Composer({
     if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)
       return false
     const sent = ((session && state.events[session.id]) || [])
-      .filter((event) => event.type === 'user_message' && !isTaskUpdate(event.payload))
+      .filter((event) => event.type === 'user_message' && !isFromDaemon(event.payload))
       .map((event) => splitAttachments((event.payload as { text?: string }).text ?? '').text)
       .reverse()
     const browsing = recalled !== null && sent[recalled] === text

@@ -40,10 +40,13 @@ export function Overview() {
       </div>
     )
 
-  const needs = needsYou(workspaces, sessions)
+  const needs = needsYou(workspaces, sessions, state.conductor)
   // A conversa do conductor não conta: o workspace dele não está na lista.
   const all = Object.values(sessions).filter((s) => workspaces.some((w) => w.id === s.workspaceId))
   const busy = all.filter((s) => s.state === 'running' || s.state === 'waiting_for_user')
+  // A conversa do conductor não aparece em "Agents at work" (não tem workspace na lista), mas se
+  // ela espera por você isso conta em "Waiting on you", como o item em "Needs you".
+  const conductorWaiting = state.conductor && sessions[state.conductor.sessionId]?.state === 'waiting_for_user' ? 1 : 0
   const inReview = workspaces.filter((w) => w.status === 'review')
 
   const costByWorkspace = workspaces
@@ -76,7 +79,7 @@ export function Overview() {
         </div>
         <div className="kpi">
           <div className="label">Waiting on you</div>
-          <div className="value">{busy.filter((s) => s.state === 'waiting_for_user').length}</div>
+          <div className="value">{busy.filter((s) => s.state === 'waiting_for_user').length + conductorWaiting}</div>
         </div>
         <div className="kpi">
           <div className="label">In review</div>
@@ -99,10 +102,11 @@ export function Overview() {
           </div>
           {needs.length === 0 && <p className="empty-line">All clear. New requests show up here.</p>}
           {needs.map((n) => {
+            const asking = n.kind === 'permission' ? n.conductor : undefined
             const title = (tone: string, label: string) => (
               <div className="need-title">
-                <span className="name">{workspaceLabel(n.workspace)}</span>
-                <span className="repo">{repoName(repositories, n.workspace.repositoryId)}</span>
+                <span className="name">{asking ?? workspaceLabel(n.workspace)}</span>
+                {!asking && <span className="repo">{repoName(repositories, n.workspace.repositoryId)}</span>}
                 <span className="pill" data-tone={tone}>
                   {label}
                 </span>
@@ -165,6 +169,7 @@ export function Overview() {
                   <button
                     className="btn btn--sm btn--text"
                     onClick={() => {
+                      if (asking) return actions.go({ name: 'conductor' })
                       actions.selectSession(n.workspace.id, n.session.id)
                       open(n.workspace)
                     }}
