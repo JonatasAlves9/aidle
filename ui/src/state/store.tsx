@@ -12,7 +12,7 @@ import type { PullRequestStatusDto } from '../api/generated/PullRequestStatusDto
 import type { RepositoryPatchBody } from '../api/generated/RepositoryPatchBody'
 import type { RoutineDto } from '../api/generated/RoutineDto'
 import type { SessionPatchBody } from '../api/generated/SessionPatchBody'
-import type { DiffComment, PermissionMode, Theme, WorkspaceStatus } from '../types'
+import type { DiffComment, PermissionMode, Theme, Workspace, WorkspaceStatus } from '../types'
 import { alertFor, raise, unlockAlerts } from './alerts'
 import { markUnread } from './unread'
 import { withAttachments } from './attachments'
@@ -37,6 +37,7 @@ import { startSync } from './sync'
 export type Route =
   | { name: 'overview' }
   | { name: 'routines' }
+  | { name: 'conductor' }
   | { name: 'workspace'; id: string }
   | { name: 'settings'; section: string }
   /** Sem `id`, a lista. `celebrate` só vale logo depois de finalizar: não vai para o endereço. */
@@ -63,7 +64,12 @@ export type Handoff = { files: File[]; text?: string }
 
 export type Draft = { model: string; effort: string; permissionMode: PermissionMode }
 
+/** O conductor, como o daemon o descreveu. O workspace dele não entra na lista dos outros. */
+export type Conductor = { name: string; workspace: Workspace; sessionId: string }
+
 export type State = ServerData & {
+  /** `null` até o daemon responder. */
+  conductor: Conductor | null
   theme: Theme
   route: Route
   /** Para onde o botão Back das configurações volta. */
@@ -165,6 +171,7 @@ function readRoute(): Route {
   const sec = /^#\/settings\/([\w:-]+)$/.exec(window.location.hash)
   if (sec) return { name: 'settings', section: sec[1] }
   if (window.location.hash === '#/routines') return { name: 'routines' }
+  if (window.location.hash === '#/conductor') return { name: 'conductor' }
   const m = /^#\/workspace\/([\w-]+)$/.exec(window.location.hash)
   if (m) return { name: 'workspace', id: m[1] }
   const done = /^#\/finished(?:\/([\w-]+))?$/.exec(window.location.hash)
@@ -173,6 +180,7 @@ function readRoute(): Route {
 
 const init = (): State => ({
   ...emptyData,
+  conductor: null,
   theme: readTheme(),
   route: readRoute(),
   past: [],
@@ -195,6 +203,8 @@ const init = (): State => ({
 })
 
 export type Actions = {
+  /** Pede o conductor ao daemon (que cria o que faltar). Rejeita em caso de erro. */
+  openConductor: () => Promise<void>
   setTheme: (t: Theme) => void
   go: (r: Route) => void
   /** Tela anterior (-1) ou seguinte (1). */
@@ -321,8 +331,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? `#/settings/${r.section}`
           : r.name === 'finished'
             ? `#/finished${r.id ? `/${r.id}` : ''}`
-            : r.name === 'routines'
-              ? '#/routines'
+            : r.name === 'routines' || r.name === 'conductor'
+              ? `#/${r.name}`
               : '#/'
     if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
   }, [state.route])
@@ -412,6 +422,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setFiles(workspaceId, { ...(stateRef.current.files[workspaceId] ?? noTabs), active: null }, 'chat')
 
     return {
+      openConductor: async () => {
+        const { name, workspace, session } = await api.conductor()
+        // o que já chegou pelo WebSocket é mais novo que esta resposta
+        data((d) => (d.sessions[session.id] ? d : upsertSession(d, session)))
+        dispatch({ type: 'set', patch: { conductor: { name, workspace, sessionId: session.id } } })
+      },
       deleteSession,
       askDeleteSession: (sessionId) =>
         void api
@@ -595,6 +611,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     }
   }, [])
+
+  // O nome do conductor aparece na sidebar antes de a tela dele ser aberta. Um daemon que não o
+  // conhece só fica sem a entrada com nome; o erro aparece na tela dele.
+  useEffect(() => {
+    if (state.connection === 'online') actions.openConductor().catch(() => {})
+  }, [state.connection, actions])
 
   return <Ctx.Provider value={{ state, actions }}>{children}</Ctx.Provider>
 }

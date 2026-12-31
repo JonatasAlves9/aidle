@@ -19,8 +19,7 @@ import { PR_TAB } from '../state/store'
 import { NEW_SESSION } from '../state/format'
 import { shortcut } from '../state/platform'
 import type { Workspace, WorkspaceStatus } from '../types'
-import { Transcript } from './Chat'
-import { Composer } from './Composer'
+import { ChatPane } from './ChatPane'
 import { FileIcon } from './FileIcon'
 import { FileView } from './FileView'
 import { OpenInEditor } from './OpenInEditor'
@@ -29,7 +28,6 @@ import { needsApproval, useRepoConfig } from '../state/repoConfig'
 import { ApproveConfig } from './RepoConfig'
 import { ReviewSidebar } from './ReviewSidebar'
 import { NavControls, TitleBar } from './TitleBar'
-import { UsageBar } from './UsageBar'
 
 function SetupView({ workspace }: { workspace: Workspace }) {
   const { actions } = useStore()
@@ -112,12 +110,6 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
   useEffect(() => {
     document.querySelector('.session-bar [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [file, sessionId, workspace.id])
-  const { connection } = state
-  // `connection` nas dependências: um histórico que falhou com o daemon fora é buscado de novo.
-  useEffect(() => {
-    if (sessionId) actions.loadHistory(sessionId)
-  }, [sessionId, connection, actions])
-
   const tone = ds === 'waiting' ? 'warning' : ds === 'failed' || ds === 'error' ? 'negative' : undefined
 
   return (
@@ -278,11 +270,7 @@ export function WorkspaceView({ workspace }: { workspace: Workspace }) {
             {file === PR_TAB && <PrView workspace={workspace} />}
             {file && file !== PR_TAB && <FileView key={file} workspaceId={workspace.id} path={file} />}
             {/* Escondido, não desmontado: o rascunho e a rolagem continuam lá. */}
-            <div className="chat-body" hidden={!!file}>
-              <Transcript key={session?.id ?? 'new'} session={session} workspace={workspace} />
-              {state.settings.showUsage && <UsageBar workspaceId={workspace.id} session={session} />}
-              <Composer key={`c-${workspace.id}`} workspaceId={workspace.id} session={session} />
-            </div>
+            <ChatPane workspace={workspace} session={session} hidden={!!file} />
           </section>
         )}
       </div>

@@ -303,6 +303,8 @@ pub struct WorkspaceDto {
     /// `conductor` é a conversa geral que delega: fica fora das listas de trabalho.
     #[ts(type = "\"work\" | \"conductor\"")]
     pub kind: WorkspaceKind,
+    /// A sessão do conductor que abriu este workspace; `null` se foi você.
+    pub parent_session_id: Option<String>,
     pub name: String,
     /// Rótulo para mostrar no lugar do `name`; vem da primeira mensagem de um workspace sem nome.
     pub title: Option<String>,
@@ -328,6 +330,7 @@ impl From<Workspace> for WorkspaceDto {
             id: w.id,
             repository_id: w.repository_id,
             kind: w.kind,
+            parent_session_id: w.parent_session_id,
             name: w.name,
             title: w.title,
             branch: w.branch,
@@ -355,6 +358,8 @@ impl From<Workspace> for WorkspaceDto {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ConductorResponse {
+    /// Como o conductor se apresenta; a UI não conhece o nome de outro jeito.
+    pub name: String,
     pub workspace: WorkspaceDto,
     pub session: SessionDto,
 }

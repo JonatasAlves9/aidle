@@ -5,4 +5,8 @@ import type { WorkspaceDto } from "./WorkspaceDto";
 /**
  * `POST /conductor`: o workspace e a conversa única do conductor.
  */
-export type ConductorResponse = { workspace: WorkspaceDto, session: SessionDto, };
+export type ConductorResponse = { 
+/**
+ * Como o conductor se apresenta; a UI não conhece o nome de outro jeito.
+ */
+name: string, workspace: WorkspaceDto, session: SessionDto, };

@@ -28,7 +28,16 @@ export type ToolItem = {
   file?: string
 }
 
+/** Chamada a uma ferramenta do MCP do Aidle: pode virar um cartão de tarefa. */
+export type TaskItem = Omit<ToolItem, 'kind'> & { kind: 'task' }
+
+/** Um workspace e uma sessão citados por uma ferramenta ou por um aviso do daemon. */
+export type TaskRef = { workspaceId?: string; sessionId?: string }
+
 export type ChatItem =
+  /** Aviso do daemon ao conductor sobre as tarefas dele; `note` só quando não há o que mostrar. */
+  | { kind: 'update'; id: string; tasks: TaskRef[]; note?: string }
+  | TaskItem
   | { kind: 'user'; id: string; text: string }
   | { kind: 'assistant'; id: string; text: string; streaming?: boolean }
   | { kind: 'note'; id: string; text: string; tone?: 'negative' }
@@ -39,6 +48,25 @@ type Payload = Record<string, unknown>
 
 const asObject = (v: unknown): Payload => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Payload) : {})
 const asString = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+export const AIDLE_TOOL = 'mcp__aidle__'
+
+/** Mensagem que o daemon escreveu para o conductor, e não o usuário. */
+export const isTaskUpdate = (payload: unknown): boolean => asObject(payload).source === 'task_update'
+
+/** Os ids de um objeto qualquer; `null` se não houver nenhum. */
+export function taskRef(value: unknown): TaskRef | null {
+  const o = asObject(value)
+  const workspaceId = asString(o.workspaceId) || undefined
+  const sessionId = asString(o.sessionId) || undefined
+  return workspaceId || sessionId ? { workspaceId, sessionId } : null
+}
+
+function taskUpdate(id: string, p: Payload): ChatItem {
+  const tasks = (Array.isArray(p.tasks) ? p.tasks : []).map(taskRef).filter((t) => t !== null)
+  const note = tasks.length ? undefined : asString(p.text).trim().split('\n')[0]
+  return { kind: 'update', id, tasks, note }
+}
 
 /** Caminhos dentro do worktree aparecem relativos a ele. No macOS o agente pode vê-lo em `/private`. */
 export const relative = (text: string, root: string): string =>
@@ -109,7 +137,7 @@ function contextNote(p: Payload): string {
 
 export function buildChat(events: SessionEvent[], state: Session['state'], liveText: string, root: string): ChatItem[] {
   const items: ChatItem[] = []
-  const tools = new Map<string, ToolItem>()
+  const tools = new Map<string, ToolItem | TaskItem>()
   const permissions = new Map<string, PermissionItem>()
   /** Ferramentas esperando decisão: o cartão de permissão fala por elas. */
   const asking = new Map<string, string>()
@@ -119,14 +147,14 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
     const id = String(event.id)
     switch (event.type) {
       case 'user_message':
-        items.push({ kind: 'user', id, text: asString(p.text) })
+        items.push(isTaskUpdate(p) ? taskUpdate(id, p) : { kind: 'user', id, text: asString(p.text) })
         break
       case 'assistant_message':
         if (asString(p.text).trim()) items.push({ kind: 'assistant', id, text: asString(p.text) })
         break
       case 'tool_use': {
-        const tool: ToolItem = {
-          kind: 'tool',
+        const tool: ToolItem | TaskItem = {
+          kind: asString(p.name).startsWith(AIDLE_TOOL) ? 'task' : 'tool',
           id,
           name: asString(p.name),
           summary: relative(summarize(p.input), root),
@@ -201,5 +229,5 @@ export function buildChat(events: SessionEvent[], state: Session['state'], liveT
   if (liveText) items.push({ kind: 'assistant', id: 'live', text: liveText, streaming: true })
 
   const hidden = new Set([...asking.values()].map((toolUseId) => tools.get(toolUseId)))
-  return items.filter((item) => item.kind !== 'tool' || !hidden.has(item))
+  return items.filter((item) => (item.kind !== 'tool' && item.kind !== 'task') || !hidden.has(item))
 }

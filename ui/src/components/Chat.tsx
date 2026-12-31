@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleAlert, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { buildChat, isArtifactPath, mentionedPaths, relative, summarize, type PermissionItem, type ToolItem } from '../state/chat'
 import type { PermissionBody } from '../api/generated/PermissionBody'
@@ -11,6 +11,8 @@ import { ArtifactCard } from './ArtifactCard'
 import { worktree } from '../api/client'
 import { useLoad, useWorktreeVersion } from '../state/useWorktree'
 import { QuestionForm, type Question } from './QuestionForm'
+import { TaskTool, TaskUpdate } from './TaskCards'
+import { withFixture } from '../state/devFixtures'
 
 /** O que o usuário digitou fica como está; só o código é destacado. */
 function Rich({ text }: { text: string }) {
@@ -48,7 +50,7 @@ function UserMessage({ message, workspaceId }: { message: string; workspaceId: s
   )
 }
 
-function Tool({ item }: { item: ToolItem }) {
+function Tool({ item }: { item: Omit<ToolItem, 'kind'> }) {
   const long = !!item.output && (item.output.includes('\n') || item.output.length > 80)
   return (
     <div className="tool">
@@ -210,12 +212,26 @@ const STARTERS = [
   'Write missing tests for the code I changed on this branch.',
 ]
 
-export function Transcript({ session, workspace }: { session: Session | undefined; workspace: Workspace }) {
+export function Transcript({
+  session,
+  workspace,
+  conductor,
+}: {
+  session: Session | undefined
+  workspace: Workspace
+  conductor?: string
+}) {
   const { state, actions } = useStore()
   const ref = useRef<HTMLDivElement>(null)
   /** Só acompanha o fim se o usuário não rolou para reler. */
   const follow = useRef(true)
-  const events = session ? state.events[session.id] : undefined
+  const stored = session ? state.events[session.id] : undefined
+  // Só no servidor de desenvolvimento: `?fixture=task-update` mostra avisos feitos à mão.
+  const events = useMemo(
+    () => (import.meta.env.DEV && session && conductor ? withFixture(stored, session.id, state) : stored),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stored, session?.id, conductor, state.workspaces, state.sessions],
+  )
   const live = (session && state.live[session.id]) || ''
   const loading = !!session && !state.history[session.id]
   const items = useMemo(
@@ -228,10 +244,12 @@ export function Transcript({ session, workspace }: { session: Session | undefine
   const { data: artifacts } = useLoad(`${workspace.id}/artifacts`, version, () => worktree.artifacts(workspace.id))
   const known = useMemo(() => new Map(artifacts?.map((a) => [a.path, a.size])), [artifacts])
 
-  useEffect(() => {
+  // Os cartões de tarefa crescem com o que a store recebe, sem mudar as linhas da conversa.
+  const cards = items.some((i) => i.kind === 'task' || i.kind === 'update') ? state : null
+  useLayoutEffect(() => {
     const el = ref.current
     if (el && follow.current) el.scrollTop = el.scrollHeight
-  }, [items, known])
+  }, [items, known, cards?.events, cards?.live, cards?.sessions, cards?.workspaces])
 
   if (loading)
     return (
@@ -239,6 +257,14 @@ export function Transcript({ session, workspace }: { session: Session | undefine
         <p className="muted">Loading conversation…</p>
       </div>
     )
+
+  if (!items.length && conductor) {
+    return (
+      <div className="transcript">
+        <p className="muted">Describe what you need done and {conductor} will hand it to an agent.</p>
+      </div>
+    )
+  }
 
   if (!items.length) {
     return (
@@ -298,6 +324,10 @@ export function Transcript({ session, workspace }: { session: Session | undefine
                 {item.text}
               </p>
             )
+          case 'task':
+            return <TaskTool key={item.id} item={item} plain={<Tool item={item} />} />
+          case 'update':
+            return <TaskUpdate key={item.id} tasks={item.tasks} note={item.note} />
           case 'tool':
             return (
               <div key={item.id}>

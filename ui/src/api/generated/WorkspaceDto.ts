@@ -6,7 +6,11 @@ export type WorkspaceDto = { id: string, repositoryId: string,
 /**
  * `conductor` é a conversa geral que delega: fica fora das listas de trabalho.
  */
-kind: "work" | "conductor", name: string, 
+kind: "work" | "conductor", 
+/**
+ * A sessão do conductor que abriu este workspace; `null` se foi você.
+ */
+parentSessionId: string | null, name: string, 
 /**
  * Rótulo para mostrar no lugar do `name`; vem da primeira mensagem de um workspace sem nome.
  */

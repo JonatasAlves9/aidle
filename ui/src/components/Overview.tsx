@@ -41,7 +41,8 @@ export function Overview() {
     )
 
   const needs = needsYou(workspaces, sessions)
-  const all = Object.values(sessions)
+  // A conversa do conductor não conta: o workspace dele não está na lista.
+  const all = Object.values(sessions).filter((s) => workspaces.some((w) => w.id === s.workspaceId))
   const busy = all.filter((s) => s.state === 'running' || s.state === 'waiting_for_user')
   const inReview = workspaces.filter((w) => w.status === 'review')
 

@@ -114,6 +114,7 @@ pub async fn search(
 pub async fn conductor(State(st): State<AppState>) -> ApiResult<Json<ConductorResponse>> {
     let c = st.core.get_or_create_conductor().await?;
     Ok(Json(ConductorResponse {
+        name: crate::conductor::NAME.into(),
         workspace: c.workspace.into(),
         session: session_view(&st.core, c.session).await?,
     }))
