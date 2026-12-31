@@ -27,7 +27,7 @@ use rusqlite::Connection;
 pub use error::{Result, StoreError};
 pub use migrate::LATEST_VERSION;
 pub use model::*;
-pub use search::{MATCH_END, MATCH_START, SearchHit, match_query};
+pub use search::{MATCH_END, MATCH_START, MemoryNote, SearchHit, match_query, recall_query};
 
 #[derive(Clone)]
 pub struct Store {

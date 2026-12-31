@@ -273,6 +273,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
     run: repo.runScript ?? '',
     archive: repo.archiveScript ?? '',
     copy: repo.copyFiles.join('\n'),
+    memory: repo.memory,
   }
   const [form, setForm] = useState(initial)
   const branches = useBranches(repo.id, form.base)
@@ -305,6 +306,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
           runScript: form.run.trim() ? form.run : null,
           archiveScript: form.archive.trim() ? form.archive : null,
           copyFiles: form.copy.split('\n').map((l) => l.trim()).filter(Boolean),
+          memory: form.memory,
         }),
       'Saved.',
     )
@@ -331,6 +333,12 @@ function RepositoryForm({ repo }: { repo: Repo }) {
       </Row>
       <Row title="Files to copy" desc="Git-ignored files copied from your checkout into new workspaces, one pattern per line." stacked>
         <TextArea label="Files to copy" value={form.copy} onChange={(v) => patch({ copy: v })} rows={3} />
+      </Row>
+      <Row
+        title="Memory"
+        desc="New conversations start with a few notes from earlier ones in this repository, found by keyword. You see what was added. Off by default: unrelated notes can mislead the agent."
+      >
+        <Toggle label="Memory" checked={form.memory} onChange={(v) => patch({ memory: v })} />
       </Row>
       <div className="form-bar">
         <button className="btn btn--primary" disabled={!dirty || busy} onClick={save}>

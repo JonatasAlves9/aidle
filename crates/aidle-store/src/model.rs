@@ -128,6 +128,8 @@ pub struct Repository {
     pub run_script: Option<String>,
     pub archive_script: Option<String>,
     pub copy_files: Vec<String>,
+    /// Conversas novas recebem trechos de conversas antigas deste repositório.
+    pub memory: bool,
     pub created_at: i64,
 }
 
@@ -154,6 +156,7 @@ pub struct RepositoryPatch {
     pub run_script: Option<Option<String>>,
     pub archive_script: Option<Option<String>>,
     pub copy_files: Option<Vec<String>>,
+    pub memory: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

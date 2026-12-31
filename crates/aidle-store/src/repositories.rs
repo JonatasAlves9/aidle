@@ -6,7 +6,7 @@ use crate::{
 };
 
 const COLS: &str = "id, name, path, remote_url, default_branch, setup_script, run_script, \
-                    archive_script, copy_files, created_at";
+                    archive_script, copy_files, created_at, memory";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Repository> {
     let copy_files: String = r.get(8)?;
@@ -23,6 +23,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Repository> {
             rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(e))
         })?,
         created_at: r.get(9)?,
+        memory: r.get(10)?,
     })
 }
 
@@ -113,10 +114,13 @@ impl Store {
         if let Some(v) = patch.copy_files {
             r.copy_files = v;
         }
+        if let Some(v) = patch.memory {
+            r.memory = v;
+        }
         conn.execute(
             "UPDATE repositories SET name = ?2, remote_url = ?3, default_branch = ?4, \
-             setup_script = ?5, run_script = ?6, archive_script = ?7, copy_files = ?8 \
-             WHERE id = ?1",
+             setup_script = ?5, run_script = ?6, archive_script = ?7, copy_files = ?8, \
+             memory = ?9 WHERE id = ?1",
             params![
                 id,
                 r.name,
@@ -126,6 +130,7 @@ impl Store {
                 r.run_script,
                 r.archive_script,
                 serde_json::to_string(&r.copy_files)?,
+                r.memory,
             ],
         )?;
         Ok(r)

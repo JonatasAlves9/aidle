@@ -5,6 +5,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Added
+- Repository memory (off by default, in Settings → repository): a new conversation starts with up to three notes from earlier conversations in the same repository, found by keyword, and the chat shows which ones were used
 - Search across all conversations (⌘K, or Ctrl+K): finds what you and the agents wrote, ignoring case and accents, and opens the workspace. Finished workspaces are included
 - Guardrails on permission requests: read-only commands inside the worktree go through without a card, clearly destructive ones (`sudo`, `rm -rf` outside the worktree, force push, `curl | sh`, edits outside the worktree) are refused with the reason, and everything else still asks. Repositories can add `allow`, `deny` and `ask` rules in `aidle.json`
 - Finished shows filters (period, outcome, repository, search), a day-by-day activity heat map, charts over time and cost by model and repository, and a skeleton while loading

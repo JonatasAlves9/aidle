@@ -3,4 +3,4 @@
 /**
  * Campos ausentes não mudam; `null` apaga os scripts.
  */
-export type RepositoryPatchBody = { name?: string, defaultBranch?: string, setupScript?: string | null, runScript?: string | null, archiveScript?: string | null, copyFiles?: Array<string>, };
+export type RepositoryPatchBody = { name?: string, defaultBranch?: string, setupScript?: string | null, runScript?: string | null, archiveScript?: string | null, copyFiles?: Array<string>, memory?: boolean, };

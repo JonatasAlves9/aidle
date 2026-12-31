@@ -228,6 +228,7 @@ pub async fn update_repository(
         run_script: b.run_script,
         archive_script: b.archive_script,
         copy_files: b.copy_files,
+        memory: b.memory,
     };
     Ok(Json(st.core.update_repository(&id, patch).await?.into()))
 }

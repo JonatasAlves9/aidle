@@ -94,6 +94,12 @@ export function permissionItem(event: SessionEvent): PermissionItem {
 }
 
 function contextNote(p: Payload): string {
+  if (p.kind === 'memory') {
+    const notes = Array.isArray(p.notes) ? p.notes.map(asObject) : []
+    const where = [...new Set(notes.map((n) => asString(n.workspace)))].filter(Boolean).join(', ')
+    const count = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`
+    return where ? `Memory: Claude was given ${count} from earlier work (${where}).` : `Memory: Claude was given ${count} from earlier work.`
+  }
   if (p.kind === 'cleared') return 'Context cleared. Claude no longer remembers the messages above.'
   const how = p.automatic ? 'Context compacted automatically' : 'Context compacted'
   return typeof p.preTokens === 'number' && typeof p.postTokens === 'number'

@@ -21,7 +21,7 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `GET /repositories` | | `RepositoryDto[]` |
 | `POST /repositories` | `{path}` (absolute; any folder inside the repository) | `201 RepositoryDto` |
 | `GET /repositories/{id}` | | `RepositoryDto` |
-| `PATCH /repositories/{id}` | `RepositoryPatchBody` (absent keeps, `null` clears the script) | `RepositoryDto` |
+| `PATCH /repositories/{id}` | `RepositoryPatchBody` (absent keeps, `null` clears the script; `memory` turns repository memory on or off) | `RepositoryDto` |
 | `DELETE /repositories/{id}` | | `204`; `409` while it has open workspaces or a routine uses it |
 | `GET /repositories/{id}/branches` | | `string[]`: local and remote branches |
 | `GET /history` | | `WorkspaceHistoryDto[]`: archived workspaces, newest first, with PRs and usage per session |
@@ -148,6 +148,8 @@ Moving is `PATCH /workspaces/{id}` with `sectionId` (`null` removes it). `/snaps
 |---|---|---|
 | `GET /workspaces/{id}/config` | | `RepoConfigDto`: the file content, whether it is approved, the read error and the setup and run scripts in effect |
 | `POST /workspaces/{id}/config/trust` | `TrustConfigBody`: the reviewed content | `RepoConfigDto`; `409` if the file changed since the review |
+
+**Memory.** With `memory` on for a repository, the first message of a new conversation searches the repository's earlier messages (finished workspaces included, the conversation itself excluded) for the message's keywords: words of 4+ letters that are not common ones, at least two of them. The best three go into the system prompt as background to check, not as instructions, and the conversation gets a `context` event `{kind: "memory", notes: [{sessionId, workspace, fromUser, preview}]}` before the user message. Later messages of the same conversation and resumed conversations do not search again.
 
 `permission_resolved` events decided by the guardrails carry `auto: true`, `rule`, `toolName` and, when refused, `reason`; they have no `permission_request` before them. See [Security](architecture.md#security).
 

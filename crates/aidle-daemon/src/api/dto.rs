@@ -43,6 +43,8 @@ pub struct RepositoryDto {
     pub run_script: Option<String>,
     pub archive_script: Option<String>,
     pub copy_files: Vec<String>,
+    /// Conversas novas recebem trechos de conversas antigas deste repositório.
+    pub memory: bool,
     pub created_at: i64,
 }
 
@@ -58,6 +60,7 @@ impl From<Repository> for RepositoryDto {
             run_script: r.run_script,
             archive_script: r.archive_script,
             copy_files: r.copy_files,
+            memory: r.memory,
             created_at: r.created_at,
         }
     }
@@ -489,6 +492,7 @@ pub struct RepositoryPatchBody {
     #[ts(optional, type = "string | null")]
     pub archive_script: Option<Option<String>>,
     pub copy_files: Option<Vec<String>>,
+    pub memory: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, TS)]
