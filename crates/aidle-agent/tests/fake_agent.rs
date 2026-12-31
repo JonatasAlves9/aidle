@@ -20,6 +20,9 @@ fn opts(cwd: &std::path::Path) -> StartOpts {
         partial_messages: false,
         system_prompt: None,
         allowed_tools: vec![],
+        disallowed_tools: vec![],
+        mcp_config: None,
+        env: vec![],
         spool: None,
     }
 }
@@ -271,4 +274,20 @@ async fn programa_inexistente_falha_ao_iniciar() {
     let dir = tempfile::tempdir().unwrap();
     let r = ClaudeAdapter::with_program("/nao/existe/claude").start(opts(dir.path()));
     assert!(matches!(r, Err(AgentError::Spawn(_))));
+}
+
+/// Com supervisor, as variáveis passam por ele até o agente.
+#[tokio::test]
+async fn variaveis_de_ambiente_chegam_ao_agente_com_e_sem_supervisor() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = adapter().with_host(env!("CARGO_BIN_EXE_aidle-fake-claude"));
+    for (adapter, spool) in [(adapter(), None), (host, Some(dir.path().join("spool")))] {
+        let mut o = opts(dir.path());
+        o.env = vec![("AIDLE_TESTE".into(), "valor".into())];
+        o.spool = spool;
+        let mut p = adapter.start(o).unwrap();
+        p.send("env AIDLE_TESTE").unwrap();
+        let evs = until(&mut p, is_turn_end).await;
+        assert_eq!(texts(&evs), ["valor"]);
+    }
 }

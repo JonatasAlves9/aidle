@@ -59,6 +59,8 @@ pub fn env_with(adjust: impl FnOnce(&mut Config)) -> Env {
     // a conferência de PRs só roda quando o teste pede, e sem pausas
     config.pr_check_interval = None;
     config.pr_check_spacing = Duration::ZERO;
+    // os testes nunca chamam a rede
+    config.curiosities_url = None;
     adjust(&mut config);
     let agent = Arc::new(ClaudeAdapter::with_program(
         aidle_agent::testing::fake_claude_path(),
@@ -96,14 +98,7 @@ use aidle_store::{EventType, Session, SessionState};
 
 /// Cria um workspace e espera ficar pronto.
 pub async fn ready_workspace(e: &Env, name: &str) -> Workspace {
-    let repo = match e
-        .core
-        .db(|s| s.list_repositories())
-        .await
-        .unwrap()
-        .into_iter()
-        .next()
-    {
+    let repo = match e.core.list_repositories().await.unwrap().into_iter().next() {
         Some(r) => r,
         None => e.core.register_repository(&e.repo_path).await.unwrap(),
     };

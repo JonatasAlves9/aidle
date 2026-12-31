@@ -8,9 +8,11 @@
 //! | `echo <x>`        | responde `echo: <x>` (com deltas se `--include-partial-messages`)  |
 //! | `tool <cmd>`      | tool_use + pedido de permissão; segue conforme a resposta          |
 //! | `later`           | responde `pronto` depois de 2 s                                    |
+//! | `full`            | responde com o contexto quase cheio                                |
 //! | `slow`            | começa a responder e trava (teste de cancelamento)                 |
 //! | `crash`           | escreve em stderr e sai com código 2                               |
 //! | `args`            | responde com a linha de comando recebida                           |
+//! | `env <VAR>`       | responde com o valor da variável de ambiente                       |
 //! | `controls`        | responde com os `control_request` recebidos                        |
 //! | `/compact`        | avisa que compactou a conversa                                     |
 //! | `/clear`          | recomeça a conversa, com outro `session_id`                        |
@@ -186,6 +188,12 @@ fn main() {
         } else if text == "later" {
             std::thread::sleep(std::time::Duration::from_secs(2));
             say("pronto");
+        } else if text == "full" {
+            emit(
+                json!({"type":"assistant","message":{"id":"msg_full","role":"assistant",
+                "model":"fake-model","usage":{"input_tokens":180000,"output_tokens":1},
+                "content":[{"type":"text","text":"cheio"}]},"session_id":session_id}),
+            );
         } else if text == "partial" {
             // deltas sem a mensagem completa, como um turno interrompido no meio da resposta
             for w in ["metade ", "da ", "resposta"] {
@@ -241,6 +249,8 @@ fn main() {
             );
         } else if text == "args" || text.starts_with("args ") {
             say(&args.join(" "));
+        } else if let Some(name) = text.strip_prefix("env ") {
+            say(&std::env::var(name).unwrap_or_else(|_| "(unset)".into()));
         } else if let Some(cmd) = text.strip_prefix("tool ") {
             let tool_use_id = format!("toolu_{turns}");
             let input = json!({"command": cmd, "description": format!("Run {cmd}")});

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { worktree } from '../api/client'
 import { splitAttachments } from '../state/attachments'
+import { isFromDaemon } from '../state/chat'
 import { loadCatalog, useCatalog } from '../state/catalog'
 import { updateDraft, useMessageDraft, type Attached } from '../state/drafts'
 import { useStore } from '../state/ctx'
@@ -201,7 +202,16 @@ function ContextRing({ used }: { used: number | null }) {
   )
 }
 
-export function Composer({ workspaceId, session }: { workspaceId: string; session: Session | undefined }) {
+export function Composer({
+  workspaceId,
+  session,
+  conductor,
+}: {
+  workspaceId: string
+  session: Session | undefined
+  /** Na conversa do conductor não há anexos, menções, MCP nem troca de modo (o daemon o trava). */
+  conductor?: string
+}) {
   const { state, actions } = useStore()
   const { text, files } = useMessageDraft(workspaceId)
   const setText = (value: string) => updateDraft(workspaceId, () => ({ text: value }))
@@ -241,7 +251,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   const catalog = useCatalog(workspaceId)
   const trigger = triggerAt(text, caret)
   const key = trigger && `${trigger.kind}${trigger.from}`
-  const open = focused && !!trigger && key !== dismissed
+  const open = focused && !!trigger && key !== dismissed && !(conductor && trigger.kind === '@')
   const mentioning = open && trigger.kind === '@'
   const paths = useLoad(workspaceId, String(mentioning), () =>
     mentioning ? worktree.files(workspaceId) : Promise.resolve(null),
@@ -301,6 +311,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   }, [handoff, workspaceId, actions])
 
   const add = (list: File[]) => {
+    if (conductor) return
     const big = list.filter((f) => f.size > MAX_ATTACHMENT)
     setRejected(big.length ? `${big.map((f) => f.name).join(', ')}: larger than 10 MB, not attached.` : null)
     const ok = list.filter((f) => f.size <= MAX_ATTACHMENT).map(attach)
@@ -409,7 +420,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)
       return false
     const sent = ((session && state.events[session.id]) || [])
-      .filter((event) => event.type === 'user_message')
+      .filter((event) => event.type === 'user_message' && !isFromDaemon(event.payload))
       .map((event) => splitAttachments((event.payload as { text?: string }).text ?? '').text)
       .reverse()
     const browsing = recalled !== null && sent[recalled] === text
@@ -435,12 +446,12 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
       e.stopPropagation()
       return
     }
-    if (e.key === 'Tab' && e.shiftKey) {
+    if (!conductor && e.key === 'Tab' && e.shiftKey) {
       e.preventDefault()
       toggle('plan')
       return
     }
-    if (e.key.toLowerCase() === 'u' && (e.metaKey || e.ctrlKey)) {
+    if (!conductor && e.key.toLowerCase() === 'u' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       picker.current?.click()
       return
@@ -451,12 +462,12 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
     submit()
   }
   const onPaste = (e: ClipboardEvent) => {
-    if (!e.clipboardData.files.length) return
+    if (conductor || !e.clipboardData.files.length) return
     e.preventDefault()
     add([...e.clipboardData.files])
   }
   const onDrop = (e: DragEvent) => {
-    if (!e.dataTransfer.files.length) return
+    if (conductor || !e.dataTransfer.files.length) return
     e.preventDefault()
     add([...e.dataTransfer.files])
   }
@@ -464,7 +475,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
   return (
     <div
       className="composer"
-      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDragOver={(e) => !conductor && e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={onDrop}
     >
       {!!queue.length && (
@@ -519,7 +530,9 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
           placeholder={
             session?.state === 'waiting_for_user'
               ? 'Answer the request above, or press Stop to redirect Claude…'
-              : 'What do you want to work on? Type / or @'
+              : conductor
+                ? 'Describe what you need. Type / for commands'
+                : 'What do you want to work on? Type / or @'
           }
         />
       </label>
@@ -554,7 +567,7 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
             onModel={(v) => (session ? actions.setModel(session.id, v) : setDraft({ ...draft, model: v }))}
             onEffort={(v) => (session ? actions.setEffort(session.id, v) : setDraft({ ...draft, effort: v }))}
           />
-          {mode !== 'ask' && (
+          {!conductor && mode !== 'ask' && (
             <button
               type="button"
               className="mode-chip"
@@ -568,9 +581,11 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
         </div>
 
         <div className="composer-right">
-          <Popover label="MCP servers" trigger={<Blocks size={18} className="icon" aria-hidden="true" />}>
-            {(close) => <McpMenu workspaceId={workspaceId} close={close} />}
-          </Popover>
+          {!conductor && (
+            <Popover label="MCP servers" trigger={<Blocks size={18} className="icon" aria-hidden="true" />}>
+              {(close) => <McpMenu workspaceId={workspaceId} close={close} />}
+            </Popover>
+          )}
           <button
             type="button"
             className="composer-icon"
@@ -584,29 +599,30 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
           <Popover label="Add" trigger={<Plus size={18} className="icon" aria-hidden="true" />}>
             {(close) => (
               <div className="menu-list">
-                {(
-                  [
-                    { value: 'plan', label: 'Plan mode', icon: Map, hint: '⇧Tab' },
-                    { value: 'accept-edits', label: 'Accept edits', icon: ListChecks, hint: '' },
-                    { value: 'auto', label: 'Auto (runs without asking)', icon: Zap, hint: '' },
-                  ] as const
-                ).map((o) => (
-                  <button
-                    key={o.value}
-                    type="button"
-                    className="menu-row"
-                    aria-pressed={mode === o.value}
-                    onClick={() => {
-                      toggle(o.value)
-                      close()
-                    }}
-                  >
-                    <o.icon size={16} className="icon" aria-hidden="true" />
-                    <span className="menu-label">{o.label}</span>
-                    {mode === o.value && <Check size={14} className="icon" aria-hidden="true" />}
-                    {mode !== o.value && o.hint && <kbd>{o.hint}</kbd>}
-                  </button>
-                ))}
+                {!conductor &&
+                  (
+                    [
+                      { value: 'plan', label: 'Plan mode', icon: Map, hint: '⇧Tab' },
+                      { value: 'accept-edits', label: 'Accept edits', icon: ListChecks, hint: '' },
+                      { value: 'auto', label: 'Auto (runs without asking)', icon: Zap, hint: '' },
+                    ] as const
+                  ).map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      className="menu-row"
+                      aria-pressed={mode === o.value}
+                      onClick={() => {
+                        toggle(o.value)
+                        close()
+                      }}
+                    >
+                      <o.icon size={16} className="icon" aria-hidden="true" />
+                      <span className="menu-label">{o.label}</span>
+                      {mode === o.value && <Check size={14} className="icon" aria-hidden="true" />}
+                      {mode !== o.value && o.hint && <kbd>{o.hint}</kbd>}
+                    </button>
+                  ))}
                 <button
                   type="button"
                   className="menu-row"
@@ -622,31 +638,35 @@ export function Composer({ workspaceId, session }: { workspaceId: string; sessio
                   <span className="menu-label">Commands and skills</span>
                   <kbd>/</kbd>
                 </button>
-                <button
-                  type="button"
-                  className="menu-row"
-                  onClick={() => {
-                    setDismissed(null)
-                    write(`${text}${text && !/\s$/.test(text) ? ' ' : ''}@`)
-                    close()
-                  }}
-                >
-                  <AtSign size={16} className="icon" aria-hidden="true" />
-                  <span className="menu-label">Mention file or agent</span>
-                  <kbd>@</kbd>
-                </button>
-                <button
-                  type="button"
-                  className="menu-row"
-                  onClick={() => {
-                    picker.current?.click()
-                    close()
-                  }}
-                >
-                  <Paperclip size={16} className="icon" aria-hidden="true" />
-                  <span className="menu-label">Add attachment</span>
-                  <kbd>{MOD}U</kbd>
-                </button>
+                {!conductor && (
+                  <>
+                    <button
+                      type="button"
+                      className="menu-row"
+                      onClick={() => {
+                        setDismissed(null)
+                        write(`${text}${text && !/\s$/.test(text) ? ' ' : ''}@`)
+                        close()
+                      }}
+                    >
+                      <AtSign size={16} className="icon" aria-hidden="true" />
+                      <span className="menu-label">Mention file or agent</span>
+                      <kbd>@</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      className="menu-row"
+                      onClick={() => {
+                        picker.current?.click()
+                        close()
+                      }}
+                    >
+                      <Paperclip size={16} className="icon" aria-hidden="true" />
+                      <span className="menu-label">Add attachment</span>
+                      <kbd>{MOD}U</kbd>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </Popover>

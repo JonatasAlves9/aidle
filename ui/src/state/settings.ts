@@ -4,6 +4,12 @@ import type { PermissionMode } from '../types'
 
 export type Sound = 'none' | 'chime' | 'ping' | 'knock'
 
+/** O que vira aviso (notificação do sistema ou balão do mascote). Os sons são à parte. */
+export type NotificationMode = 'off' | 'needs-you' | 'all'
+
+/** Ctrl+Alt+M (⌃⌥M no macOS): ver `state/shortcut.ts`. */
+export const DEFAULT_SHORTCUT = 'Control+Alt+KeyM'
+
 export type Settings = {
   sendKey: 'enter' | 'mod-enter'
   reduceMotion: boolean
@@ -13,8 +19,8 @@ export type Settings = {
   defaultEffort: string
   /** Painel de contexto, uso e limites aberto acima do campo de mensagem. */
   showUsage: boolean
-  /** Notificação do sistema quando um agente termina ou precisa do usuário. */
-  notifications: boolean
+  /** Avisos quando um agente termina ou precisa do usuário. */
+  notificationMode: NotificationMode
   doneSound: Sound
   attentionSound: Sound
   /** Um clique abre o arquivo numa aba provisória, reaproveitada pelo próximo. */
@@ -27,6 +33,12 @@ export type Settings = {
   glass: boolean
   /** Quanto da cor da sidebar fica sólida sobre o vidro, de 0.2 a 1. */
   glassTint: number
+  /** O mascote flutuando na tela (só no app). */
+  petShow: boolean
+  /** Uma curiosidade do dia na conversa do mascote (busca na Wikipedia). */
+  petCuriosities: boolean
+  /** Atalho global que abre a mini conversa. Vazio: nenhum. */
+  petShortcut: string
 }
 
 export const defaultSettings = (): Settings => ({
@@ -36,7 +48,7 @@ export const defaultSettings = (): Settings => ({
   defaultMode: 'ask',
   defaultEffort: '',
   showUsage: false,
-  notifications: true,
+  notificationMode: 'all',
   doneSound: 'chime',
   attentionSound: 'knock',
   previewTabs: true,
@@ -44,6 +56,9 @@ export const defaultSettings = (): Settings => ({
   accent: '',
   glass: false,
   glassTint: 0.55,
+  petShow: false,
+  petCuriosities: false,
+  petShortcut: DEFAULT_SHORTCUT,
 })
 
 // "v2": o protótipo guardava nomes de modelo que o daemon não aceita.
@@ -53,7 +68,11 @@ export function loadSettings(): Settings {
   const base = defaultSettings()
   try {
     const raw = localStorage.getItem(KEY)
-    return raw ? { ...base, ...(JSON.parse(raw) as Partial<Settings>) } : base
+    if (!raw) return base
+    // `notifications` era um liga-desliga antes dos modos.
+    const { notifications, ...saved } = JSON.parse(raw) as Partial<Settings> & { notifications?: boolean }
+    if (notifications === false) base.notificationMode = 'off'
+    return { ...base, ...saved }
   } catch {
     return base
   }

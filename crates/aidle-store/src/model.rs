@@ -56,6 +56,14 @@ string_enum! {
 }
 
 string_enum! {
+    /// `conductor` é a conversa geral que delega; fica fora das listas de trabalho.
+    WorkspaceKind {
+        Work => "work",
+        Conductor => "conductor",
+    }
+}
+
+string_enum! {
     /// Ciclo de vida do worktree: `creating → ready → archived`, ou `creating → failed`.
     WorkspaceState {
         Creating => "creating",
@@ -216,6 +224,9 @@ pub struct RepositoryPatch {
 pub struct Workspace {
     pub id: String,
     pub repository_id: String,
+    pub kind: WorkspaceKind,
+    /// Sessão do conductor que abriu o workspace, se foi uma.
+    pub parent_session_id: Option<String>,
     pub name: String,
     /// Rótulo para mostrar no lugar do `name` (que é pasta e branch). Nasce da primeira mensagem
     /// quando o nome foi gerado automaticamente.

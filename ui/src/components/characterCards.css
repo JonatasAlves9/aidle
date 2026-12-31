@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Cartões de personagem no chat; o resto vem de `.task-card`. */
+.char-card {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.char-stage {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+}
+
+.char-body {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.char-body > .task-head {
+  max-width: 100%;
+}
+
+.char-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.char-states {
+  flex-wrap: wrap;
+}
+
+.char-states .mode[data-missing='true'] {
+  text-decoration: line-through;
+}
+
+.char-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.char-body > [aria-live]:empty {
+  display: none;
+}
+
+.char-body > [aria-live] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.char-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.char-item {
+  align-items: center;
+  width: 128px;
+}
+
+.char-item > .task-name {
+  max-width: 100%;
+}

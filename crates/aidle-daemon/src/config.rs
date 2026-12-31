@@ -24,10 +24,23 @@ pub struct Config {
     pub pr_check_interval: Option<Duration>,
     /// Pausa entre um PR e o próximo na mesma conferência, para não chamar o `gh` em rajada.
     pub pr_check_spacing: Duration,
+    /// Quanto juntar avisos de tarefas antes de acordar o conductor.
+    pub task_update_delay: Duration,
+    /// Janela do limite de despertares do conductor.
+    pub task_update_window: Duration,
+    /// De onde vêm as curiosidades do mascote; `{lang}`, `{month}` e `{day}` são trocados.
+    /// `None` desliga o recurso (nenhuma chamada de rede).
+    pub curiosities_url: Option<String>,
+    /// Quanto o envio do conductor a uma sessão automática espera a sua resposta.
+    pub approval_timeout: Duration,
 }
 
 /// Padrão de `pr_check_interval`: merges não são urgentes, e cada PR custa uma chamada ao `gh`.
 pub const DEFAULT_PR_CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+/// O "Neste dia" da Wikipedia: gratuito, sem chave, no idioma da interface.
+pub const DEFAULT_CURIOSITIES_URL: &str =
+    "https://{lang}.wikipedia.org/api/rest_v1/feed/onthisday/all/{month}/{day}";
 
 impl Config {
     pub fn new(data_dir: PathBuf, workspaces_root: PathBuf) -> Self {
@@ -41,6 +54,10 @@ impl Config {
             allowed_origins: vec![],
             pr_check_interval: Some(DEFAULT_PR_CHECK_INTERVAL),
             pr_check_spacing: Duration::from_secs(2),
+            task_update_delay: Duration::from_secs(3),
+            task_update_window: Duration::from_secs(60),
+            curiosities_url: Some(DEFAULT_CURIOSITIES_URL.into()),
+            approval_timeout: Duration::from_secs(10 * 60),
         }
     }
 

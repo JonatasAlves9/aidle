@@ -161,7 +161,7 @@ impl Store {
              JOIN sessions s ON s.id = e.session_id \
              JOIN workspaces w ON w.id = s.workspace_id \
              JOIN repositories r ON r.id = w.repository_id \
-             WHERE message_search MATCH ?1 \
+             WHERE message_search MATCH ?1 AND w.kind = 'work' \
              ORDER BY rank, e.id DESC LIMIT ?2",
         )?;
         let hits = stmt

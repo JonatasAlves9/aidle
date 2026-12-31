@@ -22,6 +22,14 @@ Section 1─* Workspace
 - **Section**: a user-defined visual grouping in the sidebar.
 - **Artifact**: files the agent produces, kept in the workspace's `.context/`.
 
+## The conductor workspace
+
+An install has at most one. It is an ordinary worktree with one session, told apart by `kind`, and created on the first `POST /conductor`:
+
+- Its repository is an empty one the daemon creates in `<data>/Conductor`. It is left out of the repository list, no other workspace can be created in it, and the UI keeps the workspace out of the sidebar, the Overview and Finished.
+- It cannot be archived, takes no second session and its permission mode stays `ask`.
+- Tasks that belong to no repository go to another empty one, `<data>/Scratch`, which is a normal, visible repository named `Scratch`. Its workspaces are ordinary ones.
+
 ## SQLite schema
 
 The source of truth is `crates/aidle-store/migrations/`; the block below is the original draft. **Differences in what is implemented:**
@@ -30,6 +38,8 @@ The source of truth is `crates/aidle-store/migrations/`; the block below is the 
 - `workspaces`: `UNIQUE (repository_id, name)` (the UI uses the name as a route); `CHECK` on `status` and `state`; new columns `setup_step` (creation steps already done, to resume where it failed) and `failed_step` (name of the failed step).
 - `sessions`: `CHECK` on `permission_mode` and `state`.
 - `routines` and `routine_runs` arrived in migration `0006` (see [api.md](api.md#routines)).
+- `workspaces.kind` (`work` by default, or `conductor`) and `workspaces.parent_session_id` arrived in `0015`. The second is the conductor session that started the workspace; it has no foreign key, so deleting that conversation does not depend on them. The partial unique index `idx_one_conductor` allows at most one non-archived conductor workspace.
+- `message_search` (full-text search, `0012`) skips `user_message` events that carry a `source` (`task_update` and `auto_compact`: written by the daemon, not by you) since `0016` and `0017`, which also remove the ones already indexed. Searches and history only return workspaces of kind `work`.
 - `session_events`: triggers reject `UPDATE` and `DELETE` (the log is append-only). `type` has no `CHECK`, so new types need no migration.
 - Migrations are versioned in `PRAGMA user_version`, forward only. A database newer than the known version is refused.
 
@@ -132,12 +142,12 @@ CREATE TABLE pull_request_links (
 
 | type | payload |
 |---|---|
-| `user_message` | `text` |
+| `user_message` | `text`; on messages the daemon writes to the conductor, also `source: "task_update"` and `tasks` ([api.md](api.md#task-updates)) |
 | `assistant_message` | `text`, `messageId` (`null` for the partial text of an interrupted turn) |
 | `tool_use` | `toolUseId`, `name`, `input` |
 | `tool_result` | `toolUseId`, `isError`, `content` |
 | `permission_request` | `requestId`, `toolName`, `input`, `description`, `suggestions` |
-| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (only when answering a question) |
+| `permission_resolved` | `requestId`, `decision` (`allow`, `deny`, `always`, `expired`), `answers` (only when answering a question), `reason` (only when the daemon expires [its own request](api.md#conductor-messages-to-automatic-sessions)) |
 | `usage` | `ok`, `turnCostUsd`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheCreationTokens`, `contextTokens`, `contextWindow`, `limits` (`fiveHour`, `sevenDay`: 0 to 1), `apiKeySource` (`none` on a subscription), `mcpServers` (`name`, `status`, `tools`). The last five may be `null` |
 | `context` | `kind` (`compacted` or `cleared`); on compaction, `automatic`, `preTokens` and `postTokens` (the agent's estimate). Comes from `/compact` and `/clear`, which are ordinary messages |
 | `status` | `state` (`cancelled`, `interrupted`) |

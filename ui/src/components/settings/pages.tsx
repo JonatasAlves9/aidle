@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { workspaceLabel } from '../../api/workspaceLabel'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Trash2, Volume2 } from 'lucide-react'
 import { api } from '../../api/client'
+import { desktop } from '../../api/connection'
 import { useStore } from '../../state/ctx'
 import { notify, play } from '../../state/alerts'
 import { ACCENTS, glassAvailable } from '../../state/appearance'
@@ -10,6 +11,7 @@ import { sessionsOf, totalCost } from '../../state/derive'
 import { defaultEditor, useEditors } from '../../state/editors'
 import { EFFORTS, message, MODELS, MODES, modelLabel, money } from '../../state/format'
 import type { Sound } from '../../state/settings'
+import { describe } from '../../state/shortcut'
 import { useBranches } from '../../state/useBranches'
 import type { Repository as Repo } from '../../types'
 import { Row, Segmented, Select, TextArea, Toggle } from './parts'
@@ -46,6 +48,28 @@ function SoundRow({ title, desc, value, onChange }: { title: string; desc: strin
   )
 }
 
+/** A mesma preferência aparece em General e na tela do mascote. */
+export function NotificationRow({ children }: { children?: ReactNode }) {
+  const { s, set } = useSettings()
+  return (
+    <Row title="Agent notifications" desc="Get notified when an agent finishes working or needs you.">
+      <div className="srow-inline">
+        <Select
+          label="Agent notifications"
+          value={s.notificationMode}
+          onChange={(v) => set({ notificationMode: v })}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'needs-you', label: 'Only needs you' },
+            { value: 'off', label: 'Off' },
+          ]}
+        />
+        {children}
+      </div>
+    </Row>
+  )
+}
+
 export function General() {
   const { s, set, state } = useSettings()
   const editors = useEditors(state.connection)
@@ -75,18 +99,15 @@ export function General() {
           ]}
         />
       </Row>
-      <Row title="Agent notifications" desc="Get notified when an agent finishes working or needs you.">
-        <div className="srow-inline">
-          <Toggle label="Agent notifications" checked={s.notifications} onChange={(v) => set({ notifications: v })} />
-          <button
-            className="btn btn--sm btn--text"
-            disabled={!s.notifications}
-            onClick={() => notify('Aidle', 'Notifications are working.')}
-          >
-            Test
-          </button>
-        </div>
-      </Row>
+      <NotificationRow>
+        <button
+          className="btn btn--sm btn--text"
+          disabled={s.notificationMode === 'off'}
+          onClick={() => notify('Aidle', 'Notifications are working.')}
+        >
+          Test
+        </button>
+      </NotificationRow>
       <SoundRow
         title="Completion sound"
         desc="Plays when an agent finishes working."
@@ -177,6 +198,9 @@ export function Shortcuts() {
     ['Show or hide the right panel', ['⌥', '⌘', 'B']],
     ['Back', ['⌘', '[']],
     ['Forward', ['⌘', ']']],
+    ...(desktop && s.petShortcut
+      ? ([['Open the mascot’s mini chat (from any app)', [describe(s.petShortcut)]]] as [string, string[]][])
+      : []),
   ]
   return (
     <>

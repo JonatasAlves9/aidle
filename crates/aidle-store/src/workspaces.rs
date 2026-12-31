@@ -3,12 +3,12 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     NewWorkspace, PullRequestLink, Result, SessionState, Store, StoreError, Workspace,
-    WorkspaceFilter, WorkspaceStatus, new_id, now_ms, parse_col,
+    WorkspaceFilter, WorkspaceKind, WorkspaceStatus, new_id, now_ms, parse_col,
 };
 
 const SELECT: &str = "SELECT w.id, repository_id, name, branch, base_branch, path, status, \
      w.state, port_base, setup_step, failed_step, failure_reason, created_at, archived_at, \
-     p.number, p.url, p.state, section_id, title \
+     p.number, p.url, p.state, section_id, title, kind, parent_session_id \
      FROM workspaces w LEFT JOIN pull_request_links p ON p.id = \
      (SELECT MAX(id) FROM pull_request_links WHERE workspace_id = w.id AND NOT unlinked)";
 
@@ -23,6 +23,8 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Workspace> {
         status: parse_col(6, &r.get::<_, String>(6)?)?,
         section_id: r.get(17)?,
         title: r.get(18)?,
+        kind: parse_col(19, &r.get::<_, String>(19)?)?,
+        parent_session_id: r.get(20)?,
         state: parse_col(7, &r.get::<_, String>(7)?)?,
         port_base: r.get(8)?,
         setup_step: r.get(9)?,
@@ -69,11 +71,22 @@ fn update(
 impl Store {
     /// Cria o registro em `creating`, com nenhum passo concluído.
     pub fn create_workspace(&self, new: NewWorkspace) -> Result<Workspace> {
+        self.create_workspace_as(new, WorkspaceKind::Work, None)
+    }
+
+    /// Como [`create_workspace`](Self::create_workspace), com o tipo e a sessão que o pediu.
+    pub fn create_workspace_as(
+        &self,
+        new: NewWorkspace,
+        kind: WorkspaceKind,
+        parent_session_id: Option<&str>,
+    ) -> Result<Workspace> {
         let id = new_id();
         let conn = self.lock();
         conn.execute(
             "INSERT INTO workspaces (id, repository_id, name, branch, base_branch, path, \
-             port_base, title_pending, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             port_base, title_pending, created_at, kind, parent_session_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 id,
                 new.repository_id,
@@ -83,10 +96,24 @@ impl Store {
                 new.path,
                 new.port_base,
                 new.title_pending,
-                now_ms()
+                now_ms(),
+                kind.as_str(),
+                parent_session_id
             ],
         )?;
         fetch(&conn, &id)
+    }
+
+    /// O workspace do conductor em uso, se já foi criado.
+    pub fn conductor_workspace(&self) -> Result<Option<Workspace>> {
+        let conn = self.lock();
+        Ok(conn
+            .query_row(
+                &format!("{SELECT} WHERE kind = 'conductor' AND w.state <> 'archived'"),
+                [],
+                from_row,
+            )
+            .optional()?)
     }
 
     pub fn get_workspace(&self, id: &str) -> Result<Workspace> {

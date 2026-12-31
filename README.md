@@ -26,7 +26,8 @@ Aidle is a local orchestrator for [Claude Code](https://claude.com/claude-code).
 - **GitHub flow:** create, follow and merge pull requests through the `gh` CLI.
 - **Routines:** prompts that run on a schedule.
 - **Search and memory:** search every conversation (⌘K), and optionally start new ones with notes from earlier work in the same repository.
-- **Conductor:** an MCP server in the daemon lets an agent start and follow tasks in other workspaces.
+- **Conductor:** one built-in conversation that hands your requests to agents in other workspaces and reports when they finish or need you. The same tools are available to any agent through the daemon's [MCP server](docs/api.md#mcp-server).
+- **Mascot and characters:** a pixel-art character, imported or drawn by the conductor ([format](docs/characters.md)), that the desktop app can keep floating on screen with alerts and a mini chat. Verified on macOS only, and not over full-screen apps or with several monitors.
 
 | Overview | Permission request |
 |---|---|
@@ -100,6 +101,7 @@ Code comments, test names and daemon logs are in Portuguese; the interface and d
 - [Architecture](docs/architecture.md): components, processes and protocols
 - [Domain model](docs/domain-model.md): entities and SQLite schema
 - [Local API](docs/api.md)
+- [Characters](docs/characters.md): the mascot's format
 - [UI](docs/ui.md): what it does and design decisions
 - [Roadmap](docs/roadmap.md)
 - [Architecture decision records](docs/adr)

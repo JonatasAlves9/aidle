@@ -11,7 +11,7 @@ use aidle_git::{
 };
 use aidle_store::{
     NewRepository, NewWorkspace, Repository, RepositoryPatch, Workspace, WorkspaceFilter,
-    WorkspaceHistory, WorkspaceState, WorkspaceStatus, clean_named_scripts,
+    WorkspaceHistory, WorkspaceKind, WorkspaceState, WorkspaceStatus, clean_named_scripts,
 };
 
 use crate::bus::ServerEvent;
@@ -141,9 +141,25 @@ impl Core {
     /// Cria o registro (`creating`) e dispara o provisionamento em segundo plano. O progresso
     /// chega pelo bus (`WorkspaceUpdated`).
     pub async fn create_workspace(&self, req: NewWorkspaceRequest) -> Result<Workspace> {
+        self.create_workspace_as(req, WorkspaceKind::Work, None)
+            .await
+    }
+
+    /// Como [`create_workspace`](Self::create_workspace), com o tipo e a sessão que o pediu.
+    pub(crate) async fn create_workspace_as(
+        &self,
+        req: NewWorkspaceRequest,
+        kind: WorkspaceKind,
+        parent_session_id: Option<String>,
+    ) -> Result<Workspace> {
         let repo_id = req.repository_id.clone();
         let repo = self.db(move |s| s.get_repository(&repo_id)).await?;
         let repo_path = PathBuf::from(&repo.path);
+        if kind == WorkspaceKind::Work && self.is_conductor_repository(&repo_path) {
+            return Err(CoreError::Invalid(
+                "this repository is reserved for the conductor".into(),
+            ));
+        }
 
         let existing = {
             let id = repo.id.clone();
@@ -210,7 +226,9 @@ impl Core {
             port_base,
             title_pending,
         };
-        let ws = self.db(move |s| s.create_workspace(new)).await?;
+        let ws = self
+            .db(move |s| s.create_workspace_as(new, kind, parent_session_id.as_deref()))
+            .await?;
         self.bus.publish(ServerEvent::WorkspaceUpdated(ws.clone()));
         self.spawn_provision(ws.id.clone());
         Ok(ws)
@@ -248,8 +266,11 @@ impl Core {
         Ok(ws)
     }
 
+    /// Os repositórios do usuário. O do conductor é interno e não aparece.
     pub async fn list_repositories(&self) -> Result<Vec<Repository>> {
-        self.db(|s| s.list_repositories()).await
+        let mut repos = self.db(|s| s.list_repositories()).await?;
+        repos.retain(|r| !self.is_conductor_repository(Path::new(&r.path)));
+        Ok(repos)
     }
 
     pub async fn get_repository(&self, id: &str) -> Result<Repository> {
@@ -467,6 +488,11 @@ impl Core {
     /// a menos que `force`.
     pub async fn archive_workspace(&self, id: &str, force: bool) -> Result<ArchiveOutcome> {
         let ws = self.get_workspace(id).await?;
+        if ws.kind == WorkspaceKind::Conductor {
+            return Err(CoreError::Conflict(
+                "the conductor workspace cannot be archived".into(),
+            ));
+        }
         match ws.state {
             WorkspaceState::Archived => {
                 return Ok(ArchiveOutcome {

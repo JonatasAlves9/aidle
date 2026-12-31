@@ -2,6 +2,9 @@
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { RepoConfigDto } from './generated/RepoConfigDto'
+import type { CharacterDocument } from './generated/CharacterDocument'
+import type { CuriosityDto } from './generated/CuriosityDto'
+import type { CharacterSummaryDto } from './generated/CharacterSummaryDto'
 import type { SearchHitDto } from './generated/SearchHitDto'
 import type { SectionDto } from './generated/SectionDto'
 import type { CatalogDto } from './generated/CatalogDto'
@@ -14,6 +17,7 @@ import type { ContinueResponse } from './generated/ContinueResponse'
 import type { ArtifactDto } from './generated/ArtifactDto'
 import type { ExportedDto } from './generated/ExportedDto'
 import type { ChangeDto } from './generated/ChangeDto'
+import type { ConductorResponse } from './generated/ConductorResponse'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
 import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
 import type { EditorDto } from './generated/EditorDto'
@@ -92,11 +96,15 @@ const PAGE = 2000
 export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
+  conductor: () => request<ConductorResponse>('POST', '/conductor'),
 
   editors: () => request<EditorDto[]>('GET', '/editors'),
   openWorkspace: (ws: string, editor: string) => request<void>('POST', `/workspaces/${id(ws)}/open`, { editor }),
 
   finished: () => request<WorkspaceHistoryDto[]>('GET', '/history'),
+  /** Fatos do dia ("Neste dia" da Wikipedia), no idioma pedido. */
+  curiosities: (lang: string, month: number, day: number) =>
+    request<CuriosityDto[]>('GET', `/curiosities?lang=${encodeURIComponent(lang)}&month=${month}&day=${day}`),
   search: (q: string) => request<SearchHitDto[]>('GET', `/search?q=${encodeURIComponent(q)}`),
 
   addRepository: (path: string) => request<RepositoryDto>('POST', '/repositories', { path }),
@@ -190,6 +198,16 @@ export const pulls = {
   status: (workspace: string) => request<PullRequestStatusDto>('GET', `${ws(workspace)}/pr`),
   merge: (workspace: string, body: MergeBody) =>
     request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr/merge`, body),
+}
+
+export const characters = {
+  list: () => request<CharacterSummaryDto[]>('GET', '/characters'),
+  get: (character: string) => request<CharacterDocument>('GET', `/characters/${id(character)}`),
+  /** O arquivo vai como está: quem valida é o daemon. */
+  put: (character: string, file: Blob) => request<void>('PUT', `/characters/${id(character)}`, file),
+  remove: (character: string) => request<void>('DELETE', `/characters/${id(character)}`),
+  setActive: (character: string) => request<void>('PUT', '/characters/active', { id: character }),
+  export: (character: string) => request<ExportedDto>('POST', `/characters/${id(character)}/export`),
 }
 
 export const routines = {

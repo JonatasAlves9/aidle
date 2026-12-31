@@ -55,6 +55,13 @@ pub struct StartOpts {
     pub system_prompt: Option<String>,
     /// Ferramentas que não precisam de permissão (`Bash(gh pr list:*)`).
     pub allowed_tools: Vec<String>,
+    /// Ferramentas negadas, em qualquer modo de permissão.
+    pub disallowed_tools: Vec<String>,
+    /// Configuração de servidores MCP (JSON). Com ela, só esses servidores são carregados.
+    /// Vai para a linha de comando: segredo entra como `${VAR}`, com o valor em `env`.
+    pub mcp_config: Option<String>,
+    /// Variáveis a mais no ambiente do agente.
+    pub env: Vec<(String, String)>,
     /// Pasta para rodar sob um supervisor, que sobrevive ao daemon. Só vale se o adapter
     /// tiver um.
     pub spool: Option<PathBuf>,

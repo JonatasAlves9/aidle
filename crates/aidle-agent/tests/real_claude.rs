@@ -32,6 +32,9 @@ fn opts(cwd: &std::path::Path, resume: Option<String>) -> StartOpts {
         partial_messages: true,
         system_prompt: None,
         allowed_tools: vec![],
+        disallowed_tools: vec![],
+        mcp_config: None,
+        env: vec![],
         spool: None,
     }
 }

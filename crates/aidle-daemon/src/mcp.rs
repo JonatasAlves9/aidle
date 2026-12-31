@@ -7,17 +7,28 @@
 //! `tools/call`; o resto é recusado.
 //!
 //! Limites de propósito:
-//! - Quem chama tem o token do daemon, como qualquer cliente da API.
+//! - Quem chama tem o token do daemon, como qualquer cliente da API, ou o token restrito da
+//!   sessão do conductor, que só abre esta rota. O daemon sabe assim quem está chamando.
 //! - O maestro **não** pode usar o modo `auto`: as sessões que ele cria continuam pedindo
 //!   permissão a você, na tela, como as outras.
+//! - A uma sessão que você pôs em automático, ele só manda mensagem com o seu sim, num cartão
+//!   (ver `crate::approvals`).
 //! - Há um teto de agentes trabalhando ao mesmo tempo, contra um agente que cria agentes
 //!   sem parar.
 
 use std::time::{Duration, Instant};
 
-use aidle_store::{EventType, PermissionMode, Session, SessionState, Workspace, WorkspaceFilter};
+use aidle_store::{
+    EventType, PermissionMode, Session, SessionState, Workspace, WorkspaceFilter, WorkspaceKind,
+    WorkspaceState,
+};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
+use crate::characters::format::{CharacterDocument, MAX_BYTES, STATES, parse};
+use crate::characters::preview::{self, DEFAULT_SCALE, MAX_SCALE};
+use crate::conductor::TASKS_DIR;
 use crate::core::Core;
 use crate::error::CoreError;
 use crate::sessions::NewSessionRequest;
@@ -31,7 +42,7 @@ const SUPPORTED: [&str; 3] = [LATEST, "2025-03-26", "2024-11-05"];
 pub const MAX_WORKING: usize = 8;
 const WORKSPACE_TIMEOUT: Duration = Duration::from_secs(120);
 const DEFAULT_WAIT: u64 = 120;
-const MAX_WAIT: u64 = 600;
+pub(crate) const MAX_WAIT: u64 = 600;
 const POLL: Duration = Duration::from_millis(500);
 const MAX_PAGE: usize = 50;
 const MAX_TEXT: usize = 20_000;
@@ -50,10 +61,23 @@ impl From<CoreError> for Failure {
     }
 }
 
+/// O que uma ferramenta devolve: um valor, escrito como texto, e às vezes uma imagem PNG.
+struct Output {
+    value: Value,
+    png: Option<Vec<u8>>,
+}
+
+impl From<Value> for Output {
+    fn from(value: Value) -> Self {
+        Output { value, png: None }
+    }
+}
+
 type Done = std::result::Result<Value, Failure>;
 
 /// Responde a uma mensagem JSON-RPC. `None` quando era uma notificação (não tem resposta).
-pub async fn handle(core: &Core, msg: Value) -> Option<Value> {
+/// `caller` é a sessão do conductor, quando a chamada veio com o token restrito dela.
+pub async fn handle(core: &Core, msg: Value, caller: Option<&str>) -> Option<Value> {
     let id = msg.get("id").cloned();
     let Some(method) = msg.get("method").and_then(Value::as_str) else {
         return id.map(|id| error(id, -32600, "invalid request: no method"));
@@ -83,9 +107,15 @@ pub async fn handle(core: &Core, msg: Value) -> Option<Value> {
             let id = id?;
             let name = msg["params"]["name"].as_str().unwrap_or_default();
             let args = msg["params"].get("arguments").cloned().unwrap_or(json!({}));
-            Some(match call(core, name, &args).await {
-                Ok(value) => {
-                    json!({"jsonrpc": "2.0", "id": id, "result": text_result(&value, false)})
+            Some(match call(core, name, &args, caller).await {
+                Ok(out) => {
+                    let mut result = text_result(&out.value, false);
+                    if let (Some(png), Some(content)) = (out.png, result["content"].as_array_mut())
+                    {
+                        content.push(json!({"type": "image", "data": STANDARD.encode(png),
+                            "mimeType": "image/png"}));
+                    }
+                    json!({"jsonrpc": "2.0", "id": id, "result": result})
                 }
                 Err(Failure::Tool(message)) => {
                     json!({"jsonrpc": "2.0", "id": id, "result": text_result(&json!(message), true)})
@@ -115,7 +145,20 @@ const INSTRUCTIONS: &str = "Aidle runs coding agents in parallel, each in its ow
 Use start_task to hand a job to a new agent, wait_for_sessions to wait for it, then \
 read_messages or get_session to see what it did. Agents you start ask the user for permission \
 like any other, so a session may stop in `waiting_for_user`: tell the user instead of waiting \
-for it.";
+for it. The conductor is woken with a `[task update]` message and does not need to wait. \
+Use stop_session to interrupt an agent and archive_workspace once its work is kept. \
+The *_character tools draw the pixel-art mascot of the app.";
+
+/// O argumento `document` das ferramentas de personagem.
+fn document_schema() -> Value {
+    json!({"type": "object", "description": format!(
+        "A whole character: {{\"format\": \"aidle.character/1\", \"id\": a-z 0-9 - (up to 40), \
+         \"name\", \"size\": [width, height] (16 to 32), \"palette\": {{one ASCII character: \
+         \"#rrggbb\"}} (up to 24; \".\" is transparent), \"states\": {{state: {{\"fps\": 1 to 12, \
+         \"loop\": optional, \"frames\": [1 to 12 frames, each a list of `height` strings of \
+         `width` characters]}}}}}}. States: {}; idle is required. Up to {} KB.",
+        STATES.join(", "), MAX_BYTES / 1024)})
+}
 
 fn tools() -> Vec<Value> {
     let id = json!({"type": "string"});
@@ -130,8 +173,9 @@ fn tools() -> Vec<Value> {
             "description": "Create a workspace (worktree and branch) in a repository, open a session \
                 in it and send it the prompt. Returns at once; use wait_for_sessions to wait. The agent \
                 works in its own worktree and asks the user for permission as usual.",
-            "inputSchema": {"type": "object", "required": ["repositoryId", "prompt"], "properties": {
-                "repositoryId": id,
+            "inputSchema": {"type": "object", "required": ["prompt"], "properties": {
+                "repositoryId": {"type": "string", "description": "Omit it for work that belongs to no \
+                    repository: it runs in an empty scratch repository."},
                 "prompt": {"type": "string", "description": "What the agent should do. It cannot see this conversation, so be complete."},
                 "name": {"type": "string", "description": "Folder and branch name; generated if absent."},
                 "baseBranch": {"type": "string", "description": "Defaults to the repository's base branch."},
@@ -140,7 +184,9 @@ fn tools() -> Vec<Value> {
                 "permissionMode": {"type": "string", "enum": ["ask", "plan", "accept-edits"],
                     "description": "Defaults to ask. Automatic mode is not available here."}}}}),
         json!({"name": "send_message",
-            "description": "Send a follow-up to a session that is not working. Fails while it is.",
+            "description": "Send a follow-up to a session that is not working. Fails while it is. \
+                If the session runs in automatic permission mode, the conductor's message is first \
+                shown to the user, and the call waits for them to approve it.",
             "inputSchema": {"type": "object", "required": ["sessionId", "text"], "properties": {
                 "sessionId": id, "text": {"type": "string"}}}}),
         json!({"name": "get_session",
@@ -160,20 +206,70 @@ fn tools() -> Vec<Value> {
                 "sessionIds": {"type": "array", "items": id, "minItems": 1, "maxItems": MAX_WORKING},
                 "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": MAX_WAIT,
                     "description": format!("Defaults to {DEFAULT_WAIT}.")}}}}),
+        json!({"name": "stop_session",
+            "description": "Interrupt the turn a session is working on. The conversation stays and \
+                can be continued with send_message.",
+            "inputSchema": {"type": "object", "required": ["sessionId"], "properties": {"sessionId": id}}}),
+        json!({"name": "archive_workspace",
+            "description": "Remove a workspace's worktree and close its sessions; the branch stays. \
+                Refused while a session is working or with uncommitted changes. Ask the user first.",
+            "inputSchema": {"type": "object", "required": ["workspaceId"], "properties": {"workspaceId": id}}}),
+        json!({"name": "list_characters",
+            "description": "The mascot characters: the built-in ones and the user's, with size and \
+                which one is active.",
+            "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "get_character",
+            "description": "The whole document of a character, to study it or to start a new one \
+                from it (give the copy another id).",
+            "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": id}}}),
+        json!({"name": "save_character",
+            "description": "Validate a character and store it as one of the user's, replacing the \
+                one with the same id. Built-in ids are refused. It does not make it the active one. \
+                A mistake is reported with its state, frame, row and column.",
+            "inputSchema": {"type": "object", "required": ["document"], "properties": {
+                "document": document_schema()}}}),
+        json!({"name": "preview_character",
+            "description": "See a character: returns a PNG sprite sheet with one labeled row per \
+                state and one column per frame, on a gray checkerboard where it is transparent. \
+                Give either the id of a stored character or a document that need not be saved.",
+            "inputSchema": {"type": "object", "properties": {
+                "id": id,
+                "document": document_schema(),
+                "states": {"type": "array", "items": {"type": "string", "enum": STATES},
+                    "description": "Only these rows; all the drawn ones by default."},
+                "scale": {"type": "integer", "minimum": 1, "maximum": MAX_SCALE,
+                    "description": format!("Screen pixels per art pixel, {DEFAULT_SCALE} by \
+                        default; lowered if the image would be too big.")}}}}),
+        json!({"name": "set_active_character",
+            "description": "Make a character the one the app shows. Only when the user asks for it.",
+            "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": id}}}),
     ]
 }
 
-async fn call(core: &Core, name: &str, args: &Value) -> Done {
-    match name {
+async fn call(
+    core: &Core,
+    name: &str,
+    args: &Value,
+    caller: Option<&str>,
+) -> std::result::Result<Output, Failure> {
+    let value = match name {
+        "preview_character" => return preview_character(core, args).await,
         "list_repositories" => list_repositories(core).await,
         "list_workspaces" => list_workspaces(core, args).await,
-        "start_task" => start_task(core, args).await,
-        "send_message" => send_message(core, args).await,
+        "start_task" => start_task(core, args, caller).await,
+        "send_message" => send_message(core, args, caller).await,
         "get_session" => get_session(core, args).await,
         "read_messages" => read_messages(core, args).await,
         "wait_for_sessions" => wait_for_sessions(core, args).await,
+        "stop_session" => stop_session(core, args).await,
+        "archive_workspace" => archive_workspace(core, args).await,
+        "list_characters" => list_characters(core).await,
+        "get_character" => get_character(core, args).await,
+        "save_character" => save_character(core, args).await,
+        "set_active_character" => set_active_character(core, args).await,
         other => Err(Failure::Invalid(format!("unknown tool: {other}"))),
-    }
+    };
+    value.map(Output::from)
 }
 
 // ── argumentos ──────────────────────────────────────────────────────────────────────────
@@ -241,25 +337,31 @@ async fn list_workspaces(core: &Core, args: &Value) -> Done {
     Ok(json!(
         workspaces
             .iter()
+            .filter(|w| w.kind == WorkspaceKind::Work)
             .map(|w| workspace_json(w, &sessions))
             .collect::<Vec<_>>()
     ))
 }
 
 fn ensure_room(core: &Core) -> std::result::Result<(), Failure> {
+    room(core).map_err(Failure::Tool)
+}
+
+/// Há lugar para mais um agente trabalhando?
+pub(crate) fn room(core: &Core) -> std::result::Result<(), String> {
     let working = core.working_sessions();
     if working >= MAX_WORKING {
-        return Err(Failure::Tool(format!(
+        return Err(format!(
             "{working} agents are working already (the limit is {MAX_WORKING}). \
              Wait for some to finish with wait_for_sessions."
-        )));
+        ));
     }
     Ok(())
 }
 
 /// Espera o worktree ficar pronto (ou falhar).
 async fn until_ready(core: &Core, id: &str) -> std::result::Result<Workspace, Failure> {
-    use aidle_store::WorkspaceState::{Failed, Ready};
+    use WorkspaceState::{Failed, Ready};
     let started = Instant::now();
     loop {
         let w = core.get_workspace(id).await?;
@@ -299,19 +401,23 @@ fn permission_mode(args: &Value) -> std::result::Result<PermissionMode, Failure>
     }
 }
 
-async fn start_task(core: &Core, args: &Value) -> Done {
-    let repository_id = text(args, "repositoryId")?;
+async fn start_task(core: &Core, args: &Value, caller: Option<&str>) -> Done {
     let prompt = text(args, "prompt")?;
     let mode = permission_mode(args)?;
     ensure_room(core)?;
+    let repository_id = match opt(args, "repositoryId") {
+        Some(id) => id.to_string(),
+        None => core.scratch_repository(TASKS_DIR).await?.id,
+    };
 
+    let request = NewWorkspaceRequest {
+        repository_id,
+        name: opt(args, "name").map(String::from),
+        base_branch: opt(args, "baseBranch").map(String::from),
+        branch: None,
+    };
     let created = core
-        .create_workspace(NewWorkspaceRequest {
-            repository_id: repository_id.into(),
-            name: opt(args, "name").map(String::from),
-            base_branch: opt(args, "baseBranch").map(String::from),
-            branch: None,
-        })
+        .create_workspace_as(request, WorkspaceKind::Work, caller.map(String::from))
         .await?;
     let ws = until_ready(core, &created.id).await?;
     let session = core
@@ -330,12 +436,74 @@ async fn start_task(core: &Core, args: &Value) -> Done {
     }))
 }
 
-async fn send_message(core: &Core, args: &Value) -> Done {
+async fn send_message(core: &Core, args: &Value, caller: Option<&str>) -> Done {
     let id = text(args, "sessionId")?;
     let message = text(args, "text")?;
+    // O conductor chama sem pedir permissão: a uma sessão automática, só com o seu sim.
+    if let Some(conductor) = caller {
+        let target = core.get_session(id).await?;
+        if target.permission_mode == PermissionMode::Auto {
+            return send_with_approval(core, conductor, &target, message).await;
+        }
+    }
     ensure_room(core)?;
     core.send_message(id, message).await?;
     Ok(json!({"sessionId": id, "state": "working"}))
+}
+
+/// Não adianta perguntar o que não vai dar para enviar. O limite de agentes fica para a hora do
+/// envio: até você responder, muda.
+async fn send_with_approval(core: &Core, conductor: &str, target: &Session, message: &str) -> Done {
+    if target.state == SessionState::Archived {
+        return Err(Failure::Tool("the session is archived".into()));
+    }
+    if core.is_working(&target.id) {
+        return Err(Failure::Tool(crate::sessions::BUSY.into()));
+    }
+    let workspace = core.get_workspace(&target.workspace_id).await?;
+    if workspace.state != WorkspaceState::Ready {
+        return Err(Failure::Tool("the workspace is not ready".into()));
+    }
+    if let Some(c) = crate::approvals::hidden_character(message) {
+        return Err(Failure::Tool(format!(
+            "the text has a character the user would not see (U+{:04X}); remove it and send again",
+            u32::from(c)
+        )));
+    }
+    core.ask_to_send(conductor, target, &workspace, message)
+        .await
+        .map_err(|why| Failure::Tool(format!("the message was not sent: {why}")))?;
+    Ok(json!({"sessionId": target.id, "state": "working", "approvedByUser": true}))
+}
+
+async fn stop_session(core: &Core, args: &Value) -> Done {
+    let id = text(args, "sessionId")?;
+    let session = core.get_session(id).await?;
+    if core.get_workspace(&session.workspace_id).await?.kind == WorkspaceKind::Conductor {
+        return Err(Failure::Tool(
+            "the conductor's own session cannot be stopped from here".into(),
+        ));
+    }
+    core.cancel_session(id).await?;
+    let state = core.get_session(id).await?.state;
+    Ok(json!({"sessionId": id, "state": state}))
+}
+
+/// Sem `force`: descartar trabalho não commitado é coisa para você, na tela.
+async fn archive_workspace(core: &Core, args: &Value) -> Done {
+    let id = text(args, "workspaceId")?;
+    if core
+        .list_sessions(id)
+        .await?
+        .iter()
+        .any(|s| core.is_working(&s.id))
+    {
+        return Err(Failure::Tool(
+            "a session of this workspace is still working; use stop_session first".into(),
+        ));
+    }
+    let done = core.archive_workspace(id, false).await?;
+    Ok(json!({"workspaceId": id, "state": done.workspace.state, "warning": done.warning}))
 }
 
 /// Estado de uma sessão para o maestro.
@@ -436,4 +604,127 @@ async fn wait_for_sessions(core: &Core, args: &Value) -> Done {
         });
     }
     Ok(json!({"timedOut": timed_out, "sessions": sessions}))
+}
+
+// ── personagens ─────────────────────────────────────────────────────────────────────────
+
+async fn list_characters(core: &Core) -> Done {
+    let list = core.list_characters().await?;
+    Ok(json!(
+        list.iter()
+            .map(|c| json!({"id": c.id, "name": c.name, "size": c.size,
+                "builtin": c.builtin, "active": c.active}))
+            .collect::<Vec<_>>()
+    ))
+}
+
+/// O texto do arquivo, como foi gravado.
+async fn get_character(core: &Core, args: &Value) -> Done {
+    Ok(Value::String(core.get_character(text(args, "id")?).await?))
+}
+
+/// O `document` dos argumentos, validado, com os bytes a gravar. Alguns modelos mandam o
+/// objeto como texto: vale também.
+fn document(args: &Value) -> std::result::Result<(CharacterDocument, Vec<u8>), Failure> {
+    let bytes = match args.get("document") {
+        Some(Value::String(s)) => s.clone().into_bytes(),
+        Some(v @ Value::Object(_)) => {
+            // indentado para quem abrir o arquivo, a menos que isso estoure o limite
+            let pretty = serde_json::to_vec_pretty(v).unwrap_or_default();
+            if pretty.len() <= MAX_BYTES {
+                pretty
+            } else {
+                v.to_string().into_bytes()
+            }
+        }
+        _ => return Err(Failure::Invalid("`document` must be an object".into())),
+    };
+    let doc = parse(&bytes).map_err(Failure::Tool)?;
+    Ok((doc, bytes))
+}
+
+async fn save_character(core: &Core, args: &Value) -> Done {
+    let (doc, bytes) = document(args)?;
+    let created = core.save_character(&doc.id, bytes).await?;
+    let drawn = preview::drawn_states(&doc);
+    // `talking` é opcional: o resto é o que o mascote usa no dia a dia
+    let missing: Vec<_> = STATES
+        .into_iter()
+        .filter(|s| *s != "talking" && !drawn.contains(s))
+        .collect();
+    Ok(
+        json!({"id": doc.id, "name": doc.name, "size": doc.size, "states": drawn,
+        "missingStates": missing, "replaced": !created}),
+    )
+}
+
+async fn preview_character(core: &Core, args: &Value) -> std::result::Result<Output, Failure> {
+    let doc = match (opt(args, "id"), args.get("document")) {
+        (Some(id), None | Some(Value::Null)) => {
+            let source = core.get_character(id).await?;
+            parse(source.as_bytes()).map_err(Failure::Tool)?
+        }
+        (None, Some(_)) => document(args)?.0,
+        _ => {
+            return Err(Failure::Invalid(
+                "give exactly one of `id` or `document`".into(),
+            ));
+        }
+    };
+    let scale = number(args, "scale")?.map(|s| s.min(u64::from(MAX_SCALE)) as u32);
+
+    let drawn = preview::drawn_states(&doc);
+    let mut rows = drawn.clone();
+    let mut missing = vec![];
+    if let Some(asked) = args.get("states").filter(|v| !v.is_null()) {
+        let asked: Option<Vec<&str>> = asked
+            .as_array()
+            .and_then(|a| a.iter().map(Value::as_str).collect());
+        let asked = asked
+            .filter(|a| !a.is_empty() && a.iter().all(|s| STATES.contains(s)))
+            .ok_or_else(|| {
+                Failure::Invalid(format!("`states` takes some of: {}", STATES.join(", ")))
+            })?;
+        rows.retain(|s| asked.contains(s));
+        missing = asked.into_iter().filter(|s| !drawn.contains(s)).collect();
+        if rows.is_empty() {
+            return Err(Failure::Tool(format!(
+                "this character does not draw {}; it has: {}",
+                missing.join(", "),
+                drawn.join(", ")
+            )));
+        }
+    }
+
+    let summary: Vec<_> = rows
+        .iter()
+        .map(|name| {
+            let a = &doc.states[*name];
+            json!({"state": name, "frames": a.frames.len(), "fps": a.fps,
+                "loop": a.looped.unwrap_or(true)})
+        })
+        .collect();
+    let (doc, drawing) = tokio::task::spawn_blocking(move || {
+        let drawing = preview::render(&doc, &rows, scale);
+        (doc, drawing)
+    })
+    .await
+    .map_err(|e| Failure::Tool(e.to_string()))?;
+    let drawing = drawing.map_err(Failure::Tool)?;
+    let mut value = json!({"id": doc.id, "name": doc.name, "size": doc.size,
+        "colors": doc.palette.len(), "rows": summary,
+        "image": {"width": drawing.width, "height": drawing.height, "scale": drawing.scale}});
+    if !missing.is_empty() {
+        value["notDrawn"] = json!(missing);
+    }
+    Ok(Output {
+        value,
+        png: Some(drawing.png),
+    })
+}
+
+async fn set_active_character(core: &Core, args: &Value) -> Done {
+    let id = text(args, "id")?;
+    core.set_active_character(id).await?;
+    Ok(json!({"id": id, "active": true}))
 }

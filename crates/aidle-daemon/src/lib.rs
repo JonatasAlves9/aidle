@@ -3,11 +3,15 @@
 //! Núcleo do daemon do Aidle: orquestra store, git e agentes, e expõe a API local.
 
 mod api;
+mod approvals;
 mod attachments;
 mod bus;
 mod catalog;
+mod characters;
+mod conductor;
 mod config;
 mod core;
+mod curiosities;
 mod editors;
 mod error;
 mod files;
@@ -19,6 +23,7 @@ mod repo_config;
 mod routines;
 mod sections;
 mod sessions;
+mod task_updates;
 mod terminals;
 mod workspaces;
 
@@ -27,6 +32,9 @@ pub use aidle_host::MergeMethod;
 pub use api::{Health, load_or_create_token, router};
 pub use attachments::AttachmentDto;
 pub use bus::{Bus, ServerEvent};
+pub use characters::CharacterSummary;
+pub use characters::format::{CharacterAnimation, CharacterDocument};
+pub use conductor::Conductor;
 pub use config::Config;
 pub use core::Core;
 pub use editors::{EditorDto, OpenWorkspaceBody};

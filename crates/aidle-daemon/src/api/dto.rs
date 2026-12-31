@@ -4,13 +4,14 @@
 //! `ui/src/api/generated/` (ts-rs): ao mudar algo aqui, rode `cargo test` e versione o resultado.
 
 use crate::catalog::LimitsDto;
+use crate::characters::CharacterSummary;
 use crate::repo_config::RepoConfig;
 use std::collections::BTreeMap;
 
 use aidle_store::{
     EventType, NamedScript, PermissionMode, PullRequestLink, Repository, Routine, RoutineMode,
     RoutineRun, SearchHit, Section, Session, SessionEvent, SessionMetrics, SessionState, Workspace,
-    WorkspaceHistory, WorkspaceState, WorkspaceStatus,
+    WorkspaceHistory, WorkspaceKind, WorkspaceState, WorkspaceStatus,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -300,6 +301,11 @@ impl From<WorkspaceHistory> for WorkspaceHistoryDto {
 pub struct WorkspaceDto {
     pub id: String,
     pub repository_id: String,
+    /// `conductor` é a conversa geral que delega: fica fora das listas de trabalho.
+    #[ts(type = "\"work\" | \"conductor\"")]
+    pub kind: WorkspaceKind,
+    /// A sessão do conductor que abriu este workspace; `null` se foi você.
+    pub parent_session_id: Option<String>,
     pub name: String,
     /// Rótulo para mostrar no lugar do `name`; vem da primeira mensagem de um workspace sem nome.
     pub title: Option<String>,
@@ -324,6 +330,8 @@ impl From<Workspace> for WorkspaceDto {
         Self {
             id: w.id,
             repository_id: w.repository_id,
+            kind: w.kind,
+            parent_session_id: w.parent_session_id,
             name: w.name,
             title: w.title,
             branch: w.branch,
@@ -344,6 +352,17 @@ impl From<Workspace> for WorkspaceDto {
             archived_at: w.archived_at,
         }
     }
+}
+
+/// `POST /conductor`: o workspace e a conversa única do conductor.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ConductorResponse {
+    /// Como o conductor se apresenta; a UI não conhece o nome de outro jeito.
+    pub name: String,
+    pub workspace: WorkspaceDto,
+    pub session: SessionDto,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -501,6 +520,38 @@ pub enum ServerMessage {
     RoutinesChanged,
     #[serde(rename = "sections.changed")]
     SectionsChanged { sections: Vec<SectionDto> },
+    #[serde(rename = "characters.changed")]
+    CharactersChanged,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct CharacterSummaryDto {
+    pub id: String,
+    pub name: String,
+    /// `[largura, altura]` em pixels.
+    pub size: [u32; 2],
+    pub builtin: bool,
+    pub active: bool,
+}
+
+impl From<CharacterSummary> for CharacterSummaryDto {
+    fn from(c: CharacterSummary) -> Self {
+        Self {
+            id: c.id,
+            name: c.name,
+            size: c.size,
+            builtin: c.builtin,
+            active: c.active,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ActiveCharacterBody {
+    pub id: String,
 }
 
 // ── pedidos ─────────────────────────────────────────────────────────────────────────────

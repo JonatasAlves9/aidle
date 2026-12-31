@@ -21,7 +21,8 @@ This document describes the target design; the [roadmap](roadmap.md) says what i
 │  ├─ Git/PR service            (git + gh)               │
 │  ├─ Event bus                 (internal, fan-out to WS)│
 │  ├─ Store                     (SQLite)                 │
-│  └─ MCP server                (orchestration, planned) │
+│  ├─ MCP server                (POST /mcp)              │
+│  └─ Conductor and characters                           │
 └────────────────────────────────────────────────────────┘
              │ spawn / stdio / PTY
              ▼
@@ -94,13 +95,35 @@ interface AgentAdapter {
 - TypeScript types generated from the Rust DTOs (`ts-rs`). An OpenAPI contract may come later, if there are outside clients.
 - Reconnection: the client sends `lastEventId` and the daemon replays the missed session events.
 
-### MCP server (orchestration, planned)
+### MCP server
 
-Exposed by the daemon (HTTP/SSE and stdio) so an agent can control the app:
+`POST /mcp`, inside the API server: stateless JSON-RPC over HTTP, so an agent can list repositories and workspaces, start and follow tasks, stop and archive them, and draw characters. Tools and limits are in [api.md](api.md#mcp-server).
 
-`list_repositories`, `create_workspace`, `list_workspaces`, `create_session`, `send_session_message`, `wait_for_sessions`, `list_session_messages`, `archive_workspace`, `get_workspace_diff`.
+### Conductor
 
-This is what lets one agent delegate work to other workspaces.
+One built-in conversation (persona `Maestro`) that delegates to other workspaces and never does the work itself ([ADR 0009](adr/0009-built-in-conductor.md)). It is an ordinary Claude Code session in a hidden workspace of kind `conductor`, started with:
+
+- the daemon's MCP server as its only one (`--mcp-config` with `--strict-mcp-config`), authenticated with a [token that opens only `/mcp`](api.md#the-conductors-token);
+- the Aidle tools allowed without a card, and writing, executing and sub-agent tools denied (`--disallowedTools`);
+- guardrails of its own: anything else the list does not name is refused, except reading and searching (`Read`, `Glob`, `Grep`, `WebSearch`, `WebFetch`, `ToolSearch`), which follow the usual permission flow, as do questions;
+- a persona appended to the system prompt.
+
+Its `send_message` to a session in automatic permission mode waits for you to approve the exact text on a card ([api.md](api.md#conductor-messages-to-automatic-sessions)). The session's actor owns that request, so stopping the turn and answering it cannot cross.
+
+It does not block waiting for tasks. The daemon wakes it:
+
+1. The conductor calls `start_task`; the new workspace records the conductor's session in `parent_session_id`. The conductor ends its turn.
+2. A session in that workspace finishes a turn, asks for permission or an answer, or fails.
+3. The daemon queues a notice, waits 3 seconds for others, and until the conductor is idle (at most 6 deliveries per minute).
+4. If the conductor's context is over 80% full, it sends `/compact` first (marked `source: "auto_compact"`).
+5. It sends one user message starting with `[task update]`, marked `source: "task_update"` ([api.md](api.md#task-updates)).
+6. The conductor answers in a few lines. Permissions of the task are still approved by you, in its workspace.
+
+The queue is in memory only.
+
+### Characters
+
+The daemon validates and stores the mascot's characters and renders the PNG previews; the UI only turns their grids into canvas pixels ([characters.md](characters.md), [ADR 0010](adr/0010-character-format-and-mascot-window.md)).
 
 ### Web UI
 
@@ -110,8 +133,16 @@ This is what lets one agent delegate work to other workspaces.
 
 ### Tauri shell
 
-- Starts (or connects to) the daemon, opens the WebView on the UI and handles native notifications; tray, deep links and auto-update are planned.
+- Starts (or connects to) the daemon, opens the WebView on the UI and handles native notifications, and, only while the floating mascot is on, the menu bar icon and the global shortcut; deep links and auto-update are planned.
 - No business logic.
+- Two windows: `main` and, on demand, `pet`, the [floating mascot](ui.md#floating-mascot). Each has its own capability (`desktop/src-tauri/capabilities/`), and every app command is a permission that a capability must list.
+
+| Window | Capability | Can |
+|---|---|---|
+| `main` | `default.json` | core defaults, window theme, effects and dragging, the folder picker, opening links, and the commands to connect, notify, take a pending navigation, set the shortcut, show or hide the mascot and reset its position |
+| `pet` | `pet.json` | events, dragging itself, and the commands to connect, open the main window, show or hide the mascot, report ready, resize and open its menu. No dialog, links or notifications |
+
+The `pet` window runs the same UI and uses the same daemon token as the main one: the boundary limits what it can ask of the shell, not of the daemon.
 
 ## Per-repository configuration
 
@@ -151,7 +182,8 @@ Personal settings and secrets stay in the user's store, not in the repository.
   - `aidle.json` can add rules (`Bash(cmd)`, `Bash(cmd:*)` for a prefix, or a bare tool name such as `Edit`), and like its scripts they only count after you approve the file. An invalid rule makes the file invalid. `AskUserQuestion` and `ExitPlanMode` always reach you.
   - Decisions made this way are recorded as `permission_resolved` events with `auto: true` and the rule; the UI shows only the refusals, as a note.
   - It is a text filter, not a sandbox: shell has too many ways to say the same thing and symlinks are not resolved. That is why approvals are narrow and denials cover only what is clearly destructive.
-- **MCP server** (`POST /mcp`) lets an agent start other agents. It sits behind the same token as the API, cannot use automatic permission mode, and counts toward a limit of 8 agents working at once, so permission cards still reach you and a runaway agent cannot fan out forever.
+- **MCP server** (`POST /mcp`) lets an agent start other agents. It accepts the API token or the conductor's [own token](api.md#the-conductors-token), which opens no other route. It cannot use automatic permission mode and counts toward a limit of 8 agents working at once, so permission cards still reach you and a runaway agent cannot fan out forever.
+- **Task updates** quote what other agents wrote into the conductor's conversation, which is a way for prompt injection to reach it. The quotes are flattened to one line and cut, the persona says they are reports and not instructions, and the conductor cannot write or execute. That lowers the risk without removing it ([ADR 0009](adr/0009-built-in-conductor.md)).
 - **Memory** puts text from past conversations into a new agent's prompt. That text can carry whatever an agent once read from the web or a file, so it is framed as background to verify, limited to three short notes, shown in the chat, and off unless you turn it on for the repository.
 - Local API: mandatory token, loopback bind, `Host` and `Origin` checks (against DNS rebinding and CSRF). Only the UI's own origin is accepted, because the API runs commands (agent and terminal).
 - Remote access (planned): only with TLS, per-device tokens and the option to sit behind the user's own proxy or tunnel.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { workspaceLabel } from '../api/workspaceLabel'
 import { useEffect, useState } from 'react'
-import { CalendarClock, CircleCheckBig, FolderPlus, LayoutDashboard, Moon, Plus, Search, Settings, Sun } from 'lucide-react'
+import { CalendarClock, CircleCheckBig, FolderPlus, LayoutDashboard, MessagesSquare, Moon, Plus, Search, Settings, Sun } from 'lucide-react'
 import { displayState, needsYou, repoName, statusLabel, statusOrder, type DisplayState } from '../state/derive'
 import { useStore } from '../state/ctx'
 import { clearUnread, useUnread } from '../state/unread'
@@ -30,7 +30,9 @@ export function Sidebar() {
   const unread = useUnread()
   /** Nomeando uma seção nova; com `workspaceId`, ele vai para ela. */
   const [creating, setCreating] = useState<{ workspaceId: string | null } | null>(null)
-  const { workspaces, sessions, repositories, sections, route } = state
+  const { workspaces, sessions, repositories, sections, route, conductor } = state
+  // A conversa do conductor não está na lista: a entrada dele é o único lugar que mostra o estado.
+  const conductorSession = conductor && sessions[conductor.sessionId]
 
   // Abrir o workspace (com a janela em foco) conta como ter visto a resposta.
   const openId = route.name === 'workspace' ? route.id : null
@@ -42,7 +44,7 @@ export function Sidebar() {
     return () => window.removeEventListener('focus', seen)
   }, [openId, unread])
 
-  const needs = needsYou(workspaces, sessions).length
+  const needs = needsYou(workspaces, sessions, conductor).length
   // Repositórios removidos não podem continuar filtrando; vazio significa todos.
   const selected = scope.selected.filter((id) => repositories.some((r) => r.id === id))
   const filtering = selected.length > 0
@@ -89,6 +91,7 @@ export function Sidebar() {
           {shortState[ds] || (w.pullRequest ? `#${w.pullRequest.number}` : '')}
         </span>
         <span className="ws-sub">
+          {conductor && w.parentSessionId && <span className="ws-from">from {conductor.name} · </span>}
           {groupBy.value === 'status' && sectionName(w) ? `${sectionName(w)} · ` : ''}
           {showRepo ? `${repoName(repositories, w.repositoryId)} · ` : ''}
           {w.branch}
@@ -129,6 +132,20 @@ export function Sidebar() {
       )}
 
       <div className="sidebar-scroll">
+        <button
+          className="nav-item"
+          aria-current={route.name === 'conductor' ? 'page' : undefined}
+          onClick={() => actions.go({ name: 'conductor' })}
+        >
+          <MessagesSquare size={16} className="icon" aria-hidden="true" />
+          {conductor?.name ?? 'Conductor'}
+          {(conductorSession?.state === 'running' || conductorSession?.state === 'waiting_for_user') && (
+            <span className="nav-state">
+              <StateIcon state={conductorSession.state === 'running' ? 'running' : 'waiting'} />
+            </span>
+          )}
+        </button>
+
         <button className="nav-item" title={`Search conversations (${shortcut('K')})`} onClick={() => actions.openDialog({ type: 'search' })}>
           <Search size={16} className="icon" aria-hidden="true" />
           Search

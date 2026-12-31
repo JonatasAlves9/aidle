@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Menu, X } from 'lucide-react'
 import { daemonOutdated, desktop } from './api/connection'
+import { ConductorView } from './components/ConductorView'
 import { Dialogs } from './components/Dialogs'
 import { FinishedView } from './components/FinishedView'
 import { Overview } from './components/Overview'
@@ -148,11 +149,13 @@ function Shell() {
           <strong>Aidle</strong>
         </div>
         {/* A tela do workspace tem a própria barra, com título e controles. */}
-        {!workspace && <TitleBar className="plain">{!state.panels.left && <NavControls />}</TitleBar>}
+        {!workspace && route.name !== 'conductor' && <TitleBar className="plain">{!state.panels.left && <NavControls />}</TitleBar>}
         {!state.loaded ? (
           <div className="canvas">
             <p className="muted">Connecting to the daemon…</p>
           </div>
+        ) : route.name === 'conductor' ? (
+          <ConductorView />
         ) : route.name === 'routines' ? (
           <RoutinesView />
         ) : route.name === 'finished' ? (

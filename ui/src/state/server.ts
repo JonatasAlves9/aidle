@@ -25,9 +25,13 @@ export type ServerData = {
   progress: Record<string, Progress>
   /** Sobe quando as rotinas mudam: a tela delas busca a lista de novo. */
   routinesRev: number
+  /** Idem, para os personagens. */
+  charactersRev: number
+  /** O workspace do conductor, que não entra em `workspaces`. */
+  conductorId: string | null
 }
 
-export const emptyData: ServerData = { repositories: [], sections: [], workspaces: [], sessions: {}, events: {}, live: {}, progress: {}, routinesRev: 0 }
+export const emptyData: ServerData = { repositories: [], sections: [], workspaces: [], sessions: {}, events: {}, live: {}, progress: {}, routinesRev: 0, charactersRev: 0, conductorId: null }
 
 /** Junta duas listas de eventos; o mesmo evento pode chegar por REST e pelo WebSocket. */
 function merge(current: SessionEvent[], incoming: SessionEvent[]): SessionEvent[] {
@@ -46,12 +50,15 @@ export function fromSnapshot(data: ServerData, snapshot: SnapshotDto): ServerDat
     ...data,
     repositories: snapshot.repositories,
     sections: snapshot.sections,
-    workspaces: snapshot.workspaces,
+    // o conductor ainda não tem tela: fica fora da sidebar, do Overview e dos avisos
+    workspaces: snapshot.workspaces.filter((w) => w.kind !== 'conductor'),
     sessions: Object.fromEntries(snapshot.sessions.map((s) => [s.id, s])),
     live: {},
     progress: {},
     // reconectou: o que mudou nesse meio tempo não chega mais como aviso
     routinesRev: data.routinesRev + 1,
+    charactersRev: data.charactersRev + 1,
+    conductorId: snapshot.workspaces.find((w) => w.kind === 'conductor')?.id ?? null,
   }
 }
 
@@ -64,6 +71,7 @@ const without = <T>(record: Record<string, T>, key: string): Record<string, T> =
 
 /** Arquivar não manda `session.updated`: as sessões do workspace saem junto com ele. */
 export function upsertWorkspace(data: ServerData, workspace: Workspace): ServerData {
+  if (workspace.kind === 'conductor') return { ...data, conductorId: workspace.id }
   const others = data.workspaces.filter((w) => w.id !== workspace.id)
   if (workspace.state === 'archived') {
     return {
@@ -106,6 +114,8 @@ export function applyMessage(data: ServerData, message: ServerMessage): ServerDa
   switch (message.type) {
     case 'sections.changed':
       return { ...data, sections: message.sections }
+    case 'characters.changed':
+      return { ...data, charactersRev: data.charactersRev + 1 }
     case 'routines.changed':
       return { ...data, routinesRev: data.routinesRev + 1 }
     case 'workspace.updated':

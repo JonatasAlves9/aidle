@@ -31,13 +31,28 @@ export const statusLabel: Record<WorkspaceStatus, string> = {
 }
 
 export type NeedItem =
-  | { kind: 'permission'; workspace: Workspace; session: Session; request: SessionEvent }
+  /** `conductor` traz o nome dele quando o pedido é da conversa do conductor. */
+  | { kind: 'permission'; workspace: Workspace; session: Session; request: SessionEvent; conductor?: string }
   | { kind: 'setup'; workspace: Workspace }
 
-/** O que precisa do usuário agora: pedidos pendentes (o mais antigo primeiro) e setups que falharam. */
-export function needsYou(workspaces: Workspace[], sessions: Record<string, Session>): NeedItem[] {
+/** O conductor como a UI o conhece. O workspace dele não está em `workspaces`. */
+export type ConductorRef = { name: string; workspace: Workspace; sessionId: string }
+
+/**
+ * O que precisa do usuário agora: pedidos pendentes (o mais antigo primeiro) e setups que
+ * falharam. Os pedidos do conductor entram junto, mesmo o workspace dele ficando fora da lista.
+ */
+export function needsYou(
+  workspaces: Workspace[],
+  sessions: Record<string, Session>,
+  conductor?: ConductorRef | null,
+): NeedItem[] {
   const permissions: Extract<NeedItem, { kind: 'permission' }>[] = []
   const setups: NeedItem[] = []
+  const own = conductor && sessions[conductor.sessionId]
+  if (conductor && own)
+    for (const request of own.pendingPermissions)
+      permissions.push({ kind: 'permission', workspace: conductor.workspace, session: own, request, conductor: conductor.name })
   for (const w of workspaces) {
     if (w.state === 'failed') setups.push({ kind: 'setup', workspace: w })
     for (const session of sessionsOf(w.id, sessions)) {

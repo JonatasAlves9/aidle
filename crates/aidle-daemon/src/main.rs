@@ -59,6 +59,7 @@ async fn main() -> Result<()> {
     };
     let token_path = config.data_dir.join("token");
     let core = Core::new(config, store, Arc::new(agent));
+    core.set_listen_addr(listener.local_addr()?);
     let workspaces = core.reconcile_workspaces().await?;
     let sessions = core.reconcile_sessions().await?;
     core.reconcile_routine_runs().await?;

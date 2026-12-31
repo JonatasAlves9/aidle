@@ -6,16 +6,18 @@ use aidle_host::MergeMethod;
 use aidle_store::{
     RepositoryPatch, Session, SessionPatch, SessionState, WorkspaceFilter, WorkspaceStatus,
 };
+use axum::Extension;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::AppState;
+use super::auth::McpCaller;
 use super::dto::*;
 use super::error::{ApiError, ApiResult};
 use crate::attachments::AttachmentDto;
@@ -106,10 +108,105 @@ pub async fn search(
     Ok(Json(v.into_iter().map(Into::into).collect()))
 }
 
+// ── conductor ───────────────────────────────────────────────────────────────────────────
+
+/// Devolve o conductor, criando o workspace e a conversa dele no primeiro uso.
+pub async fn conductor(State(st): State<AppState>) -> ApiResult<Json<ConductorResponse>> {
+    let c = st.core.get_or_create_conductor().await?;
+    Ok(Json(ConductorResponse {
+        name: crate::conductor::NAME.into(),
+        workspace: c.workspace.into(),
+        session: session_view(&st.core, c.session).await?,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct CuriositiesQuery {
+    lang: String,
+    month: u8,
+    day: u8,
+}
+
+/// O "Neste dia" para o mascote. Aceita só idioma e data: nada do usuário vai à Wikipedia.
+pub async fn curiosities(
+    State(st): State<AppState>,
+    q: Result<Query<CuriositiesQuery>, QueryRejection>,
+) -> ApiResult<Json<Vec<crate::curiosities::CuriosityDto>>> {
+    let q = q?.0;
+    Ok(Json(st.core.curiosities(&q.lang, q.month, q.day).await?))
+}
+
+// ── personagens ─────────────────────────────────────────────────────────────────────────
+
+/// O documento sai como foi gravado, para exportar devolver o mesmo arquivo.
+fn character_document(text: String) -> Response {
+    ([(header::CONTENT_TYPE, "application/json")], text).into_response()
+}
+
+pub async fn list_characters(
+    State(st): State<AppState>,
+) -> ApiResult<Json<Vec<CharacterSummaryDto>>> {
+    let v = st.core.list_characters().await?;
+    Ok(Json(v.into_iter().map(Into::into).collect()))
+}
+
+pub async fn get_character(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    Ok(character_document(st.core.get_character(&id).await?))
+}
+
+pub async fn active_character(State(st): State<AppState>) -> ApiResult<Response> {
+    Ok(character_document(st.core.active_character().await?))
+}
+
+pub async fn set_active_character(
+    State(st): State<AppState>,
+    b: Body<ActiveCharacterBody>,
+) -> ApiResult<StatusCode> {
+    st.core.set_active_character(&body(b)?.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Os bytes vão direto ao validador, cuja mensagem é mais útil que a do extrator de JSON.
+pub async fn save_character(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    data: Result<Bytes, BytesRejection>,
+) -> ApiResult<StatusCode> {
+    let data = data.map_err(|e| ApiError::new(e.status(), "invalid", e.body_text()))?;
+    let created = st.core.save_character(&id, data.to_vec()).await?;
+    Ok(if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::NO_CONTENT
+    })
+}
+
+pub async fn export_character(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ExportedDto>> {
+    Ok(Json(st.core.export_character(&id).await?))
+}
+
+pub async fn delete_character(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    st.core.delete_character(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // ── MCP ─────────────────────────────────────────────────────────────────────────────────
 
 /// O servidor MCP do daemon (ver `crate::mcp`): uma mensagem JSON-RPC por requisição.
-pub async fn mcp(State(st): State<AppState>, body: Body<Value>) -> Response {
+pub async fn mcp(
+    State(st): State<AppState>,
+    caller: Option<Extension<McpCaller>>,
+    body: Body<Value>,
+) -> Response {
     let rpc_error = |code, message| {
         (
             StatusCode::BAD_REQUEST,
@@ -123,7 +220,8 @@ pub async fn mcp(State(st): State<AppState>, body: Body<Value>) -> Response {
     if msg.is_array() {
         return rpc_error(-32600, "batches are not supported");
     }
-    match crate::mcp::handle(&st.core, msg).await {
+    let caller = caller.map(|Extension(McpCaller(id))| id);
+    match crate::mcp::handle(&st.core, msg, caller.as_deref()).await {
         Some(reply) => Json(reply).into_response(),
         None => StatusCode::ACCEPTED.into_response(),
     }

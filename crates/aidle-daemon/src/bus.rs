@@ -26,6 +26,8 @@ pub enum ServerEvent {
     RoutinesChanged,
     /// Seções criadas, renomeadas ou excluídas: a lista nova inteira.
     SectionsChanged(Vec<Section>),
+    /// Personagens criados, removidos ou o ativo trocado: o cliente busca a lista de novo.
+    CharactersChanged,
 }
 
 /// Fan-out em memória. Quem fica para trás perde eventos (`RecvError::Lagged`) e deve refazer

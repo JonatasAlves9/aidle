@@ -543,6 +543,91 @@ svg.icon {
   display: none;
 }
 
+/* ── Personagem ────────────────────────────────────────────────────────────────────── */
+.sprite {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.character-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.character-stage {
+  display: grid;
+  place-items: center;
+  min-width: 288px;
+  min-height: 288px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.character-states {
+  flex-wrap: wrap;
+}
+
+.character-states .mode[data-missing='true'] {
+  text-decoration: line-through;
+}
+
+.character-note {
+  min-height: 20px;
+  margin: 0;
+}
+
+.character-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.character-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* Cabe o maior desenho (32 px × 3): os cartões ficam alinhados. */
+.character-thumb {
+  display: grid;
+  place-items: end center;
+  height: 96px;
+}
+
+.character-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.character-name .muted {
+  font-size: var(--fs-small);
+}
+
+.character-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 /* ── Controles ─────────────────────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex;
@@ -1391,6 +1476,11 @@ button.lane:hover .lane-name {
   line-height: 19px;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+.perm pre[data-message] {
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .perm pre[data-shell]::before {
@@ -5432,4 +5522,420 @@ body.is-resizing {
 .menu-note {
   padding: 6px 10px;
   color: var(--muted);
+}
+
+/* ── Conductor e cartões de tarefa ─────────────────────────────────────────────────── */
+.conductor {
+  flex: 1;
+}
+
+.nav-state {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.ws-from {
+  color: var(--muted);
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 68ch;
+}
+
+.task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 68ch;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  text-align: left;
+}
+
+button.task-card:hover {
+  border-color: var(--control);
+  background: var(--raised);
+}
+
+.task-card[data-state='waiting'],
+button.task-card[data-state='waiting']:hover {
+  border-color: var(--warning);
+}
+
+.task-card[data-removed] {
+  flex-direction: row;
+  gap: 10px;
+}
+
+.task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.task-meta .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.task-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.task-update {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-note {
+  font-size: 12px;
+}
+
+/* ── Mascote flutuante (janela `#/pet`) ────────────────────────────────────────────── */
+/* A janela é transparente: só o que é desenhado aparece. */
+html[data-surface='pet'],
+html[data-surface='pet'] body {
+  background: transparent;
+}
+
+html[data-surface='pet'] #splash {
+  display: none;
+}
+
+.pet {
+  --pet-box: 144px;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* No navegador não há janela: os mesmos tamanhos, no canto. */
+.pet[data-browser='true'] {
+  inset: auto 0 0 auto;
+  width: var(--pet-box);
+  height: var(--pet-box);
+}
+
+.pet[data-browser='true'][data-mode='bubble'] {
+  width: 444px;
+  height: var(--pet-box);
+}
+
+.pet[data-browser='true'][data-mode='chat'] {
+  width: min(460px, 100vw);
+  height: min(700px, 100vh);
+}
+
+.pet-character {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: var(--pet-box);
+  height: var(--pet-box);
+  padding: 8px;
+  cursor: grab;
+}
+
+.pet[data-right='true'] .pet-character {
+  left: auto;
+  right: 0;
+}
+
+.pet[data-bottom='true'] .pet-character {
+  top: auto;
+  bottom: 0;
+}
+
+.pet-character:focus-visible {
+  outline-offset: -4px;
+}
+
+/* A fala do personagem: pixel art, ao lado dele, com o rabinho na direção da boca.
+   O contorno é feito de quadrados de 4px (sombras sem desfoque), então os cantos ficam em degrau. */
+.pet-bubble {
+  --ink: currentColor;
+  --fill: var(--raised);
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  right: calc(var(--pet-box) + 20px);
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-height: 128px;
+  padding: 10px 8px 10px 14px;
+  background: var(--fill);
+  border-radius: 0;
+  box-shadow:
+    0 -4px 0 0 var(--ink),
+    0 4px 0 0 var(--ink),
+    -4px 0 0 0 var(--ink),
+    4px 0 0 0 var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 16px;
+  transform: translateY(-50%);
+  animation: pet-pop 280ms steps(4) both;
+}
+
+.pet-bubble[data-leaving='true'] {
+  animation: pet-unpop 240ms steps(3) both;
+}
+
+.pet[data-right='false'] .pet-bubble {
+  left: calc(var(--pet-box) + 20px);
+  right: 4px;
+}
+
+/* o rabinho: dois degraus iguais, o de trás em cor de contorno e deslocado */
+.pet-bubble::before,
+.pet-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: 12px;
+  width: 24px;
+  height: 24px;
+  clip-path: polygon(
+    0 0,
+    16.67% 0,
+    16.67% 16.67%,
+    33.33% 16.67%,
+    33.33% 33.33%,
+    50% 33.33%,
+    50% 50%,
+    66.67% 50%,
+    66.67% 66.67%,
+    83.33% 66.67%,
+    83.33% 83.33%,
+    100% 83.33%,
+    100% 100%,
+    0 100%
+  );
+}
+
+.pet-bubble::after {
+  left: calc(100% - 4px);
+  background: var(--fill);
+}
+
+.pet-bubble::before {
+  left: 100%;
+  margin-bottom: -4px;
+  background: var(--ink);
+}
+
+.pet[data-right='false'] .pet-bubble::after,
+.pet[data-right='false'] .pet-bubble::before {
+  transform: scaleX(-1);
+}
+
+.pet[data-right='false'] .pet-bubble::after {
+  left: auto;
+  right: calc(100% - 4px);
+}
+
+.pet[data-right='false'] .pet-bubble::before {
+  left: auto;
+  right: 100%;
+}
+
+.pet-bubble[data-kind='attention'] {
+  --ink: var(--warning);
+}
+
+/* aparece aos pulos, como um sprite, e some do mesmo jeito */
+@keyframes pet-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+}
+
+@keyframes pet-unpop {
+  from {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.6);
+  }
+}
+
+.pet-bubble-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+}
+
+.pet-bubble-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-bubble-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.pet-bubble-more {
+  color: var(--faint);
+  font-size: var(--fs-small);
+}
+
+.pet-bubble--tip .pet-bubble-text {
+  -webkit-line-clamp: 5;
+  color: inherit;
+}
+
+.pet-bubble-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Com a conversa aberta, o balão continua ao lado do personagem, no canto da janela. */
+.pet[data-mode='chat'] .pet-bubble {
+  top: 20px;
+  transform: none;
+  animation: none;
+}
+
+.pet[data-mode='chat'][data-bottom='true'] .pet-bubble {
+  top: auto;
+  bottom: 20px;
+}
+
+.pet-chat {
+  position: absolute;
+  top: var(--pet-box);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ground);
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pet[data-bottom='true'] .pet-chat {
+  top: 0;
+  bottom: var(--pet-box);
+}
+
+.pet:not([data-mode='chat']) .pet-chat {
+  display: none;
+}
+
+.pet-chat-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pet-chat-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-body);
+}
+
+.pet-chat-error,
+.pet-chat-wait {
+  margin: 8px 12px 0;
+}
+
+/* a mesma conversa, apertada */
+.pet-chat .transcript {
+  padding: 12px 12px 4px;
+  gap: 12px;
+}
+
+.pet-chat .msg-user,
+.pet-chat .msg-assistant {
+  font-size: var(--fs-body);
+  line-height: 20px;
+}
+
+.pet-chat .composer {
+  margin: 4px 8px 8px;
+}
+
+.pet-chat .composer textarea {
+  min-height: 40px;
+  max-height: 120px;
+  padding: 10px 12px 2px;
+  font-size: var(--fs-body);
+}
+
+.pet-chat .composer-bar {
+  padding: 2px 6px 6px 8px;
+}
+
+.pet-chat .popover-panel {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pet-chat .usage-frame {
+  padding-inline: 8px;
 }

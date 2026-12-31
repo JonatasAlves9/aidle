@@ -140,6 +140,18 @@ impl Rule {
     }
 }
 
+/// Ferramentas do conductor que só leem ou conversam: seguem o fluxo de permissão de sempre.
+const CONDUCTOR_ASK: [&str; 6] = [
+    "Read",
+    "Glob",
+    "Grep",
+    "WebSearch",
+    "WebFetch",
+    "ToolSearch",
+];
+/// Prefixo das ferramentas do próprio Aidle.
+const AIDLE_TOOLS: &str = "mcp__aidle__";
+
 /// Os guardrails de uma sessão: o que vem embutido mais as regras aprovadas do repositório.
 #[derive(Debug, Clone)]
 pub struct Guard {
@@ -147,6 +159,8 @@ pub struct Guard {
     allow: Vec<(String, Rule)>,
     deny: Vec<(String, Rule)>,
     ask: Vec<(String, Rule)>,
+    /// O conductor só delega: não faz o trabalho ele mesmo.
+    conductor: bool,
 }
 
 impl Guard {
@@ -162,12 +176,36 @@ impl Guard {
             allow: parse(&rules.allow),
             deny: parse(&rules.deny),
             ask: parse(&rules.ask),
+            conductor: false,
+        }
+    }
+
+    /// Os guardrails do conductor. Vale o que não depende da lista de ferramentas negadas na
+    /// linha de comando: uma ferramenta nova, que ela não conheça, também é recusada.
+    pub fn conductor(worktree: &Path) -> Guard {
+        Guard {
+            conductor: true,
+            ..Guard::new(worktree, &Rules::default())
         }
     }
 
     pub fn check(&self, tool: &str, input: &Value) -> Verdict {
         if ALWAYS_ASK.contains(&tool) {
             return Verdict::Ask;
+        }
+        if self.conductor {
+            return if tool.starts_with(AIDLE_TOOLS) {
+                Verdict::Allow {
+                    rule: "conductor".into(),
+                }
+            } else if CONDUCTOR_ASK.contains(&tool) {
+                Verdict::Ask
+            } else {
+                deny(
+                    "conductor",
+                    "the conductor does not do the work itself: start a task instead".into(),
+                )
+            };
         }
         if tool == "Bash" {
             return match input.get("command").and_then(Value::as_str) {

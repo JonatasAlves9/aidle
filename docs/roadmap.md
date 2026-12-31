@@ -36,13 +36,16 @@ Fixed initial scope: Claude Code as the only agent, daemon + web UI, Tauri as th
 ## M4: GitHub and packaging
 - Create PRs, see CI and link the PR to the workspace (via `gh`, behind the `GitHost` interface; see [ADR 0006](adr/0006-github-via-gh.md)). *(done, with merge from the UI, background merge detection and archiving from the merged PR)*
 - Accounts screen: `gh` login state and login from the interface (first, a spike to check that the `gh auth login --web` code can be read).
-- Tauri shell: tray, native notifications, auto-update, installers (.dmg, .msi, .AppImage/.deb). *(the app already exists for local use on macOS, see [desktop/](../desktop/README.md); the rest is missing)*
+- Tauri shell: tray, native notifications, auto-update, installers (.dmg, .msi, .AppImage/.deb). *(the app already exists for local use on macOS, with notifications and a menu bar icon, see [desktop/](../desktop/README.md); the rest is missing)*
 - Daemon as a user service.
 - **Done when:** a public v0.1 release installable on all three OSes.
 
 ## M5: Orchestration
 - MCP server in the daemon (create workspace and session, wait, read messages). *(done: `POST /mcp`, see [api.md](api.md#mcp-server))*
-- A "conductor" agent delegating tasks to other workspaces. *(the tools are there and work with any MCP client; a built-in conductor with its own UI is not)*
+- A "conductor" agent delegating tasks to other workspaces. *(done: one built-in conversation with its own screen, task cards, and wake-ups when a task finishes, needs you or fails; see [ADR 0009](adr/0009-built-in-conductor.md). Delegation and its limits have a test against the real `claude` that is run by hand; the wake-ups were only tested with the fake agent)*
+- Mascot characters in a text-grid format, with a settings page and two built-ins. *(done: [characters.md](characters.md))*
+- AI authoring of characters through MCP tools with an image preview. *(done; the test against the real `claude` is run by hand)*
+- Floating mascot window with bubble, mini chat, menu bar icon and global shortcut. *(done on macOS in code, opt-in; full-screen apps, all Spaces, several monitors, the shortcut being pressed, Windows and Linux/Wayland are not validated, see [ADR 0010](adr/0010-character-format-and-mascot-window.md))*
 - Conversation search *(done, ⌘K)*, shortcuts and a command palette.
 
 ## M6: Remote access and hardening

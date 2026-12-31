@@ -21,7 +21,8 @@ export const ACCENTS: { value: string; label: string }[] = [
 
 const HEX = /^#[0-9a-f]{6}$/i
 
-export function applyAppearance(s: Pick<Settings, 'accent' | 'glass' | 'glassTint'>) {
+/** `native`: mexe também no vidro da janela, o que só a principal pode. */
+export function applyAppearance(s: Pick<Settings, 'accent' | 'glass' | 'glassTint'>, native = true) {
   const root = document.documentElement
   if (HEX.test(s.accent)) root.style.setProperty('--accent', s.accent)
   else root.style.removeProperty('--accent')
@@ -29,7 +30,7 @@ export function applyAppearance(s: Pick<Settings, 'accent' | 'glass' | 'glassTin
   const glass = glassAvailable && s.glass
   root.dataset.glass = glass ? 'on' : 'off'
   root.style.setProperty('--glass-tint', String(Math.min(1, Math.max(0.2, s.glassTint))))
-  if (!desktop || !mac) return
+  if (!native || !desktop || !mac) return
   const win = getCurrentWindow()
   // Liquid Glass no macOS 26+; nas versões antes, o Tauri cai no material de sidebar.
   const apply = glass
