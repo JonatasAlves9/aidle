@@ -61,6 +61,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0014_named_scripts",
         include_str!("../migrations/0014_named_scripts.sql"),
     ),
+    (
+        "0015_conductor",
+        include_str!("../migrations/0015_conductor.sql"),
+    ),
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;

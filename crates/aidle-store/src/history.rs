@@ -11,7 +11,7 @@ impl Store {
         let mut workspaces = conn.prepare(
             "SELECT w.id, r.name, w.name, w.branch, w.base_branch, w.created_at, w.archived_at, w.status = 'done' \
              FROM workspaces w JOIN repositories r ON r.id = w.repository_id \
-             WHERE w.state = 'archived' ORDER BY w.archived_at DESC, w.id DESC",
+             WHERE w.state = 'archived' AND w.kind = 'work' ORDER BY w.archived_at DESC, w.id DESC",
         )?;
         let mut pulls = conn.prepare(
             "SELECT number, url, state FROM pull_request_links WHERE workspace_id = ?1 ORDER BY id",
