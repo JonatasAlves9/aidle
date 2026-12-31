@@ -651,3 +651,230 @@ async fn compacta_o_conductor_cheio_antes_de_avisar() {
     assert!(sent[at + 1].starts_with("[task update]"), "{sent:?}");
     assert_eq!(sent.iter().filter(|t| *t == "/compact").count(), 1);
 }
+
+// ── personagens ─────────────────────────────────────────────────────────────────────────
+
+fn robot(id: &str) -> Value {
+    let mut frame = vec![".".repeat(16); 16];
+    frame[0] = format!("a{}", ".".repeat(15));
+    json!({"format": "aidle.character/1", "id": id, "name": "Robot", "size": [16, 16],
+    "palette": {"a": "#00ff00"},
+    "states": {
+        "idle": {"fps": 2, "frames": [frame, frame]},
+        "sleeping": {"fps": 1, "loop": false, "frames": [frame]},
+    }})
+}
+
+impl Api {
+    /// A resposta JSON-RPC inteira de um `tools/call`.
+    async fn raw_tool(&self, name: &str, args: Value) -> Value {
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": args}});
+        self.call(TOKEN, Method::POST, "/mcp", Some(body)).await.1
+    }
+
+    async fn active(&self) -> Value {
+        let (_, list) = self.tool(TOKEN, "list_characters", json!({})).await;
+        let list = list.as_array().unwrap();
+        list.iter().find(|c| c["active"] == true).unwrap()["id"].clone()
+    }
+}
+
+/// Decodifica o PNG do bloco de imagem: `(largura, altura, pixels RGB)`.
+fn image_of(reply: &Value) -> (u32, u32, Vec<u8>) {
+    use base64::Engine;
+    let block = &reply["result"]["content"][1];
+    assert_eq!(block["type"], "image", "{reply}");
+    assert_eq!(block["mimeType"], "image/png");
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(block["data"].as_str().unwrap())
+        .unwrap();
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    (info.width, info.height, pixels)
+}
+
+#[tokio::test]
+async fn tools_list_descreve_as_ferramentas_de_personagem() {
+    let api = serve().await;
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let (_, reply) = api.call(TOKEN, Method::POST, "/mcp", Some(body)).await;
+    let tools = reply["result"]["tools"].as_array().unwrap();
+    for (name, required) in [
+        ("list_characters", json!(null)),
+        ("get_character", json!(["id"])),
+        ("save_character", json!(["document"])),
+        ("preview_character", json!(null)),
+        ("set_active_character", json!(["id"])),
+    ] {
+        let tool = tools.iter().find(|t| t["name"] == name).expect(name);
+        assert!(!tool["description"].as_str().unwrap().is_empty());
+        assert_eq!(tool["inputSchema"]["type"], "object");
+        assert_eq!(tool["inputSchema"]["required"], required, "{name}");
+    }
+    // apagar não é coisa da IA
+    assert!(!tools.iter().any(|t| {
+        let name = t["name"].as_str().unwrap();
+        name.contains("delete") && name.contains("character")
+    }));
+}
+
+#[tokio::test]
+async fn personagens_le_salva_e_ativa() {
+    let api = serve().await;
+    let (_, _, token) = api.conductor().await;
+
+    let (err, list) = api.tool(&token, "list_characters", json!({})).await;
+    assert!(!err);
+    assert_eq!(list[0]["id"], "goatee");
+    assert_eq!(list[0]["builtin"], true);
+    assert_eq!(list[0]["active"], true);
+    assert_eq!(list[0]["size"], json!([24, 24]));
+
+    let (err, doc) = api
+        .tool(&token, "get_character", json!({"id": "goatee"}))
+        .await;
+    assert!(!err);
+    assert_eq!(doc["format"], "aidle.character/1");
+    assert!(doc["states"]["idle"]["frames"][0][0].is_string());
+    let (err, _) = api
+        .tool(&token, "get_character", json!({"id": "nobody"}))
+        .await;
+    assert!(err);
+
+    let (err, saved) = api
+        .tool(&token, "save_character", json!({"document": robot("robo")}))
+        .await;
+    assert!(!err, "{saved}");
+    assert_eq!(saved["id"], "robo");
+    assert_eq!(saved["replaced"], false);
+    assert_eq!(saved["states"], json!(["idle", "sleeping"]));
+    assert!(
+        saved["missingStates"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("done"))
+    );
+    // salvar não ativa
+    assert_eq!(api.active().await, "goatee");
+    // o documento pode vir como texto, e salvar de novo substitui
+    let (err, saved) = api
+        .tool(
+            &token,
+            "save_character",
+            json!({"document": robot("robo").to_string()}),
+        )
+        .await;
+    assert!(!err, "{saved}");
+    assert_eq!(saved["replaced"], true);
+
+    // o erro diz onde está o pixel errado
+    let mut bad = robot("ruim");
+    bad["states"]["idle"]["frames"][1][3] = json!("....x...........");
+    let (err, message) = api
+        .tool(&token, "save_character", json!({"document": bad}))
+        .await;
+    assert!(err);
+    let message = message.as_str().unwrap();
+    assert!(
+        message.contains("state \"idle\", frame 2, row 4, column 5"),
+        "{message}"
+    );
+    let (err, message) = api
+        .tool(
+            &token,
+            "save_character",
+            json!({"document": robot("curly")}),
+        )
+        .await;
+    assert!(err);
+    assert!(message.as_str().unwrap().contains("built-in"), "{message}");
+    assert_eq!(
+        api.raw_tool("save_character", json!({})).await["error"]["code"],
+        -32602
+    );
+    let (_, list) = api.tool(&token, "list_characters", json!({})).await;
+    assert_eq!(list.as_array().unwrap().len(), 3);
+
+    let (err, _) = api
+        .tool(&token, "set_active_character", json!({"id": "nobody"}))
+        .await;
+    assert!(err);
+    let (err, done) = api
+        .tool(&token, "set_active_character", json!({"id": "robo"}))
+        .await;
+    assert!(!err, "{done}");
+    assert_eq!(api.active().await, "robo");
+}
+
+#[tokio::test]
+async fn preview_devolve_resumo_e_imagem() {
+    let api = serve().await;
+
+    // um documento que não foi salvo
+    let reply = api
+        .raw_tool(
+            "preview_character",
+            json!({"document": robot("robo"), "scale": 2}),
+        )
+        .await;
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+    let summary: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(summary["rows"][0]["state"], "idle");
+    assert_eq!(summary["rows"][0]["frames"], 2);
+    assert_eq!(summary["rows"][1]["state"], "sleeping");
+    let (w, h, pixels) = image_of(&reply);
+    assert_eq!(summary["image"]["width"], w);
+    assert_eq!(summary["image"]["height"], h);
+    assert_eq!((w, h), (8 + 2 * 40, 8 + 2 * (10 + 4 + 32 + 8)));
+    // o primeiro pixel do primeiro quadro, depois do rótulo
+    let at = (((8 + 14) * w + 8) * 3) as usize;
+    assert_eq!(pixels[at..at + 3], [0, 255, 0]);
+    let (_, list) = api.tool(TOKEN, "list_characters", json!({})).await;
+    assert_eq!(list.as_array().unwrap().len(), 2, "a prévia não salva");
+
+    // por id, só alguns estados
+    let reply = api
+        .raw_tool(
+            "preview_character",
+            json!({"id": "goatee", "states": ["done", "talking"]}),
+        )
+        .await;
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+    let summary: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(summary["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(summary["notDrawn"], json!(["talking"]));
+    image_of(&reply);
+
+    // o que não dá
+    let mut bad = robot("ruim");
+    bad["states"]["idle"]["frames"][0][0] = json!("a");
+    for (args, expected) in [
+        (json!({"document": bad}), "frame 1, row 1"),
+        (json!({"id": "nobody"}), "not found"),
+        (
+            json!({"id": "goatee", "states": ["talking"]}),
+            "does not draw",
+        ),
+    ] {
+        let reply = api.raw_tool("preview_character", args).await;
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+        assert_eq!(reply["result"]["content"].as_array().unwrap().len(), 1);
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(expected), "{text}");
+    }
+    for args in [
+        json!({}),
+        json!({"id": "goatee", "document": robot("robo")}),
+        json!({"id": "goatee", "states": ["dancing"]}),
+        json!({"id": "goatee", "scale": "big"}),
+    ] {
+        let reply = api.raw_tool("preview_character", args).await;
+        assert_eq!(reply["error"]["code"], -32602, "{reply}");
+    }
+}

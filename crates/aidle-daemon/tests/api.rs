@@ -788,7 +788,12 @@ async fn mcp_fala_o_protocolo_e_exige_o_token() {
             "read_messages",
             "wait_for_sessions",
             "stop_session",
-            "archive_workspace"
+            "archive_workspace",
+            "list_characters",
+            "get_character",
+            "save_character",
+            "preview_character",
+            "set_active_character"
         ]
     );
 

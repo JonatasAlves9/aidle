@@ -19,8 +19,12 @@ use std::time::{Duration, Instant};
 use aidle_store::{
     EventType, PermissionMode, Session, SessionState, Workspace, WorkspaceFilter, WorkspaceKind,
 };
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
+use crate::characters::format::{CharacterDocument, MAX_BYTES, STATES, parse};
+use crate::characters::preview::{self, DEFAULT_SCALE, MAX_SCALE};
 use crate::conductor::TASKS_DIR;
 use crate::core::Core;
 use crate::error::CoreError;
@@ -51,6 +55,18 @@ enum Failure {
 impl From<CoreError> for Failure {
     fn from(e: CoreError) -> Self {
         Failure::Tool(e.to_string())
+    }
+}
+
+/// O que uma ferramenta devolve: um valor, escrito como texto, e às vezes uma imagem PNG.
+struct Output {
+    value: Value,
+    png: Option<Vec<u8>>,
+}
+
+impl From<Value> for Output {
+    fn from(value: Value) -> Self {
+        Output { value, png: None }
     }
 }
 
@@ -89,8 +105,14 @@ pub async fn handle(core: &Core, msg: Value, caller: Option<&str>) -> Option<Val
             let name = msg["params"]["name"].as_str().unwrap_or_default();
             let args = msg["params"].get("arguments").cloned().unwrap_or(json!({}));
             Some(match call(core, name, &args, caller).await {
-                Ok(value) => {
-                    json!({"jsonrpc": "2.0", "id": id, "result": text_result(&value, false)})
+                Ok(out) => {
+                    let mut result = text_result(&out.value, false);
+                    if let (Some(png), Some(content)) = (out.png, result["content"].as_array_mut())
+                    {
+                        content.push(json!({"type": "image", "data": STANDARD.encode(png),
+                            "mimeType": "image/png"}));
+                    }
+                    json!({"jsonrpc": "2.0", "id": id, "result": result})
                 }
                 Err(Failure::Tool(message)) => {
                     json!({"jsonrpc": "2.0", "id": id, "result": text_result(&json!(message), true)})
@@ -121,7 +143,19 @@ Use start_task to hand a job to a new agent, wait_for_sessions to wait for it, t
 read_messages or get_session to see what it did. Agents you start ask the user for permission \
 like any other, so a session may stop in `waiting_for_user`: tell the user instead of waiting \
 for it. The conductor is woken with a `[task update]` message and does not need to wait. \
-Use stop_session to interrupt an agent and archive_workspace once its work is kept.";
+Use stop_session to interrupt an agent and archive_workspace once its work is kept. \
+The *_character tools draw the pixel-art mascot of the app.";
+
+/// O argumento `document` das ferramentas de personagem.
+fn document_schema() -> Value {
+    json!({"type": "object", "description": format!(
+        "A whole character: {{\"format\": \"aidle.character/1\", \"id\": a-z 0-9 - (up to 40), \
+         \"name\", \"size\": [width, height] (16 to 32), \"palette\": {{one ASCII character: \
+         \"#rrggbb\"}} (up to 24; \".\" is transparent), \"states\": {{state: {{\"fps\": 1 to 12, \
+         \"loop\": optional, \"frames\": [1 to 12 frames, each a list of `height` strings of \
+         `width` characters]}}}}}}. States: {}; idle is required. Up to {} KB.",
+        STATES.join(", "), MAX_BYTES / 1024)})
+}
 
 fn tools() -> Vec<Value> {
     let id = json!({"type": "string"});
@@ -175,11 +209,46 @@ fn tools() -> Vec<Value> {
             "description": "Remove a workspace's worktree and close its sessions; the branch stays. \
                 Refused while a session is working or with uncommitted changes. Ask the user first.",
             "inputSchema": {"type": "object", "required": ["workspaceId"], "properties": {"workspaceId": id}}}),
+        json!({"name": "list_characters",
+            "description": "The mascot characters: the built-in ones and the user's, with size and \
+                which one is active.",
+            "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "get_character",
+            "description": "The whole document of a character, to study it or to start a new one \
+                from it (give the copy another id).",
+            "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": id}}}),
+        json!({"name": "save_character",
+            "description": "Validate a character and store it as one of the user's, replacing the \
+                one with the same id. Built-in ids are refused. It does not make it the active one. \
+                A mistake is reported with its state, frame, row and column.",
+            "inputSchema": {"type": "object", "required": ["document"], "properties": {
+                "document": document_schema()}}}),
+        json!({"name": "preview_character",
+            "description": "See a character: returns a PNG sprite sheet with one labeled row per \
+                state and one column per frame, on a gray checkerboard where it is transparent. \
+                Give either the id of a stored character or a document that need not be saved.",
+            "inputSchema": {"type": "object", "properties": {
+                "id": id,
+                "document": document_schema(),
+                "states": {"type": "array", "items": {"type": "string", "enum": STATES},
+                    "description": "Only these rows; all the drawn ones by default."},
+                "scale": {"type": "integer", "minimum": 1, "maximum": MAX_SCALE,
+                    "description": format!("Screen pixels per art pixel, {DEFAULT_SCALE} by \
+                        default; lowered if the image would be too big.")}}}}),
+        json!({"name": "set_active_character",
+            "description": "Make a character the one the app shows. Only when the user asks for it.",
+            "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": id}}}),
     ]
 }
 
-async fn call(core: &Core, name: &str, args: &Value, caller: Option<&str>) -> Done {
-    match name {
+async fn call(
+    core: &Core,
+    name: &str,
+    args: &Value,
+    caller: Option<&str>,
+) -> std::result::Result<Output, Failure> {
+    let value = match name {
+        "preview_character" => return preview_character(core, args).await,
         "list_repositories" => list_repositories(core).await,
         "list_workspaces" => list_workspaces(core, args).await,
         "start_task" => start_task(core, args, caller).await,
@@ -189,8 +258,13 @@ async fn call(core: &Core, name: &str, args: &Value, caller: Option<&str>) -> Do
         "wait_for_sessions" => wait_for_sessions(core, args).await,
         "stop_session" => stop_session(core, args).await,
         "archive_workspace" => archive_workspace(core, args).await,
+        "list_characters" => list_characters(core).await,
+        "get_character" => get_character(core, args).await,
+        "save_character" => save_character(core, args).await,
+        "set_active_character" => set_active_character(core, args).await,
         other => Err(Failure::Invalid(format!("unknown tool: {other}"))),
-    }
+    };
+    value.map(Output::from)
 }
 
 // ── argumentos ──────────────────────────────────────────────────────────────────────────
@@ -495,4 +569,127 @@ async fn wait_for_sessions(core: &Core, args: &Value) -> Done {
         });
     }
     Ok(json!({"timedOut": timed_out, "sessions": sessions}))
+}
+
+// ── personagens ─────────────────────────────────────────────────────────────────────────
+
+async fn list_characters(core: &Core) -> Done {
+    let list = core.list_characters().await?;
+    Ok(json!(
+        list.iter()
+            .map(|c| json!({"id": c.id, "name": c.name, "size": c.size,
+                "builtin": c.builtin, "active": c.active}))
+            .collect::<Vec<_>>()
+    ))
+}
+
+/// O texto do arquivo, como foi gravado.
+async fn get_character(core: &Core, args: &Value) -> Done {
+    Ok(Value::String(core.get_character(text(args, "id")?).await?))
+}
+
+/// O `document` dos argumentos, validado, com os bytes a gravar. Alguns modelos mandam o
+/// objeto como texto: vale também.
+fn document(args: &Value) -> std::result::Result<(CharacterDocument, Vec<u8>), Failure> {
+    let bytes = match args.get("document") {
+        Some(Value::String(s)) => s.clone().into_bytes(),
+        Some(v @ Value::Object(_)) => {
+            // indentado para quem abrir o arquivo, a menos que isso estoure o limite
+            let pretty = serde_json::to_vec_pretty(v).unwrap_or_default();
+            if pretty.len() <= MAX_BYTES {
+                pretty
+            } else {
+                v.to_string().into_bytes()
+            }
+        }
+        _ => return Err(Failure::Invalid("`document` must be an object".into())),
+    };
+    let doc = parse(&bytes).map_err(Failure::Tool)?;
+    Ok((doc, bytes))
+}
+
+async fn save_character(core: &Core, args: &Value) -> Done {
+    let (doc, bytes) = document(args)?;
+    let created = core.save_character(&doc.id, bytes).await?;
+    let drawn = preview::drawn_states(&doc);
+    // `talking` é opcional: o resto é o que o mascote usa no dia a dia
+    let missing: Vec<_> = STATES
+        .into_iter()
+        .filter(|s| *s != "talking" && !drawn.contains(s))
+        .collect();
+    Ok(
+        json!({"id": doc.id, "name": doc.name, "size": doc.size, "states": drawn,
+        "missingStates": missing, "replaced": !created}),
+    )
+}
+
+async fn preview_character(core: &Core, args: &Value) -> std::result::Result<Output, Failure> {
+    let doc = match (opt(args, "id"), args.get("document")) {
+        (Some(id), None | Some(Value::Null)) => {
+            let source = core.get_character(id).await?;
+            parse(source.as_bytes()).map_err(Failure::Tool)?
+        }
+        (None, Some(_)) => document(args)?.0,
+        _ => {
+            return Err(Failure::Invalid(
+                "give exactly one of `id` or `document`".into(),
+            ));
+        }
+    };
+    let scale = number(args, "scale")?.map(|s| s.min(u64::from(MAX_SCALE)) as u32);
+
+    let drawn = preview::drawn_states(&doc);
+    let mut rows = drawn.clone();
+    let mut missing = vec![];
+    if let Some(asked) = args.get("states").filter(|v| !v.is_null()) {
+        let asked: Option<Vec<&str>> = asked
+            .as_array()
+            .and_then(|a| a.iter().map(Value::as_str).collect());
+        let asked = asked
+            .filter(|a| !a.is_empty() && a.iter().all(|s| STATES.contains(s)))
+            .ok_or_else(|| {
+                Failure::Invalid(format!("`states` takes some of: {}", STATES.join(", ")))
+            })?;
+        rows.retain(|s| asked.contains(s));
+        missing = asked.into_iter().filter(|s| !drawn.contains(s)).collect();
+        if rows.is_empty() {
+            return Err(Failure::Tool(format!(
+                "this character does not draw {}; it has: {}",
+                missing.join(", "),
+                drawn.join(", ")
+            )));
+        }
+    }
+
+    let summary: Vec<_> = rows
+        .iter()
+        .map(|name| {
+            let a = &doc.states[*name];
+            json!({"state": name, "frames": a.frames.len(), "fps": a.fps,
+                "loop": a.looped.unwrap_or(true)})
+        })
+        .collect();
+    let (doc, drawing) = tokio::task::spawn_blocking(move || {
+        let drawing = preview::render(&doc, &rows, scale);
+        (doc, drawing)
+    })
+    .await
+    .map_err(|e| Failure::Tool(e.to_string()))?;
+    let drawing = drawing.map_err(Failure::Tool)?;
+    let mut value = json!({"id": doc.id, "name": doc.name, "size": doc.size,
+        "colors": doc.palette.len(), "rows": summary,
+        "image": {"width": drawing.width, "height": drawing.height, "scale": drawing.scale}});
+    if !missing.is_empty() {
+        value["notDrawn"] = json!(missing);
+    }
+    Ok(Output {
+        value,
+        png: Some(drawing.png),
+    })
+}
+
+async fn set_active_character(core: &Core, args: &Value) -> Done {
+    let id = text(args, "id")?;
+    core.set_active_character(id).await?;
+    Ok(json!({"id": id, "active": true}))
 }
