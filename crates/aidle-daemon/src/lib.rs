@@ -20,6 +20,7 @@ mod mcp;
 mod pr_watcher;
 mod pull_requests;
 mod repo_config;
+mod requirements;
 mod routines;
 mod sections;
 mod sessions;

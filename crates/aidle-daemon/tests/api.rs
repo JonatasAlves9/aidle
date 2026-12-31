@@ -1158,3 +1158,15 @@ async fn personagens_recusam_o_que_nao_pode() {
     let res = api.http.get(api.url("/characters")).send().await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn requirements_report_the_agent_and_git() {
+    let api = serve().await;
+    let (status, body) = api.call(Method::GET, "/requirements", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["ready"], json!(true), "{body}");
+    assert_eq!(body["claudeInstalled"], json!(true));
+    assert_eq!(body["claudeLoggedIn"], json!(true));
+    assert_eq!(body["gitInstalled"], json!(true));
+    assert_eq!(body["ghInstalled"], json!(true));
+}

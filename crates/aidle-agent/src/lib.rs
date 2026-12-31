@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 mod catalog;
 mod claude;
 mod event;
+mod locate;
 mod normalize;
 mod process;
 mod spool;
@@ -23,6 +24,7 @@ pub mod testing;
 pub use catalog::{Catalog, McpEntry, McpScope, SlashCommand, Subagent};
 pub use claude::ClaudeAdapter;
 pub use event::{AgentEvent, ContextUsage, McpServer, RateLimits, TurnUsage};
+pub use locate::AgentStatus;
 pub use normalize::Normalizer;
 pub use process::{AgentError, AgentPermissionMode, AgentProcess, PermissionDecision, StartOpts};
 pub use spool::{HOST_ARG, run_host};
@@ -41,6 +43,9 @@ pub trait AgentAdapter: Send + Sync {
 
     /// Reata com um processo deixado em `spool` por um daemon anterior. `None` se não há um.
     fn attach(&self, spool: &std::path::Path, open_requests: &[String]) -> Option<AgentProcess>;
+
+    /// Se o agente está instalado e autenticado nesta máquina. Procura de novo a cada chamada.
+    fn status(&self) -> Pin<Box<dyn Future<Output = AgentStatus> + Send + '_>>;
 
     /// Comandos, skills, agents e servidores MCP disponíveis em `cwd`. Enquanto servidores MCP
     /// conectam, versões incompletas vão por `partial`.

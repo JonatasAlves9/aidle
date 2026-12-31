@@ -6,6 +6,7 @@ import { daemonOutdated, desktop } from './api/connection'
 import { ConductorView } from './components/ConductorView'
 import { Dialogs } from './components/Dialogs'
 import { FinishedView } from './components/FinishedView'
+import { Onboarding } from './components/Onboarding'
 import { Overview } from './components/Overview'
 import { RoutinesView } from './components/RoutinesView'
 import { BrandMark } from './components/parts'
@@ -16,6 +17,7 @@ import { WorkspaceView } from './components/WorkspaceView'
 import { useStore } from './state/ctx'
 import { mac } from './state/platform'
 import { StoreProvider } from './state/store'
+import { useRequirements } from './state/useRequirements'
 
 /** Os agentes que seguram a troca do daemon; sem nenhum, só falta reabrir o app. */
 function OutdatedDaemon() {
@@ -101,6 +103,8 @@ function Shell() {
   const workspace = route.name === 'workspace' ? workspaces.find((w) => w.id === route.id) : undefined
 
   useWindowButtons()
+  const setup = useRequirements()
+  const [skippedSetup, setSkippedSetup] = useState(false)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -126,6 +130,20 @@ function Shell() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [actions])
+
+  if (setup.requirements?.ready === false && !skippedSetup)
+    return (
+      <>
+        <Onboarding
+          requirements={setup.requirements}
+          checking={setup.checking}
+          error={setup.error}
+          onCheck={setup.check}
+          onSkip={() => setSkippedSetup(true)}
+        />
+        <Notices />
+      </>
+    )
 
   if (route.name === 'settings')
     return (

@@ -27,6 +27,7 @@ use crate::editors::{EditorDto, OpenWorkspaceBody};
 use crate::error::CoreError;
 use crate::files::{ArtifactDto, ChangeDto, ExportedDto, FileContentDto, FileDiffDto};
 use crate::pull_requests::{NewPullRequestRequest, PullRequestStatusDto};
+use crate::requirements::RequirementsDto;
 use crate::sessions::NewSessionRequest;
 use crate::terminals::{NewTerminalRequest, Terminal, TerminalKind};
 use crate::workspaces::NewWorkspaceRequest;
@@ -55,6 +56,12 @@ async fn session_views(core: &Core, sessions: Vec<Session>) -> ApiResult<Vec<Ses
         out.push(session_view(core, s).await?);
     }
     Ok(out)
+}
+
+// ── requisitos ──────────────────────────────────────────────────────────────────────────
+
+pub async fn requirements(State(st): State<AppState>) -> Json<RequirementsDto> {
+    Json(st.core.requirements().await)
 }
 
 // ── snapshot ────────────────────────────────────────────────────────────────────────────

@@ -17,6 +17,7 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | Method and path | Body | Response |
 |---|---|---|
 | `GET /health` | | `{status, version}` |
+| `GET /requirements` | | `RequirementsDto`: whether `git` and Claude Code are installed and signed in (`ready`), checked again on every call. The first-run screen uses it |
 | `GET /snapshot` | | `SnapshotDto`: non-archived repositories, workspaces and sessions, plus `lastEventId`. Includes the conductor workspace (`kind`), but not its repository |
 | `GET /repositories` | | `RepositoryDto[]` |
 | `POST /repositories` | `{path}` (absolute; any folder inside the repository) | `201 RepositoryDto` |
