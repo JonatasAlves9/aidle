@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command as Proc;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, timeout};
 
@@ -130,7 +129,7 @@ pub(crate) async fn read(
     cwd: &Path,
     partial: mpsc::UnboundedSender<Catalog>,
 ) -> Result<Catalog, AgentError> {
-    let mut child = Proc::new(program)
+    let mut child = crate::locate::command(program)
         .args([
             "-p",
             "--input-format",
@@ -237,7 +236,7 @@ fn safe_name(name: &str) -> Result<&str, AgentError> {
 }
 
 async fn mcp(program: &Path, cwd: &Path, args: &[&str]) -> Result<(), AgentError> {
-    let run = Proc::new(program)
+    let run = crate::locate::command(program)
         .arg("mcp")
         .args(args)
         .current_dir(cwd)

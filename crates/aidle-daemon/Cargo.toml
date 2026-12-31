@@ -21,6 +21,7 @@ name = "aidle-daemon"
 path = "src/main.rs"
 
 [dependencies]
+which = "8"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 aidle-agent = { path = "../aidle-agent" }

@@ -50,6 +50,7 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/snapshot", get(r::snapshot))
+        .route("/requirements", get(r::requirements))
         .route("/ws", get(ws::handler))
         .route("/history", get(r::history))
         .route("/search", get(r::search))

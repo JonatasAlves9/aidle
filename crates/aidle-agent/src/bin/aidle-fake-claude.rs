@@ -108,6 +108,9 @@ fn main() {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
+    if args.starts_with(&["auth".into(), "status".into()]) {
+        return emit(json!({"loggedIn": true, "authMethod": "claude.ai"}));
+    }
     if args.first().is_some_and(|a| a == "mcp") {
         return mcp_command(&args[1..]);
     }

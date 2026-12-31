@@ -24,6 +24,7 @@ import type { EditorDto } from './generated/EditorDto'
 import type { FileContentDto } from './generated/FileContentDto'
 import type { FileDiffDto } from './generated/FileDiffDto'
 import type { PermissionBody } from './generated/PermissionBody'
+import type { RequirementsDto } from './generated/RequirementsDto'
 import type { RepositoryDto } from './generated/RepositoryDto'
 import type { RoutineBody } from './generated/RoutineBody'
 import type { RoutineDto } from './generated/RoutineDto'
@@ -96,6 +97,7 @@ const PAGE = 2000
 export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
+  requirements: () => request<RequirementsDto>('GET', '/requirements'),
   conductor: () => request<ConductorResponse>('POST', '/conductor'),
 
   editors: () => request<EditorDto[]>('GET', '/editors'),

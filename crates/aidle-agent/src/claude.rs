@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command as Proc;
 use tokio::sync::mpsc;
 
 use crate::catalog::{self, Catalog, McpScope};
 use crate::event::AgentEvent;
+use crate::locate::{self, AgentStatus};
 use crate::normalize::Normalizer;
 use crate::process::{
     AgentError, AgentPermissionMode, AgentProcess, Command, Pending, StartOpts, context_request,
@@ -23,7 +24,11 @@ const STDERR_TAIL: usize = 8 * 1024;
 /// Claude Code via `claude -p --input-format stream-json --output-format stream-json`.
 #[derive(Debug, Clone)]
 pub struct ClaudeAdapter {
-    program: PathBuf,
+    /// Executável escolhido; `None` procura a cada uso, para valer uma instalação feita com o
+    /// daemon já rodando.
+    program: Option<PathBuf>,
+    /// Onde a última verificação o achou, quando só o shell de login sabe.
+    found: Arc<Mutex<Option<PathBuf>>>,
     host: Option<PathBuf>,
 }
 
@@ -38,8 +43,53 @@ impl ClaudeAdapter {
     /// Usa um executável específico (configuração do usuário e testes).
     pub fn with_program(program: impl Into<PathBuf>) -> Self {
         Self {
-            program: program.into(),
+            program: Some(program.into()),
+            found: Arc::default(),
             host: None,
+        }
+    }
+
+    /// Sem executável fixo: procura no PATH e nas pastas em que os instaladores o põem.
+    pub fn auto() -> Self {
+        Self {
+            program: None,
+            found: Arc::default(),
+            host: None,
+        }
+    }
+
+    fn program(&self) -> Result<PathBuf, AgentError> {
+        if let Some(p) = &self.program {
+            return Ok(p.clone());
+        }
+        locate::find_quick()
+            .or_else(|| {
+                let found = self.found.lock().unwrap_or_else(|e| e.into_inner());
+                found.clone().filter(|p| p.is_file())
+            })
+            .ok_or(AgentError::NotInstalled)
+    }
+
+    async fn check(&self) -> AgentStatus {
+        let program = match &self.program {
+            // um `AIDLE_CLAUDE` que não existe conta como não instalado
+            Some(p) => which::which(p).ok(),
+            None => match self.program() {
+                Ok(p) => Some(p),
+                Err(_) => {
+                    let found = locate::find_in_login_shell().await;
+                    *self.found.lock().unwrap_or_else(|e| e.into_inner()) = found.clone();
+                    found
+                }
+            },
+        };
+        let Some(program) = program else {
+            return AgentStatus::default();
+        };
+        AgentStatus {
+            on_path: locate::on_path(&program, std::env::var_os("PATH").as_deref()),
+            logged_in: locate::logged_in(&program).await,
+            program: Some(program),
         }
     }
 
@@ -129,12 +179,16 @@ impl AgentAdapter for ClaudeAdapter {
         "claude-code"
     }
 
+    fn status(&self) -> Pin<Box<dyn Future<Output = AgentStatus> + Send + '_>> {
+        Box::pin(self.check())
+    }
+
     fn catalog<'a>(
         &'a self,
         cwd: &'a Path,
         partial: mpsc::UnboundedSender<Catalog>,
     ) -> AgentFuture<'a, Catalog> {
-        Box::pin(catalog::read(&self.program, cwd, partial))
+        Box::pin(async move { catalog::read(&self.program()?, cwd, partial).await })
     }
 
     fn add_mcp<'a>(
@@ -144,7 +198,7 @@ impl AgentAdapter for ClaudeAdapter {
         name: &'a str,
         config: &'a serde_json::Value,
     ) -> AgentFuture<'a, ()> {
-        Box::pin(catalog::add_mcp(&self.program, cwd, scope, name, config))
+        Box::pin(async move { catalog::add_mcp(&self.program()?, cwd, scope, name, config).await })
     }
 
     fn remove_mcp<'a>(
@@ -153,15 +207,21 @@ impl AgentAdapter for ClaudeAdapter {
         scope: McpScope,
         name: &'a str,
     ) -> AgentFuture<'a, ()> {
-        Box::pin(catalog::remove_mcp(&self.program, cwd, scope, name))
+        Box::pin(async move { catalog::remove_mcp(&self.program()?, cwd, scope, name).await })
     }
 
     fn start(&self, opts: StartOpts) -> Result<AgentProcess, AgentError> {
         let args = Self::build_args(&opts)?;
+        let program = self.program()?;
         if let (Some(host), Some(dir)) = (&self.host, &opts.spool) {
-            return crate::spool::start(host, &self.program, &args, &opts.env, &opts.cwd, dir);
+            let mut env = opts.env.clone();
+            let path = std::env::var_os("PATH");
+            if let Some(path) = locate::path_with(&program, path.as_deref()) {
+                env.push(("PATH".into(), path));
+            }
+            return crate::spool::start(host, &program, &args, &env, &opts.cwd, dir);
         }
-        let mut child = Proc::new(&self.program)
+        let mut child = locate::command(&program)
             .args(&args)
             .envs(opts.env.iter().map(|(k, v)| (k, v)))
             .current_dir(&opts.cwd)

@@ -44,10 +44,8 @@ async fn main() -> Result<()> {
 
     let agent = match &config.claude_program {
         Some(p) => ClaudeAdapter::with_program(p),
-        None => ClaudeAdapter::detect().unwrap_or_else(|e| {
-            tracing::warn!("{e}; o resto do daemon funciona, mas as sessões não vão iniciar");
-            ClaudeAdapter::with_program("claude")
-        }),
+        // procurado a cada uso: vale uma instalação feita com o daemon no ar
+        None => ClaudeAdapter::auto(),
     };
     // sem o próprio caminho, os agentes funcionam, mas morrem com o daemon
     let agent = match std::env::current_exe() {
