@@ -2,6 +2,8 @@
 // Cliente REST do daemon (ver docs/api.md).
 import { authHeaders, desktop, httpUrl, socketUrl } from './connection'
 import type { RepoConfigDto } from './generated/RepoConfigDto'
+import type { CharacterDocument } from './generated/CharacterDocument'
+import type { CharacterSummaryDto } from './generated/CharacterSummaryDto'
 import type { SearchHitDto } from './generated/SearchHitDto'
 import type { SectionDto } from './generated/SectionDto'
 import type { CatalogDto } from './generated/CatalogDto'
@@ -190,6 +192,16 @@ export const pulls = {
   status: (workspace: string) => request<PullRequestStatusDto>('GET', `${ws(workspace)}/pr`),
   merge: (workspace: string, body: MergeBody) =>
     request<PullRequestStatusDto>('POST', `${ws(workspace)}/pr/merge`, body),
+}
+
+export const characters = {
+  list: () => request<CharacterSummaryDto[]>('GET', '/characters'),
+  get: (character: string) => request<CharacterDocument>('GET', `/characters/${id(character)}`),
+  /** O arquivo vai como está: quem valida é o daemon. */
+  put: (character: string, file: Blob) => request<void>('PUT', `/characters/${id(character)}`, file),
+  remove: (character: string) => request<void>('DELETE', `/characters/${id(character)}`),
+  setActive: (character: string) => request<void>('PUT', '/characters/active', { id: character }),
+  export: (character: string) => request<ExportedDto>('POST', `/characters/${id(character)}/export`),
 }
 
 export const routines = {
