@@ -159,7 +159,8 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
   useEffect(() => {
     const stop = on('pet:toggle-chat', () => {
       if (isOpen.current && document.hasFocus()) return setExpanded(false)
-      if (isOpen.current) void pet.layout('chat')
+      // Depois de um arrasto, a janela pode passar a crescer para outro lado.
+      if (isOpen.current) void pet.layout('chat').then((layout) => setShown({ mode: 'chat', layout }))
       expand()
     })
     // Só depois de escutar: o que pediram antes vem na resposta.
