@@ -23,7 +23,7 @@ The daemon already had an MCP server with which an agent could start and follow 
 - (−) Prompt injection: the update quotes what other agents replied, and those may have read anything. The persona calls them reports, not instructions, but that is only an instruction.
 - (−) The Aidle tools run without a card. A misled conductor can start tasks (including in `accept-edits` mode), message sessions that are not in automatic mode, stop them, archive clean workspaces and change the mascot. "Ask before anything destructive" is in the persona, not enforced. The tasks still ask you for what their mode does not allow.
 - (−) At most 8 agents work at once through the MCP server, and the conductor's own turn is one of them.
-- (−) Queued notices live in memory: a daemon restart or stopping the conductor's turn loses them. It can recover with `list_workspaces` and `get_session`.
+- (−) Queued notices live in memory: a daemon restart loses them. The conductor can recover with `list_workspaces` and `get_session`.
 - (−) Deleting the conductor's session orphans its tasks: they no longer report to the new one.
 - (−) A resumed conversation may keep the persona it started with, so changes to it are only guaranteed in a new one.
 - The wake-up flow is tested with the fake agent only. Delegation and the denied tools have a test against the real `claude` that is run by hand.

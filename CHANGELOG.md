@@ -9,7 +9,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 - The MCP server can stop a session, archive a workspace and start a task without a repository (in a `Scratch` one)
 - Mascot characters: pixel art in the `aidle.character/1` format, with two built-ins, and import, export and preview in Settings → Character
 - Draw characters by asking the conductor, which previews them as an image before saving
-- A floating mascot in the desktop app (off by default), with alerts in a bubble, a mini chat with the conductor, a menu bar icon and a global shortcut (Ctrl+Alt+M)
+- A floating mascot in the desktop app (off by default), with alerts in a bubble, a mini chat with the conductor, a menu bar icon and a global shortcut (Ctrl+Alt+M), both present only while it is on
 - Scripts with a name: besides setup, run and archive, add as many as you like in Settings → repository (or `namedScripts` in `aidle.json`) and start them from the Scripts button in the dock; each opens in a tab with its name
 - An MCP server in the daemon (`POST /mcp`) so an agent can act as a conductor: start tasks in new workspaces, wait for them and read the results. Sessions it starts still ask you for permission, and at most 8 agents work at once
 - Repository memory (off by default, in Settings → repository): a new conversation starts with up to three notes from earlier conversations in the same repository, found by keyword, and the chat shows which ones were used

@@ -21,5 +21,5 @@ The app shows a pixel-art mascot that the user can replace, import from a file o
 - (+) A model can write and fix a character, and the same file exports and imports.
 - (−) Small canvases, few colors and few frames are all the format offers.
 - (−) The window runs the same UI bundle and holds the daemon token, so the capability limits what it asks of the shell, not of the daemon.
-- (−) The menu bar icon and the global shortcut are there even with the mascot off.
+- (−) With the mascot hidden while the main window is hidden too, the app would have no window and no icon, so hiding the mascot shows the main window again.
 - (−) Behavior over full-screen apps, on all Spaces, with several monitors and with the shortcut being pressed was not verified natively; Windows and Linux (X11 and Wayland) were not tried.

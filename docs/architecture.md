@@ -113,7 +113,7 @@ It does not block waiting for tasks. The daemon wakes it:
 1. The conductor calls `start_task`; the new workspace records the conductor's session in `parent_session_id`. The conductor ends its turn.
 2. A session in that workspace finishes a turn, asks for permission or an answer, or fails.
 3. The daemon queues a notice, waits 3 seconds for others, and until the conductor is idle (at most 6 deliveries per minute).
-4. If the conductor's context is over 80% full, it sends `/compact` first.
+4. If the conductor's context is over 80% full, it sends `/compact` first (marked `source: "auto_compact"`).
 5. It sends one user message starting with `[task update]`, marked `source: "task_update"` ([api.md](api.md#task-updates)).
 6. The conductor answers in a few lines. Permissions of the task are still approved by you, in its workspace.
 
@@ -131,7 +131,7 @@ The daemon validates and stores the mascot's characters and renders the PNG prev
 
 ### Tauri shell
 
-- Starts (or connects to) the daemon, opens the WebView on the UI and handles native notifications, the menu bar icon and the global shortcut; deep links and auto-update are planned.
+- Starts (or connects to) the daemon, opens the WebView on the UI and handles native notifications, and, only while the floating mascot is on, the menu bar icon and the global shortcut; deep links and auto-update are planned.
 - No business logic.
 - Two windows: `main` and, on demand, `pet`, the [floating mascot](ui.md#floating-mascot). Each has its own capability (`desktop/src-tauri/capabilities/`), and every app command is a permission that a capability must list.
 

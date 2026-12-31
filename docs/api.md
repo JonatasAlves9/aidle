@@ -111,9 +111,9 @@ When a session in a workspace started by the conductor finishes a turn, stops fo
 - Notices are held for 3 seconds so that close ones arrive together, one per session (the newest state wins).
 - They are delivered only while the conductor is idle, at most 6 times per minute.
 - A notice that went stale before delivery (the request was answered, the session is working again, or it was archived or deleted) is dropped.
-- Stopping or archiving a task sends no notice.
-- If the conductor's last turn used more than 80% of its context window, the daemon first sends `/compact`, which appears in the conversation as a `user_message` without the marker.
-- The queue lives only in memory: restarting the daemon loses it, and so does pressing Stop on the conductor while it is working.
+- Stopping or archiving a task sends no notice, and drops the one it had queued.
+- If the conductor's last turn used more than 80% of its context window, the daemon first sends `/compact`, as a `user_message` with `source: "auto_compact"` (no `tasks`). Clients show it as a note, not as something you typed.
+- The queue lives only in memory: restarting the daemon loses it. Pressing Stop on the conductor does not: its turn ends and the queued notices are delivered as usual. Deleting the conductor's conversation clears its queue.
 
 The wake-up flow is tested with the fake agent only, not with the real `claude`.
 

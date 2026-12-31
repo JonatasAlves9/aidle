@@ -39,7 +39,7 @@ The source of truth is `crates/aidle-store/migrations/`; the block below is the 
 - `sessions`: `CHECK` on `permission_mode` and `state`.
 - `routines` and `routine_runs` arrived in migration `0006` (see [api.md](api.md#routines)).
 - `workspaces.kind` (`work` by default, or `conductor`) and `workspaces.parent_session_id` arrived in `0015`. The second is the conductor session that started the workspace; it has no foreign key, so deleting that conversation does not depend on them. The partial unique index `idx_one_conductor` allows at most one non-archived conductor workspace.
-- `message_search` (full-text search, `0012`) skips `user_message` events with `source: task_update` since `0016`, which also removes the ones already indexed. Searches and history only return workspaces of kind `work`.
+- `message_search` (full-text search, `0012`) skips `user_message` events that carry a `source` (`task_update` and `auto_compact`: written by the daemon, not by you) since `0016` and `0017`, which also remove the ones already indexed. Searches and history only return workspaces of kind `work`.
 - `session_events`: triggers reject `UPDATE` and `DELETE` (the log is append-only). `type` has no `CHECK`, so new types need no migration.
 - Migrations are versioned in `PRAGMA user_version`, forward only. A database newer than the known version is refused.
 

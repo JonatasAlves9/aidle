@@ -63,6 +63,7 @@ The sidebar's first entry, under the conductor's name (`Maestro`), with an icon 
 
 - **Empty state:** "Describe what you need done and Maestro will hand it to an agent."
 - **Task cards:** the Aidle tools that name a task (starting, messaging, checking, stopping, archiving, listing and waiting) show as cards with the state, name, "Needs you", PR, repository, branch and the last line of the agent's reply, updated live. A click opens the workspace. A workspace that is gone shows as "Task removed".
+- **Conductor in the Overview:** when the conductor itself asks for permission or has a question, it shows in "Needs you" (and in the count and "Waiting on you") under its own name; "Open" goes to its screen.
 - **Update rows:** what the daemon writes to wake the conductor shows as "Update from your tasks" with the same cards, not as something you said.
 - **Character cards:** the drawing tools show the animated character, with a button per state. A saved one has "Use this" and "Export"; a preview of an unsaved one has neither.
 - A tool that fails, or has no card, is a plain tool row.
@@ -95,7 +96,7 @@ A small window of the desktop app, always on top, with the active character ([de
 
 **Mini chat:** the conductor's conversation, the same one as in the main window. Esc or the arrow closes it, and the draft stays. A link or "Open in Aidle" goes to the main window.
 
-**Shortcut and menu bar:** the shortcut opens the mini chat (showing the mascot first if needed) and closes it when it is open and focused. It is registered even while the mascot is off. The menu bar icon, always present in the app, has Show/Hide Maestro, Open Aidle and Quit. With the mascot on screen, closing the main window only hides it.
+**Shortcut and menu bar:** both exist only while the mascot is on screen; turning it off releases the shortcut and removes the icon, and the shortcut field in Settings is disabled until it is back. The shortcut opens the mini chat and closes it when it is open and focused. The menu bar icon has Hide Maestro, Open Aidle and Quit. With the mascot on screen, closing the main window only hides it, so hiding the mascot while the main window is hidden brings the main window back.
 
 The window's behavior was not verified natively over full-screen apps, across all Spaces or with several monitors, nor was the shortcut pressed; Windows and Linux (X11 and Wayland) were not tried at all.
 
@@ -135,6 +136,6 @@ The CSS for those screens is still in `ui/src/index.css`.
 ## Limitations
 
 - The chat is not virtualized: very long conversations may get slow.
-- The conductor's conversation is not in search or Finished, and its own permission requests are not in the Overview's "Needs you".
+- The conductor's conversation is not in search or Finished.
 - The task update rows and the daemon's wake-ups were only exercised with the fake agent.
 - Tested in Chromium on macOS. Windows and Linux are not validated, and there are no automated UI tests.
