@@ -103,6 +103,7 @@ pub(crate) fn start(
     host: &Path,
     program: &Path,
     args: &[String],
+    env: &[(String, String)],
     cwd: &Path,
     dir: &Path,
 ) -> Result<AgentProcess, AgentError> {
@@ -114,6 +115,8 @@ pub(crate) fn start(
         .arg(dir)
         .arg(program)
         .args(args)
+        // o supervisor repassa o ambiente ao agente
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

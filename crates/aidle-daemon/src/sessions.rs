@@ -329,6 +329,9 @@ impl Core {
                     (None, Some(m)) => format!("{ARTIFACTS_PROMPT}\n\n{m}"),
                 }),
                 allowed_tools: routine.map(|r| r.allowed_rules).unwrap_or_default(),
+                disallowed_tools: vec![],
+                mcp_config: None,
+                env: vec![],
             })?;
             let (tx, rx) = mpsc::unbounded_channel();
             tx.send(cmd).expect("canal recém-criado");

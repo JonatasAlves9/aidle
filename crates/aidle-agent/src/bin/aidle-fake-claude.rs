@@ -11,6 +11,7 @@
 //! | `slow`            | começa a responder e trava (teste de cancelamento)                 |
 //! | `crash`           | escreve em stderr e sai com código 2                               |
 //! | `args`            | responde com a linha de comando recebida                           |
+//! | `env <VAR>`       | responde com o valor da variável de ambiente                       |
 //! | `controls`        | responde com os `control_request` recebidos                        |
 //! | `/compact`        | avisa que compactou a conversa                                     |
 //! | `/clear`          | recomeça a conversa, com outro `session_id`                        |
@@ -241,6 +242,8 @@ fn main() {
             );
         } else if text == "args" || text.starts_with("args ") {
             say(&args.join(" "));
+        } else if let Some(name) = text.strip_prefix("env ") {
+            say(&std::env::var(name).unwrap_or_else(|_| "(unset)".into()));
         } else if let Some(cmd) = text.strip_prefix("tool ") {
             let tool_use_id = format!("toolu_{turns}");
             let input = json!({"command": cmd, "description": format!("Run {cmd}")});

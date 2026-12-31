@@ -90,6 +90,17 @@ impl ClaudeAdapter {
         if let Some(p) = &opts.system_prompt {
             args.extend(["--append-system-prompt".into(), p.clone()]);
         }
+        if !opts.disallowed_tools.is_empty() {
+            args.extend(["--disallowedTools".into(), opts.disallowed_tools.join(",")]);
+        }
+        if let Some(config) = &opts.mcp_config {
+            // `--strict`: os servidores MCP do usuário não entram junto
+            args.extend([
+                "--mcp-config".into(),
+                config.clone(),
+                "--strict-mcp-config".into(),
+            ]);
+        }
         if !opts.allowed_tools.is_empty() {
             // por `--settings`, e não `--allowedTools`: uma regra pode ter espaço e vírgula
             let settings = serde_json::json!({"permissions": {"allow": opts.allowed_tools}});
@@ -148,10 +159,11 @@ impl AgentAdapter for ClaudeAdapter {
     fn start(&self, opts: StartOpts) -> Result<AgentProcess, AgentError> {
         let args = Self::build_args(&opts)?;
         if let (Some(host), Some(dir)) = (&self.host, &opts.spool) {
-            return crate::spool::start(host, &self.program, &args, &opts.cwd, dir);
+            return crate::spool::start(host, &self.program, &args, &opts.env, &opts.cwd, dir);
         }
         let mut child = Proc::new(&self.program)
             .args(&args)
+            .envs(opts.env.iter().map(|(k, v)| (k, v)))
             .current_dir(&opts.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
