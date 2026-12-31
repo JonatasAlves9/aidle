@@ -5737,6 +5737,46 @@ html[data-surface='pet'] #splash {
   font-size: var(--fs-small);
 }
 
+.pet-bubble--tip {
+  max-height: 112px;
+}
+
+.pet-bubble--tip .pet-bubble-text {
+  -webkit-line-clamp: 4;
+}
+
+.pet-bubble-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* o rabinho da fala, na direção do personagem */
+.pet-bubble--tip::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 56px;
+  width: 10px;
+  height: 10px;
+  background: var(--raised);
+  border-top: 1px solid var(--control);
+  border-left: 1px solid var(--control);
+  transform: rotate(45deg);
+}
+
+.pet[data-right='true'] .pet-bubble--tip::before {
+  left: auto;
+  right: 56px;
+}
+
+.pet[data-bottom='true'] .pet-bubble--tip::before {
+  top: auto;
+  bottom: -6px;
+  transform: rotate(225deg);
+}
+
 /* Com a conversa aberta, o balão fica ao lado do personagem. */
 .pet[data-mode='chat'] .pet-bubble {
   top: 20px;
@@ -5792,32 +5832,6 @@ html[data-surface='pet'] #splash {
   flex: 1;
   margin: 0;
   font-size: var(--fs-body);
-}
-
-.pet-tip {
-  flex: none;
-  margin: 8px 8px 0;
-  padding: 8px 10px 4px;
-  background: var(--control);
-  border-radius: 8px;
-  font-size: var(--fs-small, 12px);
-  line-height: 18px;
-}
-
-.pet-tip p {
-  margin: 0;
-}
-
-.pet-tip-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-}
-
-.pet-tip-bar .faint {
-  flex: 1;
-  font-size: 11px;
 }
 
 .pet-chat-error,

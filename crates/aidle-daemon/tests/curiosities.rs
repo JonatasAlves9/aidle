@@ -41,9 +41,8 @@ async fn busca_uma_vez_por_dia_e_idioma() {
     let e = env_with(|c| c.curiosities_url = Some(url));
 
     let a = e.core.curiosities("pt", 12, 31).await.unwrap();
-    assert_eq!(a.len(), 2);
-    assert_eq!(a[0].kind, "event");
-    assert_eq!(a[1].year, Some(1950));
+    assert_eq!(a.len(), 1, "só o acontecimento, não o nascimento");
+    assert_eq!(a[0].year, Some(1999));
     e.core.curiosities("pt", 12, 31).await.unwrap();
     assert_eq!(hits.load(Ordering::SeqCst), 1, "a segunda vem do cache");
 

@@ -7,8 +7,4 @@ export type CuriosityDto = { text: string,
 /**
  * O ano em que aconteceu.
  */
-year: number | null, 
-/**
- * `event` ou `birth`.
- */
-kind: string, };
+year: number | null, };

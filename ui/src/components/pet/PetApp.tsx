@@ -11,11 +11,10 @@ import { on, pet, type PetLayout, type PetMode } from '../../state/petBridge'
 import { StoreProvider } from '../../state/store'
 import { useCharacters } from '../../state/useCharacters'
 import { useCharacterState } from '../../state/useCharacterState'
-import { useCuriosity } from '../../state/useCuriosity'
+import { useTip } from '../../state/useCuriosity'
 import { CharacterSprite } from '../CharacterSprite'
 import { ChatPane } from '../ChatPane'
-import { Curiosity } from './Curiosity'
-import { PetBubble } from './PetBubble'
+import { PetBubble, TipBubble } from './PetBubble'
 
 /** Quanto o ponteiro anda antes de virar arrasto: um clique não move a janela. */
 const DRAG_PX = 4
@@ -66,8 +65,6 @@ function Conversation({ focus, onClose }: { focus: number; onClose: () => void }
   const { conductor, connection } = state
   const [error, setError] = useState<string | null>(null)
   const root = useRef<HTMLElement>(null)
-  const [tipHidden, setTipHidden] = useState(false)
-  const tip = useCuriosity(state.settings.petCuriosities, connection === 'online')
   const session = conductor ? state.sessions[conductor.sessionId] : undefined
   const open = useCallback(
     () =>
@@ -109,9 +106,6 @@ function Conversation({ focus, onClose }: { focus: number; onClose: () => void }
           <ChevronDown size={16} className="icon" aria-hidden="true" />
         </button>
       </header>
-      {tip.current && !tipHidden && (
-        <Curiosity item={tip.current} more={tip.count > 1} onNext={tip.next} onClose={() => setTipHidden(true)} />
-      )}
       {failed && (
         <p className="pet-chat-error form-error" role="alert">
           {failed}
@@ -132,7 +126,10 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
   /** Sobe a cada vez que a conversa deve pegar o foco. */
   const [focus, setFocus] = useState(0)
   const notice = currentNotice(bubbles, expanded)
-  const mode: PetMode = expanded ? 'chat' : notice ? 'bubble' : 'sprite'
+  const tip = useTip(state.settings.petCuriosities, state.connection === 'online')
+  // Um aviso sempre passa na frente da curiosidade.
+  const showTip = !notice && !expanded && tip.visible
+  const mode: PetMode = expanded ? 'chat' : notice || showTip ? 'bubble' : 'sprite'
   /** O que está desenhado: muda só depois de a janela mudar de tamanho. */
   const [shown, setShown] = useState<{ mode: PetMode; layout: PetLayout }>({
     mode: 'sprite',
@@ -228,6 +225,9 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
     >
       {/* Depois de aberta, só se esconde: o rascunho, a fila e a rolagem continuam. */}
       {opened && <Conversation focus={focus} onClose={() => setExpanded(false)} />}
+      {showTip && tip.item && shown.mode !== 'sprite' && (
+        <TipBubble item={tip.item} more={tip.more} onNext={tip.next} onDismiss={tip.hide} />
+      )}
       {notice && shown.mode !== 'sprite' && (
         <PetBubble notice={notice} onOpen={open} onDismiss={() => notify({ type: 'dismiss', alert: notice.alert })} />
       )}

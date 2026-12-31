@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Curiosidades do mascote: o "Neste dia" da Wikipedia (fatos reais do dia, no idioma da
+//! Curiosidades do mascote: o "Neste dia" da Wikipedia (acontecimentos reais do dia, no idioma da
 //! interface). É um GET simples, sem chave e sem enviar nada do usuário nem dos projetos. O
 //! resultado fica em memória até o dia mudar, então a Wikipedia é chamada no máximo uma vez
 //! por dia e idioma.
@@ -21,8 +21,8 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 const FAILURE_TTL: Duration = Duration::from_secs(10 * 60);
 /// Textos maiores que isto não cabem numa caixa pequena.
 const MAX_TEXT: usize = 280;
-/// Quantas curiosidades de cada tipo guardar.
-const PER_KIND: usize = 40;
+/// Quantas curiosidades guardar.
+const MAX_ITEMS: usize = 60;
 
 /// Uma curiosidade do dia.
 #[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
@@ -31,8 +31,6 @@ pub struct CuriosityDto {
     pub text: String,
     /// O ano em que aconteceu.
     pub year: Option<i32>,
-    /// `event` ou `birth`.
-    pub kind: String,
 }
 
 #[derive(Default)]
@@ -50,8 +48,6 @@ struct Entry {
 struct Feed {
     #[serde(default)]
     events: Vec<Item>,
-    #[serde(default)]
-    births: Vec<Item>,
 }
 
 #[derive(Deserialize)]
@@ -60,27 +56,19 @@ struct Item {
     year: Option<i32>,
 }
 
+/// Só os acontecimentos: os nascimentos são nomes com uma profissão, sem história.
 fn parse(feed: Feed) -> Vec<CuriosityDto> {
-    let take = |items: Vec<Item>, kind: &str| {
-        items
-            .into_iter()
-            .filter_map(|i| {
-                let text = i.text?.trim().to_string();
-                if text.is_empty() || text.chars().count() > MAX_TEXT {
-                    return None;
-                }
-                Some(CuriosityDto {
-                    text,
-                    year: i.year,
-                    kind: kind.into(),
-                })
-            })
-            .take(PER_KIND)
-            .collect::<Vec<_>>()
-    };
-    let mut out = take(feed.events, "event");
-    out.extend(take(feed.births, "birth"));
-    out
+    feed.events
+        .into_iter()
+        .filter_map(|i| {
+            let text = i.text?.trim().to_string();
+            if text.is_empty() || text.chars().count() > MAX_TEXT {
+                return None;
+            }
+            Some(CuriosityDto { text, year: i.year })
+        })
+        .take(MAX_ITEMS)
+        .collect()
 }
 
 impl Core {
@@ -171,9 +159,11 @@ mod tests {
             ],"births":[{{"text":"Alguém nasceu.","year":1950}}]}}"#
         ));
         let v = parse(f);
-        assert_eq!(v.len(), 2);
-        assert_eq!(v[0].kind, "event");
+        assert_eq!(
+            v.len(),
+            1,
+            "sem texto, grande demais ou nascimento ficam de fora"
+        );
         assert_eq!(v[0].year, Some(1999));
-        assert_eq!(v[1].kind, "birth");
     }
 }

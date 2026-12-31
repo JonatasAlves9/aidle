@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // O fato do dia do mascote: vem do daemon (Wikipedia), numa ordem embaralhada. Sem fonte, sem
 // caixa: nunca há texto de enchimento no lugar.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { CuriosityDto } from '../api/generated/CuriosityDto'
 
@@ -47,4 +47,53 @@ export function useCuriosity(enabled: boolean, online: boolean) {
   const next = useCallback(() => setAt((n) => n + 1), [])
   const current = enabled && items.length ? items[at % items.length] : null
   return { current, next, count: items.length }
+}
+
+/** Quanto a curiosidade fica no balão. */
+const SHOWN_MS = 30_000
+/** De quanto em quanto tempo o personagem volta com outra. */
+const EVERY_MS = 20 * 60_000
+/** Espera depois de a janela abrir, para não competir com o que o usuário está vendo. */
+const FIRST_MS = 5_000
+
+/** A curiosidade como fala do personagem: aparece um pouco, some e volta com outra. */
+export function useTip(enabled: boolean, online: boolean) {
+  const { current, next, count } = useCuriosity(enabled, online)
+  const [visible, setVisible] = useState(false)
+  const ready = useRef(false)
+  useEffect(() => {
+    ready.current = !!current
+  }, [current])
+
+  // Só quando a lista chega: depois quem chama é o intervalo.
+  const has = !!current
+  useEffect(() => {
+    if (!enabled || !has) return
+    const first = window.setTimeout(() => setVisible(true), FIRST_MS)
+    return () => window.clearTimeout(first)
+  }, [enabled, has, count])
+
+  useEffect(() => {
+    if (!enabled) return
+    const every = window.setInterval(() => {
+      if (!ready.current) return
+      next()
+      setVisible(true)
+    }, EVERY_MS)
+    return () => window.clearInterval(every)
+  }, [enabled, next])
+
+  useEffect(() => {
+    if (!visible) return
+    const hide = window.setTimeout(() => setVisible(false), SHOWN_MS)
+    return () => window.clearTimeout(hide)
+  }, [visible, current])
+
+  return {
+    item: current,
+    more: count > 1,
+    visible: enabled && visible && !!current,
+    next,
+    hide: () => setVisible(false),
+  }
 }

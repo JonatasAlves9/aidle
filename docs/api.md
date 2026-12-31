@@ -123,7 +123,7 @@ The only call the daemon makes to a site by itself (apart from `gh`): one `GET` 
 
 | Method and path | Body | Response |
 |---|---|---|
-| `GET /curiosities?lang=&month=&day=` | | `CuriosityDto[]`: `{text, year, kind}` (`event` or `birth`), "On this day" from Wikipedia; `lang` is `en`, `pt`, `es`, `fr`, `de` or `it`; `400` for another language or date, `502` when Wikipedia does not answer |
+| `GET /curiosities?lang=&month=&day=` | | `CuriosityDto[]`: `{text, year}`, the events of "On this day" from Wikipedia (births are left out); `lang` is `en`, `pt`, `es`, `fr`, `de` or `it`; `400` for another language or date, `502` when Wikipedia does not answer |
 
 ## Characters
 

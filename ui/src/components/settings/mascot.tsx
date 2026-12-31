@@ -113,7 +113,7 @@ export function Mascot() {
       </Row>
       <Row
         title="Fact of the day"
-        desc="Shows something that happened on this day in history above the mini chat, from Wikipedia and in your language. Only the language and today's date are sent, nothing from you or your projects."
+        desc="Now and then your character says something that happened on this day in history, in a speech bubble, from Wikipedia and in your language. Only the language and today's date are sent, nothing from you or your projects."
       >
         <Toggle
           label="Fact of the day"
