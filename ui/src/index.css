@@ -5396,3 +5396,40 @@ body.is-resizing {
 .nav-kbd {
   margin-left: auto;
 }
+
+/* ── Scripts com nome ──────────────────────────────────────────────────────────────── */
+.named-scripts {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.named-script {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-card);
+}
+
+.named-script-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.named-script-head input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-card);
+}
+
+.menu-note {
+  padding: 6px 10px;
+  color: var(--muted);
+}

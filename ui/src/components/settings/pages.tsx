@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { workspaceLabel } from '../../api/workspaceLabel'
 import { useEffect, useState } from 'react'
-import { Volume2 } from 'lucide-react'
+import { Plus, Trash2, Volume2 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useStore } from '../../state/ctx'
 import { notify, play } from '../../state/alerts'
@@ -274,6 +274,7 @@ function RepositoryForm({ repo }: { repo: Repo }) {
     archive: repo.archiveScript ?? '',
     copy: repo.copyFiles.join('\n'),
     memory: repo.memory,
+    scripts: repo.namedScripts.map((s) => ({ ...s })),
   }
   const [form, setForm] = useState(initial)
   const branches = useBranches(repo.id, form.base)
@@ -307,6 +308,8 @@ function RepositoryForm({ repo }: { repo: Repo }) {
           archiveScript: form.archive.trim() ? form.archive : null,
           copyFiles: form.copy.split('\n').map((l) => l.trim()).filter(Boolean),
           memory: form.memory,
+          // linhas deixadas em branco não viram script
+          namedScripts: form.scripts.filter((s) => s.name.trim() || s.command.trim()),
         }),
       'Saved.',
     )
@@ -333,6 +336,46 @@ function RepositoryForm({ repo }: { repo: Repo }) {
       </Row>
       <Row title="Files to copy" desc="Git-ignored files copied from your checkout into new workspaces, one pattern per line." stacked>
         <TextArea label="Files to copy" value={form.copy} onChange={(v) => patch({ copy: v })} rows={3} />
+      </Row>
+      <Row
+        title="Scripts"
+        desc="Commands you start by name from the Scripts button below the chat, each in its own tab: reinstall the app, run the linter, open a tunnel. They run in the workspace folder, with the same $PORT and variables as the other scripts."
+        stacked
+      >
+        <div className="named-scripts">
+          {form.scripts.map((script, i) => (
+            <div className="named-script" key={i}>
+              <div className="named-script-head">
+                <input
+                  value={script.name}
+                  onChange={(e) => patch({ scripts: form.scripts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })}
+                  placeholder="Name, e.g. Install app"
+                  aria-label={`Name of script ${i + 1}`}
+                  maxLength={40}
+                  spellCheck={false}
+                />
+                <button
+                  className="icon-btn"
+                  aria-label={`Remove ${script.name || `script ${i + 1}`}`}
+                  title="Remove"
+                  onClick={() => patch({ scripts: form.scripts.filter((_, j) => j !== i) })}
+                >
+                  <Trash2 size={14} className="icon" aria-hidden="true" />
+                </button>
+              </div>
+              <TextArea
+                label={`Command of ${script.name || `script ${i + 1}`}`}
+                value={script.command}
+                onChange={(v) => patch({ scripts: form.scripts.map((x, j) => (j === i ? { ...x, command: v } : x)) })}
+                rows={3}
+              />
+            </div>
+          ))}
+          <button className="btn btn--sm" onClick={() => patch({ scripts: [...form.scripts, { name: '', command: '' }] })}>
+            <Plus size={14} className="icon" aria-hidden="true" />
+            Add script
+          </button>
+        </div>
       </Row>
       <Row
         title="Memory"

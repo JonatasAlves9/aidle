@@ -127,6 +127,7 @@ The configuration lives in the database (`repositories` table, edited through th
     "archive": ""
   },
   "copy": [".env", ".env.local"],
+  "namedScripts": [{ "name": "Reinstall app", "command": "scripts/install-mac.sh" }],
   "guardrails": {
     "allow": ["Bash(cargo test:*)", "Edit"],
     "deny": ["Bash(git push:*)"],

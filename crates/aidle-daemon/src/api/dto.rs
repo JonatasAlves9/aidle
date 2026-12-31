@@ -8,8 +8,8 @@ use crate::repo_config::RepoConfig;
 use std::collections::BTreeMap;
 
 use aidle_store::{
-    EventType, PermissionMode, PullRequestLink, Repository, Routine, RoutineMode, RoutineRun,
-    SearchHit, Section, Session, SessionEvent, SessionMetrics, SessionState, Workspace,
+    EventType, NamedScript, PermissionMode, PullRequestLink, Repository, Routine, RoutineMode,
+    RoutineRun, SearchHit, Section, Session, SessionEvent, SessionMetrics, SessionState, Workspace,
     WorkspaceHistory, WorkspaceState, WorkspaceStatus,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -45,6 +45,7 @@ pub struct RepositoryDto {
     pub copy_files: Vec<String>,
     /// Conversas novas recebem trechos de conversas antigas deste repositório.
     pub memory: bool,
+    pub named_scripts: Vec<NamedScriptDto>,
     pub created_at: i64,
 }
 
@@ -61,7 +62,35 @@ impl From<Repository> for RepositoryDto {
             archive_script: r.archive_script,
             copy_files: r.copy_files,
             memory: r.memory,
+            named_scripts: r.named_scripts.into_iter().map(Into::into).collect(),
             created_at: r.created_at,
+        }
+    }
+}
+
+/// Um script com nome (ver `NamedScript`).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct NamedScriptDto {
+    pub name: String,
+    pub command: String,
+}
+
+impl From<NamedScript> for NamedScriptDto {
+    fn from(s: NamedScript) -> Self {
+        Self {
+            name: s.name,
+            command: s.command,
+        }
+    }
+}
+
+impl From<NamedScriptDto> for NamedScript {
+    fn from(s: NamedScriptDto) -> Self {
+        Self {
+            name: s.name,
+            command: s.command,
         }
     }
 }
@@ -76,6 +105,8 @@ pub struct RepoConfigDto {
     pub error: Option<String>,
     pub setup_script: Option<String>,
     pub run_script: Option<String>,
+    /// Os scripts com nome em vigor (os do banco, ou os do `aidle.json` aprovado).
+    pub named_scripts: Vec<NamedScriptDto>,
 }
 
 impl From<RepoConfig> for RepoConfigDto {
@@ -86,6 +117,12 @@ impl From<RepoConfig> for RepoConfigDto {
             error: c.error,
             setup_script: c.repository.setup_script,
             run_script: c.repository.run_script,
+            named_scripts: c
+                .repository
+                .named_scripts
+                .into_iter()
+                .map(Into::into)
+                .collect(),
         }
     }
 }
@@ -493,6 +530,7 @@ pub struct RepositoryPatchBody {
     pub archive_script: Option<Option<String>>,
     pub copy_files: Option<Vec<String>>,
     pub memory: Option<bool>,
+    pub named_scripts: Option<Vec<NamedScriptDto>>,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -595,8 +633,10 @@ pub struct PermissionBody {
 pub struct TerminalDto {
     pub id: String,
     pub workspace_id: String,
-    #[ts(type = "\"shell\" | \"setup\" | \"run\"")]
+    #[ts(type = "\"shell\" | \"setup\" | \"run\" | \"script\"")]
     pub kind: &'static str,
+    /// O nome do script, em `script`.
+    pub name: Option<String>,
     pub running: bool,
     pub exit_code: Option<u32>,
 }
@@ -605,8 +645,10 @@ pub struct TerminalDto {
 #[serde(deny_unknown_fields)]
 #[ts(export, optional_fields)]
 pub struct CreateTerminalBody {
-    #[ts(type = "\"shell\" | \"setup\" | \"run\"")]
+    #[ts(type = "\"shell\" | \"setup\" | \"run\" | \"script\"")]
     pub kind: String,
+    /// Obrigatório em `script`: o nome do script a rodar.
+    pub name: Option<String>,
     pub cols: Option<u16>,
     pub rows: Option<u16>,
 }

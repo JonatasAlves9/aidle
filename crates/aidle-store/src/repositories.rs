@@ -6,10 +6,11 @@ use crate::{
 };
 
 const COLS: &str = "id, name, path, remote_url, default_branch, setup_script, run_script, \
-                    archive_script, copy_files, created_at, memory";
+                    archive_script, copy_files, created_at, memory, named_scripts";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<Repository> {
     let copy_files: String = r.get(8)?;
+    let named: String = r.get(11)?;
     Ok(Repository {
         id: r.get(0)?,
         name: r.get(1)?,
@@ -24,6 +25,9 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Repository> {
         })?,
         created_at: r.get(9)?,
         memory: r.get(10)?,
+        named_scripts: serde_json::from_str(&named).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(11, rusqlite::types::Type::Text, Box::new(e))
+        })?,
     })
 }
 
@@ -117,10 +121,13 @@ impl Store {
         if let Some(v) = patch.memory {
             r.memory = v;
         }
+        if let Some(v) = patch.named_scripts {
+            r.named_scripts = v;
+        }
         conn.execute(
             "UPDATE repositories SET name = ?2, remote_url = ?3, default_branch = ?4, \
              setup_script = ?5, run_script = ?6, archive_script = ?7, copy_files = ?8, \
-             memory = ?9 WHERE id = ?1",
+             memory = ?9, named_scripts = ?10 WHERE id = ?1",
             params![
                 id,
                 r.name,
@@ -131,6 +138,7 @@ impl Store {
                 r.archive_script,
                 serde_json::to_string(&r.copy_files)?,
                 r.memory,
+                serde_json::to_string(&r.named_scripts)?,
             ],
         )?;
         Ok(r)

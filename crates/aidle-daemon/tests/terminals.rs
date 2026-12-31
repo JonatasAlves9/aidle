@@ -16,6 +16,7 @@ fn request(workspace_id: &str, kind: TerminalKind) -> NewTerminalRequest {
     NewTerminalRequest {
         workspace_id: workspace_id.into(),
         kind,
+        name: None,
         cols: 80,
         rows: 24,
     }
@@ -113,4 +114,124 @@ async fn shell_recebe_o_que_se_digita_e_morre_ao_ser_removido() {
     e.core.archive_workspace(&ws.id, true).await.unwrap();
     until_exit(&other).await;
     assert!(e.core.list_terminals(&ws.id).is_empty());
+}
+
+fn named(workspace_id: &str, name: &str) -> NewTerminalRequest {
+    NewTerminalRequest {
+        name: Some(name.into()),
+        ..request(workspace_id, TerminalKind::Script)
+    }
+}
+
+#[tokio::test]
+async fn scripts_com_nome_rodam_pelo_nome_e_so_o_mesmo_nome_se_substitui() {
+    use aidle_store::NamedScript;
+
+    let e = env();
+    let ws = ready_workspace(&e, "nomes").await;
+
+    // sem nome, ou com um nome que não existe, não roda nada
+    let r = e
+        .core
+        .create_terminal(request(&ws.id, TerminalKind::Script))
+        .await;
+    assert!(matches!(r, Err(CoreError::Invalid(_))));
+    let r = e.core.create_terminal(named(&ws.id, "Install app")).await;
+    assert!(matches!(r, Err(CoreError::Conflict(_))));
+
+    let scripts = |list: &[(&str, &str)]| RepositoryPatch {
+        named_scripts: Some(
+            list.iter()
+                .map(|(n, c)| NamedScript {
+                    name: (*n).into(),
+                    command: (*c).into(),
+                })
+                .collect(),
+        ),
+        ..Default::default()
+    };
+    e.core
+        .update_repository(
+            &ws.repository_id,
+            scripts(&[
+                ("  Install app ", "echo instalando em $PWD"),
+                ("Lint", "echo lint-ok"),
+            ]),
+        )
+        .await
+        .unwrap();
+
+    // o nome vale sem diferença de maiúscula, e a aba leva o nome como foi salvo
+    let install = e
+        .core
+        .create_terminal(named(&ws.id, "install APP"))
+        .await
+        .unwrap();
+    assert_eq!(install.name.as_deref(), Some("Install app"));
+    let (out, code) = until_exit(&install).await;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("instalando em") && out.contains("nomes"),
+        "{out}"
+    );
+
+    let lint = e.core.create_terminal(named(&ws.id, "Lint")).await.unwrap();
+    assert_eq!(until_exit(&lint).await.1, Some(0));
+    // rodar o mesmo nome de novo troca o terminal dele e deixa o outro em paz
+    let again = e.core.create_terminal(named(&ws.id, "Lint")).await.unwrap();
+    assert_ne!(again.id, lint.id);
+    let ids: Vec<String> = e
+        .core
+        .list_terminals(&ws.id)
+        .iter()
+        .map(|t| t.id.clone())
+        .collect();
+    assert!(ids.contains(&install.id) && ids.contains(&again.id) && !ids.contains(&lint.id));
+}
+
+#[tokio::test]
+async fn lista_de_scripts_com_nome_e_validada() {
+    use aidle_store::NamedScript;
+
+    let e = env();
+    let ws = ready_workspace(&e, "valida").await;
+    let try_with = |list: Vec<(&str, &str)>| {
+        let patch = RepositoryPatch {
+            named_scripts: Some(
+                list.into_iter()
+                    .map(|(n, c)| NamedScript {
+                        name: n.into(),
+                        command: c.into(),
+                    })
+                    .collect(),
+            ),
+            ..Default::default()
+        };
+        let core = e.core.clone();
+        let rid = ws.repository_id.clone();
+        async move { core.update_repository(&rid, patch).await }
+    };
+    for bad in [
+        vec![("", "ls")],
+        vec![("  ", "ls")],
+        vec![("a", "   ")],
+        vec![("a", "ls"), ("A", "ls")],
+        vec![("a\nb", "ls")],
+    ] {
+        assert!(matches!(try_with(bad).await, Err(CoreError::Invalid(_))));
+    }
+    let too_long = "x".repeat(41);
+    assert!(matches!(
+        try_with(vec![(too_long.as_str(), "ls")]).await,
+        Err(CoreError::Invalid(_))
+    ));
+    let saved = try_with(vec![("Build", "make")]).await.unwrap();
+    assert_eq!(saved.named_scripts.len(), 1);
+    // sem o campo, a lista fica como está
+    let kept = e
+        .core
+        .update_repository(&ws.repository_id, RepositoryPatch::default())
+        .await
+        .unwrap();
+    assert_eq!(kept.named_scripts[0].name, "Build");
 }

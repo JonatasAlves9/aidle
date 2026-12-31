@@ -8,7 +8,7 @@
 use std::io::Read;
 use std::path::Path;
 
-use aidle_store::Repository;
+use aidle_store::{NamedScript, Repository, clean_named_scripts};
 use serde::Deserialize;
 
 use crate::core::Core;
@@ -23,6 +23,9 @@ const MAX_BYTES: u64 = 64 * 1024;
 struct FileConfig {
     scripts: Scripts,
     copy: Option<Vec<String>>,
+    /// Scripts com nome; se presente, substitui os do banco.
+    #[serde(rename = "namedScripts")]
+    named_scripts: Option<Vec<NamedScript>>,
     guardrails: Rules,
 }
 
@@ -42,6 +45,11 @@ impl FileConfig {
         repo.run_script = s.run.or(repo.run_script);
         repo.archive_script = s.archive.or(repo.archive_script);
         repo.copy_files = self.copy.unwrap_or(repo.copy_files);
+        // já foi conferido ao ler o arquivo; aqui só se tiram os espaços das pontas dos nomes
+        repo.named_scripts = self
+            .named_scripts
+            .and_then(|l| clean_named_scripts(l).ok())
+            .unwrap_or(repo.named_scripts);
         repo
     }
 }
@@ -87,6 +95,9 @@ fn parse(text: &str) -> std::result::Result<FileConfig, String> {
     file.guardrails
         .validate()
         .map_err(|e| format!("invalid {CONFIG_FILE}: {e}"))?;
+    if let Some(scripts) = &file.named_scripts {
+        clean_named_scripts(scripts.clone()).map_err(|e| format!("invalid {CONFIG_FILE}: {e}"))?;
+    }
     Ok(file)
 }
 

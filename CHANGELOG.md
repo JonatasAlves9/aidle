@@ -5,6 +5,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Added
+- Scripts with a name: besides setup, run and archive, add as many as you like in Settings → repository (or `namedScripts` in `aidle.json`) and start them from the Scripts button in the dock; each opens in a tab with its name
 - An MCP server in the daemon (`POST /mcp`) so an agent can act as a conductor: start tasks in new workspaces, wait for them and read the results. Sessions it starts still ask you for permission, and at most 8 agents work at once
 - Repository memory (off by default, in Settings → repository): a new conversation starts with up to three notes from earlier conversations in the same repository, found by keyword, and the chat shows which ones were used
 - Search across all conversations (⌘K, or Ctrl+K): finds what you and the agents wrote, ignoring case and accents, and opens the workspace. Finished workspaces are included

@@ -57,6 +57,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0013_repository_memory",
         include_str!("../migrations/0013_repository_memory.sql"),
     ),
+    (
+        "0014_named_scripts",
+        include_str!("../migrations/0014_named_scripts.sql"),
+    ),
 ];
 
 pub const LATEST_VERSION: u32 = MIGRATIONS.len() as u32;

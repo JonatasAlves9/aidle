@@ -254,6 +254,9 @@ pub async fn update_repository(
         archive_script: b.archive_script,
         copy_files: b.copy_files,
         memory: b.memory,
+        named_scripts: b
+            .named_scripts
+            .map(|l| l.into_iter().map(Into::into).collect()),
     };
     Ok(Json(st.core.update_repository(&id, patch).await?.into()))
 }
@@ -664,6 +667,7 @@ fn terminal_view(t: &Terminal) -> TerminalDto {
         id: t.id.clone(),
         workspace_id: t.workspace_id.clone(),
         kind: t.kind.as_str(),
+        name: t.name.clone(),
         running: exit.is_none(),
         exit_code: exit.flatten(),
     }
@@ -697,6 +701,7 @@ pub async fn create_terminal(
         "shell" => TerminalKind::Shell,
         "setup" => TerminalKind::Setup,
         "run" => TerminalKind::Run,
+        "script" => TerminalKind::Script,
         other => return Err(CoreError::Invalid(format!("unknown terminal kind: {other}")).into()),
     };
     let terminal = st
@@ -704,6 +709,7 @@ pub async fn create_terminal(
         .create_terminal(NewTerminalRequest {
             workspace_id,
             kind,
+            name: b.name,
             cols: b.cols.unwrap_or(80),
             rows: b.rows.unwrap_or(24),
         })

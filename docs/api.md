@@ -21,7 +21,7 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `GET /repositories` | | `RepositoryDto[]` |
 | `POST /repositories` | `{path}` (absolute; any folder inside the repository) | `201 RepositoryDto` |
 | `GET /repositories/{id}` | | `RepositoryDto` |
-| `PATCH /repositories/{id}` | `RepositoryPatchBody` (absent keeps, `null` clears the script; `memory` turns repository memory on or off) | `RepositoryDto` |
+| `PATCH /repositories/{id}` | `RepositoryPatchBody` (absent keeps, `null` clears the script; `memory` turns repository memory on or off; `namedScripts` replaces the whole list of named scripts, see below) | `RepositoryDto` |
 | `DELETE /repositories/{id}` | | `204`; `409` while it has open workspaces or a routine uses it |
 | `GET /repositories/{id}/branches` | | `string[]`: local and remote branches |
 | `GET /history` | | `WorkspaceHistoryDto[]`: archived workspaces, newest first, with PRs and usage per session |
@@ -58,7 +58,7 @@ Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`,
 | `POST /workspaces/{id}/pr/merge` | `{method: squash\|merge\|rebase, headOid}` | merge on GitHub; the branch stays |
 | `GET /workspaces/{id}/setup-log` | | `{log}`: output of the setup run at creation, or `null` |
 | `GET /workspaces/{id}/terminals` | | `TerminalDto[]` |
-| `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run, cols?, rows?}` | `201 TerminalDto`; `setup` and `run` replace the previous one; `409` without the script |
+| `POST /workspaces/{id}/terminals` | `{kind: shell\|setup\|run\|script, name?, cols?, rows?}` | `201 TerminalDto`; `setup` and `run` replace the previous one, and a `script` replaces the previous one with the same name (names ignore case); `kind: script` needs `name`, the name of one of the repository's named scripts; `409` without the script |
 | `DELETE /terminals/{id}` | | `204`; ends the process and forgets the terminal |
 | `POST /terminals/{id}/stop` | | `204`; Ctrl+C, then kill after 3 s |
 | `GET /workspaces/{id}/sessions` | | `SessionDto[]` |
@@ -142,6 +142,10 @@ Terminals live only in the daemon's memory: restarting it ends them all. At most
 | `DELETE /sections/{id}` | | `204`; its workspaces end up without a section |
 
 Moving is `PATCH /workspaces/{id}` with `sectionId` (`null` removes it). `/snapshot` includes `sections`, and every change sends `sections.changed` with the whole list.
+
+## Named scripts
+
+Besides setup, run and archive, a repository has any number of scripts with a name (`namedScripts`: `[{name, command}]`, in `RepositoryDto`, `RepositoryPatchBody` and `RepoConfigDto`). You start one by name with `POST /workspaces/{id}/terminals {kind: "script", name}`; it runs in the worktree with the same environment as the other scripts (`$PORT` and friends), and its terminal carries the name. Names are 1 to 40 characters on one line, unique ignoring case, each with a command, at most 20 per repository; a bad list is a `400`. An approved `aidle.json` can define `namedScripts` too, and then it replaces the list from Settings.
 
 ## MCP server
 

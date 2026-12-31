@@ -684,7 +684,7 @@ fn migracao_da_busca_indexa_o_que_ja_existia() {
     conn.execute_batch(
         "DROP TRIGGER message_search_insert; DROP TRIGGER message_search_delete; \
          DROP TABLE message_search; ALTER TABLE repositories DROP COLUMN memory; \
-         PRAGMA user_version = 11;",
+         ALTER TABLE repositories DROP COLUMN named_scripts; PRAGMA user_version = 11;",
     )
     .unwrap();
     drop(conn);

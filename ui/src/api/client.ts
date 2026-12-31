@@ -174,8 +174,9 @@ export const catalogs = {
 
 export const terminals = {
   list: (workspace: string) => request<TerminalDto[]>('GET', `${ws(workspace)}/terminals`),
-  create: (workspace: string, kind: TerminalDto['kind']) =>
-    request<TerminalDto>('POST', `${ws(workspace)}/terminals`, { kind }),
+  /** `name` é o do script, quando `kind` é `script`. */
+  create: (workspace: string, kind: TerminalDto['kind'], name?: string) =>
+    request<TerminalDto>('POST', `${ws(workspace)}/terminals`, name ? { kind, name } : { kind }),
   remove: (terminal: string) => request<void>('DELETE', `/terminals/${id(terminal)}`),
   stop: (terminal: string) => request<void>('POST', `/terminals/${id(terminal)}/stop`),
   config: (workspace: string) => request<RepoConfigDto>('GET', `${ws(workspace)}/config`),
