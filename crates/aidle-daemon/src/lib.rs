@@ -20,6 +20,7 @@ mod repo_config;
 mod routines;
 mod sections;
 mod sessions;
+mod task_updates;
 mod terminals;
 mod workspaces;
 

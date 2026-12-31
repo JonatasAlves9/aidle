@@ -5,10 +5,13 @@
 mod common;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use aidle_agent::ClaudeAdapter;
-use aidle_daemon::{Config, Core, NewSessionRequest};
-use aidle_store::{PermissionMode, SessionPatch, SessionState, Store, WorkspaceKind};
+use aidle_daemon::{Config, Core, NewSessionRequest, PermissionDecision};
+use aidle_store::{
+    EventType, PermissionMode, SessionEvent, SessionPatch, SessionState, Store, WorkspaceKind,
+};
 use common::*;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -31,7 +34,12 @@ async fn listen(core: &Core) -> String {
 }
 
 async fn serve() -> Api {
-    let env = env();
+    // os avisos de tarefas não podem ocupar o conductor no meio dos outros testes
+    serve_with(|c| c.task_update_delay = Duration::from_secs(600)).await
+}
+
+async fn serve_with(adjust: impl FnOnce(&mut Config)) -> Api {
+    let env = env_with(adjust);
     let base = listen(&env.core).await;
     Api {
         env,
@@ -351,4 +359,275 @@ async fn delega_marca_a_origem_para_e_arquiva() {
             .unwrap()
             .is_empty()
     );
+}
+
+// ── avisos de tarefas ───────────────────────────────────────────────────────────────────
+
+/// Um conductor com avisos rápidos: `(api, sessão, token)`.
+async fn watching(delay_ms: u64, window_s: u64) -> (Api, String, String) {
+    let api = serve_with(|c| {
+        c.task_update_delay = Duration::from_millis(delay_ms);
+        c.task_update_window = Duration::from_secs(window_s);
+    })
+    .await;
+    let (_, session, token) = api.conductor().await;
+    (api, session, token)
+}
+
+async fn eventually<T>(what: &str, mut check: impl AsyncFnMut() -> Option<T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let Some(v) = check().await {
+                return v;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("timeout esperando {what}"))
+}
+
+impl Api {
+    /// Abre uma tarefa pelo MCP: `(workspace, sessão)`.
+    async fn start(&self, token: &str, name: &str, prompt: &str) -> (String, String) {
+        let args = json!({"name": name, "prompt": prompt});
+        let (err, task) = self.tool(token, "start_task", args).await;
+        assert!(!err, "{task}");
+        let field = |k: &str| task[k].as_str().unwrap().to_string();
+        (field("workspaceId"), field("sessionId"))
+    }
+
+    /// Os avisos de tarefas que já chegaram à conversa.
+    async fn updates(&self, conductor: &str) -> Vec<SessionEvent> {
+        let events = self.env.core.list_session_events(conductor, 0, 1000).await;
+        events
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.event_type == EventType::UserMessage)
+            .filter(|e| e.payload["source"] == "task_update")
+            .collect()
+    }
+
+    /// Espera o `n`-ésimo aviso e a resposta do conductor a ele.
+    async fn update(&self, conductor: &str, n: usize) -> SessionEvent {
+        let event = eventually("o aviso", async || {
+            self.updates(conductor).await.get(n - 1).cloned()
+        })
+        .await;
+        self.idle(conductor).await;
+        event
+    }
+
+    async fn idle(&self, session: &str) {
+        eventually("a sessão ficar ociosa", async || {
+            (!self.env.core.is_working(session)).then_some(())
+        })
+        .await;
+    }
+
+    async fn state(&self, session: &str, state: SessionState) {
+        eventually("o estado da sessão", async || {
+            (self.env.core.get_session(session).await.unwrap().state == state).then_some(())
+        })
+        .await;
+    }
+
+    /// Deixa o conductor no meio de um turno, esperando uma resposta.
+    async fn hold(&self, conductor: &str) {
+        self.env.core.send_message(conductor, "ask").await.unwrap();
+        self.state(conductor, SessionState::WaitingForUser).await;
+    }
+
+    async fn answer(&self, session: &str) {
+        let pending = self.env.core.pending_permissions(session).await.unwrap();
+        let request = pending[0].payload["requestId"].as_str().unwrap();
+        let deny = PermissionDecision::Deny { message: None };
+        self.env
+            .core
+            .respond_permission(session, request, deny)
+            .await
+            .unwrap();
+    }
+}
+
+/// Os `sessionId` de um aviso, ordenados.
+fn sessions_of(update: &SessionEvent) -> Vec<String> {
+    let tasks = update.payload["tasks"].as_array().unwrap();
+    let mut ids: Vec<String> = tasks
+        .iter()
+        .map(|t| t["sessionId"].as_str().unwrap().to_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn avisa_quando_a_tarefa_termina() {
+    let (api, conductor, token) = watching(200, 60).await;
+    let (wid, sid) = api.start(&token, "um", "echo resultado pronto").await;
+    let update = api.update(&conductor, 1).await;
+
+    // o contrato com a UI: nem um campo a mais
+    let payload = update.payload.as_object().unwrap();
+    let mut keys: Vec<&str> = payload.keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, ["source", "tasks", "text"]);
+    assert_eq!(
+        update.payload["tasks"],
+        json!([{"workspaceId": wid, "sessionId": sid, "state": "finished"}])
+    );
+    let text = update.payload["text"].as_str().unwrap();
+    assert!(text.starts_with("[task update]\n"), "{text}");
+    for part in ["um", &wid, &sid, "finished", "echo: resultado pronto"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    // o agente recebeu o texto, e o aviso não gera outro
+    let reply = api.env.core.last_assistant_message(&conductor).await;
+    let reply = reply.unwrap().unwrap();
+    assert!(
+        reply.payload["text"]
+            .as_str()
+            .unwrap()
+            .contains("[task update]")
+    );
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(api.updates(&conductor).await.len(), 1);
+}
+
+#[tokio::test]
+async fn junta_os_que_terminam_perto() {
+    let (api, conductor, token) = watching(1500, 60).await;
+    let mut ids = vec![];
+    for name in ["a", "b", "c"] {
+        ids.push(api.start(&token, name, "oi").await.1);
+    }
+    let mut seen = eventually("os três primeiros avisos", async || {
+        let all: Vec<String> = api
+            .updates(&conductor)
+            .await
+            .iter()
+            .flat_map(sessions_of)
+            .collect();
+        (all.len() == 3).then_some(api.updates(&conductor).await.len())
+    })
+    .await;
+    api.idle(&conductor).await;
+    // agora os três terminam praticamente juntos
+    for id in &ids {
+        api.env.core.send_message(id, "later").await.unwrap();
+    }
+    seen += 1;
+    let update = api.update(&conductor, seen).await;
+    ids.sort();
+    assert_eq!(sessions_of(&update), ids);
+}
+
+#[tokio::test]
+async fn espera_o_conductor_desocupar() {
+    let (api, conductor, token) = watching(100, 60).await;
+    api.hold(&conductor).await;
+    let (_, a) = api.start(&token, "a", "oi").await;
+    let (_, b) = api.start(&token, "b", "crash").await;
+    api.state(&a, SessionState::Idle).await;
+    api.state(&b, SessionState::Failed).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(api.updates(&conductor).await.is_empty());
+
+    api.answer(&conductor).await;
+    let update = api.update(&conductor, 1).await;
+    let mut states: Vec<(String, String)> = update.payload["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            let field = |k: &str| t[k].as_str().unwrap().to_string();
+            (field("sessionId"), field("state"))
+        })
+        .collect();
+    states.sort();
+    let mut expected = vec![(a, "finished".into()), (b, "failed".into())];
+    expected.sort();
+    assert_eq!(states, expected);
+    let text = update.payload["text"].as_str().unwrap();
+    assert!(text.contains("boom"), "{text}");
+}
+
+#[tokio::test]
+async fn diz_o_que_esta_pendente_e_descarta_o_que_envelheceu() {
+    let (api, conductor, token) = watching(100, 60).await;
+    let (_, sid) = api.start(&token, "um", "tool touch a").await;
+    let update = api.update(&conductor, 1).await;
+    assert_eq!(update.payload["tasks"][0]["state"], "needs_user");
+    let text = update.payload["text"].as_str().unwrap();
+    for part in ["Pending: Bash - Run touch a", "Only the user can approve"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+
+    // respondido antes da entrega: o "precisa de você" não chega, só o fim
+    api.answer(&sid).await;
+    api.update(&conductor, 2).await;
+    api.hold(&conductor).await;
+    api.env
+        .core
+        .send_message(&sid, "tool touch b")
+        .await
+        .unwrap();
+    api.state(&sid, SessionState::WaitingForUser).await;
+    api.answer(&sid).await;
+    api.state(&sid, SessionState::Idle).await;
+    api.answer(&conductor).await;
+    let update = api.update(&conductor, 3).await;
+    assert_eq!(update.payload["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(update.payload["tasks"][0]["state"], "finished");
+}
+
+#[tokio::test]
+async fn parar_arquivar_e_workspaces_alheios_nao_avisam() {
+    let (api, conductor, token) = watching(100, 60).await;
+    // com o token completo não há origem
+    api.start(TOKEN, "alheia", "oi").await;
+    let (wid, slow) = api.start(&token, "lenta", "slow").await;
+    let (err, out) = api
+        .tool(&token, "stop_session", json!({"sessionId": slow}))
+        .await;
+    assert!(!err, "{out}");
+    let (err, out) = api
+        .tool(&token, "archive_workspace", json!({"workspaceId": wid}))
+        .await;
+    assert!(!err, "{out}");
+
+    // um aviso que estava na fila também sai quando a tarefa é parada
+    api.hold(&conductor).await;
+    let (_, waiting) = api.start(&token, "parada", "tool touch a").await;
+    api.state(&waiting, SessionState::WaitingForUser).await;
+    let (err, out) = api
+        .tool(&token, "stop_session", json!({"sessionId": waiting}))
+        .await;
+    assert!(!err, "{out}");
+    api.answer(&conductor).await;
+
+    let (_, last) = api.start(&token, "sentinela", "oi").await;
+    let update = api.update(&conductor, 1).await;
+    assert_eq!(sessions_of(&update), [last]);
+}
+
+#[tokio::test]
+async fn limita_os_despertares_por_janela() {
+    const WINDOW: u64 = 8;
+    let (api, conductor, token) = watching(50, WINDOW).await;
+    let (_, sid) = api.start(&token, "um", "oi").await;
+    let first = api.update(&conductor, 1).await;
+    for n in 2..=6 {
+        api.env.core.send_message(&sid, "oi").await.unwrap();
+        api.update(&conductor, n).await;
+    }
+    // o sétimo fica para quando a janela abrir, junto com o que chegar até lá
+    api.env.core.send_message(&sid, "oi").await.unwrap();
+    api.idle(&sid).await;
+    let (_, other) = api.start(&token, "dois", "oi").await;
+    let seventh = api.update(&conductor, 7).await;
+    assert!(seventh.created_at - first.created_at >= (WINDOW * 1000) as i64 - 100);
+    let mut both = vec![sid, other];
+    both.sort();
+    assert_eq!(sessions_of(&seventh), both);
 }

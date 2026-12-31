@@ -120,7 +120,8 @@ const INSTRUCTIONS: &str = "Aidle runs coding agents in parallel, each in its ow
 Use start_task to hand a job to a new agent, wait_for_sessions to wait for it, then \
 read_messages or get_session to see what it did. Agents you start ask the user for permission \
 like any other, so a session may stop in `waiting_for_user`: tell the user instead of waiting \
-for it. Use stop_session to interrupt an agent and archive_workspace once its work is kept.";
+for it. The conductor is woken with a `[task update]` message and does not need to wait. \
+Use stop_session to interrupt an agent and archive_workspace once its work is kept.";
 
 fn tools() -> Vec<Value> {
     let id = json!({"type": "string"});

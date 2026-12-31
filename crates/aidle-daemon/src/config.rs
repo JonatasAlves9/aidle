@@ -24,6 +24,10 @@ pub struct Config {
     pub pr_check_interval: Option<Duration>,
     /// Pausa entre um PR e o próximo na mesma conferência, para não chamar o `gh` em rajada.
     pub pr_check_spacing: Duration,
+    /// Quanto juntar avisos de tarefas antes de acordar o conductor.
+    pub task_update_delay: Duration,
+    /// Janela do limite de despertares do conductor.
+    pub task_update_window: Duration,
 }
 
 /// Padrão de `pr_check_interval`: merges não são urgentes, e cada PR custa uma chamada ao `gh`.
@@ -41,6 +45,8 @@ impl Config {
             allowed_origins: vec![],
             pr_check_interval: Some(DEFAULT_PR_CHECK_INTERVAL),
             pr_check_spacing: Duration::from_secs(2),
+            task_update_delay: Duration::from_secs(3),
+            task_update_window: Duration::from_secs(60),
         }
     }
 

@@ -12,6 +12,7 @@ use crate::catalog::Catalogs;
 use crate::config::Config;
 use crate::error::{CoreError, Result};
 use crate::sessions::Live;
+use crate::task_updates::TaskUpdates;
 use crate::terminals::Terminals;
 
 pub struct Inner {
@@ -23,6 +24,8 @@ pub struct Inner {
     pub host: Box<dyn GitHost>,
     /// Sessões com processo de agente vivo.
     pub(crate) live: Live,
+    /// Avisos de tarefas à espera do conductor (só em memória).
+    pub(crate) updates: TaskUpdates,
     /// Terminais abertos (só em memória).
     pub(crate) terminals: Terminals,
     /// Uma execução de rotina começa de cada vez.
@@ -61,6 +64,7 @@ impl Core {
                 bus: Bus::new(),
                 agent,
                 live: Live::default(),
+                updates: TaskUpdates::default(),
                 terminals: Terminals::default(),
                 routine_start: Default::default(),
                 catalogs: Default::default(),
