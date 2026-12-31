@@ -7,6 +7,7 @@
 //! personagem que não existe mais, vale o padrão.
 
 pub mod format;
+pub mod preview;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
