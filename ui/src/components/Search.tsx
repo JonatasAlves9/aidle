@@ -78,7 +78,9 @@ export function SearchDialog() {
 
   const open = (hit: SearchHitDto) => {
     const live = state.workspaces.some((w) => w.id === hit.workspaceId)
-    if (live && !hit.archived) {
+    if (hit.workspaceId === state.conductor?.workspace.id) {
+      actions.go({ name: 'conductor' })
+    } else if (live && !hit.archived) {
       actions.go({ name: 'workspace', id: hit.workspaceId })
       if (state.sessions[hit.sessionId]) actions.selectSession(hit.workspaceId, hit.sessionId)
     } else {

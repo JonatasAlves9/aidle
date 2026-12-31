@@ -14,6 +14,7 @@ import type { ContinueResponse } from './generated/ContinueResponse'
 import type { ArtifactDto } from './generated/ArtifactDto'
 import type { ExportedDto } from './generated/ExportedDto'
 import type { ChangeDto } from './generated/ChangeDto'
+import type { ConductorResponse } from './generated/ConductorResponse'
 import type { CreateSessionBody } from './generated/CreateSessionBody'
 import type { CreateWorkspaceBody } from './generated/CreateWorkspaceBody'
 import type { EditorDto } from './generated/EditorDto'
@@ -92,6 +93,7 @@ const PAGE = 2000
 export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
+  conductor: () => request<ConductorResponse>('POST', '/conductor'),
 
   editors: () => request<EditorDto[]>('GET', '/editors'),
   openWorkspace: (ws: string, editor: string) => request<void>('POST', `/workspaces/${id(ws)}/open`, { editor }),
