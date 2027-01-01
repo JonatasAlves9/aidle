@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.aidle_mobile" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- O fundo da UI: aparece sob as barras do sistema. -->
+        <item name="android:windowBackground">#171719</item>
+    </style>
+</resources>

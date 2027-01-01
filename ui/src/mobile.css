@@ -1,0 +1,557 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/*
+ * O desenho do celular. Tudo mora atrás de `html[data-mobile]`, que só o app do celular liga
+ * (ver main.tsx): o desktop, mesmo numa janela estreita, não passa por aqui.
+ *
+ * Ideias: uma moldura do tamanho da tela em que cada painel rola sozinho, alvos de toque de
+ * 44px, uma barra de cima que diz onde você está, uma barra de baixo nas telas de topo, e o
+ * campo de mensagem sempre à vista.
+ */
+
+html[data-mobile] {
+  --tap: 44px;
+  --pad: 16px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+
+html[data-mobile],
+html[data-mobile] body,
+html[data-mobile] #root {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* ── Moldura ──────────────────────────────────────────────────────────────────────────── */
+html[data-mobile] .app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+}
+
+html[data-mobile] .main {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+html[data-mobile] .canvas {
+  overflow-y: auto;
+  padding: 16px var(--pad) 24px;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-mobile] .ws {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+/* Texto selecionável só onde faz sentido; o resto não "gruda" no dedo. */
+html[data-mobile] button,
+html[data-mobile] .tab,
+html[data-mobile] .nav-item {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* iOS e Android dão zoom ao focar um campo com menos de 16px. */
+html[data-mobile] input,
+html[data-mobile] textarea,
+html[data-mobile] select {
+  font-size: 16px;
+}
+
+/* ── Barra de cima ────────────────────────────────────────────────────────────────────── */
+html[data-mobile] .topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 12px 0 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-mobile] .topbar .icon-btn {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 12px;
+  color: var(--text);
+}
+
+html[data-mobile] .topbar-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* A barra de cima já diz onde você está: a do desktop não entra. */
+html[data-mobile] .main > .titlebar.plain {
+  display: none;
+}
+
+/* ── Barra de baixo ───────────────────────────────────────────────────────────────────── */
+/* Uma pílula cinza que flutua, solta da borda (como a do Linear). Some enquanto você digita. */
+html[data-mobile] .mobile-nav {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  margin: 6px 16px calc(10px + env(safe-area-inset-bottom));
+  padding: 5px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: 22px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+html[data-mobile] .app:has(textarea:focus) > .mobile-nav {
+  display: none;
+}
+
+html[data-mobile] .mobile-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 52px;
+  border-radius: 17px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+html[data-mobile] .mobile-nav-item .icon {
+  stroke-width: 1.7;
+}
+
+html[data-mobile] .mobile-nav-item[aria-current='page'] {
+  background: var(--control);
+  color: var(--text);
+}
+
+html[data-mobile] .mobile-nav-item:active {
+  color: var(--text);
+}
+
+/* ── Menu lateral (workspaces) ────────────────────────────────────────────────────────── */
+html[data-mobile] .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 15;
+  width: min(320px, 88vw);
+  transform: translateX(-100%);
+  transition: transform 0.18s ease;
+}
+
+html[data-mobile] .sidebar[data-open='true'] {
+  transform: none;
+}
+
+html[data-mobile] .scrim-nav {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+html[data-mobile] .nav-item,
+html[data-mobile] .ws-item {
+  min-height: 48px;
+}
+
+html[data-mobile] .sidebar kbd,
+html[data-mobile] .ws-move,
+html[data-mobile] .sidebar .titlebar {
+  display: none;
+}
+
+/* ── Overview ─────────────────────────────────────────────────────────────────────────── */
+html[data-mobile] .title-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+html[data-mobile] .title-row h1 {
+  font-size: 24px;
+}
+
+html[data-mobile] .title-row .btn {
+  height: 48px;
+}
+
+html[data-mobile] .kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html[data-mobile] .overview-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ── Workspace ────────────────────────────────────────────────────────────────────────── */
+/* O título já está na barra de cima. Aqui ficam o estado e as ações que importam no celular. */
+html[data-mobile] .ws-head > .titlebar {
+  height: auto;
+  min-height: 0;
+  padding: 8px 12px;
+  gap: 8px;
+  border-bottom: 0;
+}
+
+html[data-mobile] .ws-head .ws-title,
+html[data-mobile] .ws-head .ws-meta,
+html[data-mobile] .ws-head .nav-controls,
+html[data-mobile] .ws-head-actions > :not(label):not([aria-label='Archive workspace']) {
+  display: none;
+}
+
+html[data-mobile] .ws-head .pill {
+  margin-right: auto;
+}
+
+html[data-mobile] .ws-head-actions {
+  flex: 1;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+html[data-mobile] .status-select {
+  height: 36px;
+}
+
+html[data-mobile] .bar-btn {
+  width: 36px;
+  height: 36px;
+}
+
+/* Conversa e revisão como duas metades de um controle só. */
+html[data-mobile] .pane-switch {
+  display: flex;
+  gap: 2px;
+  margin: 0 12px 8px;
+  padding: 3px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+html[data-mobile] .pane-switch .tab {
+  flex: 1;
+  justify-content: center;
+  height: 36px;
+  border-radius: 9px;
+}
+
+html[data-mobile] .pane-switch .tab[aria-selected='true'] {
+  background: var(--control);
+}
+
+html[data-mobile] .pane-switch .tab[aria-selected='true']::after {
+  display: none;
+}
+
+/* Sessões: fichas que rolam de lado. */
+html[data-mobile] .session-bar {
+  gap: 4px;
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-mobile] .session-bar .tabs {
+  gap: 6px;
+  flex: 1;
+  padding-bottom: 0;
+}
+
+html[data-mobile] .session-bar .tab-wrap {
+  display: inline-flex;
+  align-items: center;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+html[data-mobile] .session-bar .tab {
+  height: 34px;
+  padding: 0 6px 0 12px;
+  font-size: 13px;
+}
+
+html[data-mobile] .session-bar .tab[aria-selected='true']::after {
+  display: none;
+}
+
+html[data-mobile] .session-bar .tab-wrap:has([aria-selected='true']) {
+  background: var(--control);
+  border-color: var(--control);
+}
+
+html[data-mobile] .session-bar .tab-title {
+  max-width: 140px;
+}
+
+html[data-mobile] .tab-close {
+  width: 28px;
+  height: 28px;
+  margin-right: 2px;
+  opacity: 1;
+}
+
+html[data-mobile] .session-add {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+/* Conversa: o histórico rola e o campo de mensagem fica embaixo, sempre. */
+html[data-mobile] .chat-pane,
+html[data-mobile] .chat-body {
+  min-height: 0;
+}
+
+html[data-mobile] .transcript {
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-mobile] .msg-user {
+  max-width: 88%;
+}
+
+html[data-mobile] .starter h2 {
+  font-size: 20px;
+}
+
+html[data-mobile] .composer {
+  margin: 6px 10px 10px;
+  border-radius: 16px;
+}
+
+html[data-mobile] .composer textarea {
+  min-height: 48px;
+  max-height: 32dvh;
+  padding: 12px 14px 2px;
+}
+
+html[data-mobile] .composer-bar {
+  padding: 4px 8px 8px 10px;
+}
+
+html[data-mobile] .composer-icon,
+html[data-mobile] .composer-send {
+  width: 40px;
+  height: 40px;
+}
+
+html[data-mobile] .perm-actions {
+  flex-wrap: wrap;
+}
+
+html[data-mobile] .perm-actions .btn {
+  flex: 1 1 auto;
+  min-height: var(--tap);
+}
+
+/* ── Revisão: alterações, arquivos, terminal ──────────────────────────────────────────── */
+html[data-mobile] .right-pane {
+  min-width: 0;
+}
+
+html[data-mobile] .right-pane > .titlebar {
+  display: none;
+}
+
+html[data-mobile] .upper-tabs {
+  padding: 0 8px 0 12px;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+html[data-mobile] .upper-tabs .tabs {
+  gap: 4px;
+  flex: none;
+}
+
+html[data-mobile] .upper-tabs .tab {
+  flex: none;
+  white-space: nowrap;
+  padding: 0 10px;
+}
+
+html[data-mobile] .upper-actions {
+  flex: none;
+}
+
+html[data-mobile] .pr-bar,
+html[data-mobile] .prbar {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+html[data-mobile] .upper-body {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* O terminal é opcional no celular: começa recolhido e, aberto, não passa de metade. */
+html[data-mobile] .dock {
+  max-height: 55%;
+}
+
+html[data-mobile] .dock-handle {
+  display: none;
+}
+
+/* ── Configurações ────────────────────────────────────────────────────────────────────── */
+html[data-mobile] .settings {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+html[data-mobile] .settings-nav {
+  flex: none;
+  padding: 8px 12px 0;
+}
+
+html[data-mobile] .settings-top .back {
+  min-height: var(--tap);
+}
+
+html[data-mobile] .settings-search kbd {
+  display: none;
+}
+
+html[data-mobile] .settings-scroll {
+  padding-bottom: 0;
+}
+
+html[data-mobile] .settings-main,
+html[data-mobile] .settings-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Interruptor ao lado do texto, não embaixo dele. */
+html[data-mobile] .srow:not([data-stacked='true']):has(.switch) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+}
+
+html[data-mobile] .srow {
+  padding: 16px 0;
+}
+
+html[data-mobile] .srow:has(.switch) .srow-control {
+  flex: none;
+}
+
+html[data-mobile] .srow-control .btn,
+html[data-mobile] .sselect select {
+  min-height: var(--tap);
+}
+
+html[data-mobile] .switch {
+  flex: none;
+}
+
+/* ── Janelas ──────────────────────────────────────────────────────────────────────────── */
+/* Caixas de diálogo viram folhas que sobem da borda de baixo. */
+html[data-mobile] .scrim {
+  align-items: end;
+  padding: 0;
+}
+
+html[data-mobile] .dialog {
+  width: 100%;
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+}
+
+html[data-mobile] .dialog-actions {
+  flex-direction: column-reverse;
+}
+
+html[data-mobile] .dialog-actions .btn {
+  width: 100%;
+  min-height: var(--tap);
+}
+
+html[data-mobile] .field input,
+html[data-mobile] .field select {
+  height: var(--tap);
+}
+
+html[data-mobile] .popover-panel {
+  max-width: calc(100vw - 24px);
+}
+
+/* Avisos sobem acima da barra de baixo, de ponta a ponta. */
+html[data-mobile] .notices {
+  top: 60px;
+  bottom: auto;
+  left: 12px;
+  right: 12px;
+  z-index: 30;
+}
+
+/* ── Conductor, rotinas, concluídos ───────────────────────────────────────────────────── */
+html[data-mobile] .routine-row,
+html[data-mobile] .lane {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ── Ajustes finos ────────────────────────────────────────────────────────────────────── */
+html[data-mobile] .tool-line {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+html[data-mobile] .tool-out,
+html[data-mobile] .tool-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Não há "hover" num toque. */
+html[data-mobile] .hover-hint,
+html[data-mobile] .diff-hint {
+  display: none;
+}
+
+html[data-mobile] .ws-head .status-select {
+  height: 32px;
+  font-size: 14px;
+}
+
+/* A barra de cima já diz a tela; a busca de configurações é coisa de teclado. */
+html[data-mobile] .title-row h1,
+html[data-mobile] .settings-brand,
+html[data-mobile] .settings-search {
+  display: none;
+}
+
+html[data-mobile] .settings-page .title {
+  font-size: 22px;
+}

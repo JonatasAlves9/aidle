@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use aidle_agent::ClaudeAdapter;
-use aidle_daemon::{Config, Core, load_or_create_token, router};
+use aidle_daemon::{Config, Core, Remote, load_or_create_token, router_with};
 use aidle_store::Store;
 use anyhow::{Context, Result};
 use tracing_subscriber::EnvFilter;
@@ -68,6 +68,9 @@ async fn main() -> Result<()> {
     // merges feitos no GitHub levam o workspace a `done` sem a UI aberta
     core.spawn_pull_request_checks();
     core.spawn_routine_scheduler();
+    // celulares pareados: volta a escutar se estava ligado
+    let remote = Remote::load(&core.config.data_dir);
+    remote.start_saved(core.clone());
 
     println!(
         "aidle-daemon escutando em http://{}",
@@ -78,7 +81,7 @@ async fn main() -> Result<()> {
     // Um WebSocket aberto nunca termina sozinho, então não esperamos o fim das conexões:
     // no Ctrl+C, encerramos terminais e agentes ociosos e saímos. Quem está num turno continua.
     tokio::select! {
-        r = axum::serve(listener, router(core.clone(), token)) => r.context("erro no servidor")?,
+        r = axum::serve(listener, router_with(core.clone(), token, remote)) => r.context("erro no servidor")?,
         _ = stop_signal() => {
             tracing::info!("encerrando; agentes no meio de um turno continuam");
             core.shutdown_terminals();

@@ -2,7 +2,10 @@
 // Os comandos do shell para o mascote. No navegador não há janela flutuante: não fazem nada.
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
-import { desktop } from '../api/connection'
+import { desktop as shell, mobile } from '../api/connection'
+
+/** O mascote e os atalhos são do app desktop; o celular não tem esses comandos. */
+const desktop = shell && !mobile
 import type { Route } from './store'
 
 export type PetMode = 'sprite' | 'bubble' | 'chat'

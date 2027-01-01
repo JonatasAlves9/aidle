@@ -1,0 +1,30 @@
+[package]
+name = "aidle-mobile"
+version = "0.0.1"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/JonatasAlves9/aidle"
+
+# Fora do workspace principal, como o shell desktop: as dependências de interface ficam longe do CI do daemon.
+[workspace]
+
+[lib]
+name = "aidle_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+# A câmera lê o QR de pareamento. Só existe no celular.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+strip = true

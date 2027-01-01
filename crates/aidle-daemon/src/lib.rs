@@ -30,7 +30,7 @@ mod workspaces;
 
 pub use aidle_agent::PermissionDecision;
 pub use aidle_host::MergeMethod;
-pub use api::{Health, load_or_create_token, router};
+pub use api::{Health, Remote, load_or_create_token, router, router_with};
 pub use attachments::AttachmentDto;
 pub use bus::{Bus, ServerEvent};
 pub use characters::CharacterSummary;

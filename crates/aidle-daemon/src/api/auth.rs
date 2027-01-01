@@ -12,8 +12,8 @@ use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-use super::AppState;
 use super::error::ApiError;
+use super::{AppState, Scope};
 
 /// Lê o token de `<data_dir>/token`, criando-o na primeira execução (0600 em Unix; no Windows
 /// o arquivo herda a ACL da pasta do usuário).
@@ -85,7 +85,11 @@ fn origin_allowed(origin: &str, host: &str, extra: &[String]) -> bool {
 
 /// Origens de uma WebView: a do app desktop (macOS/Linux e Windows) e as configuradas. Elas
 /// ficam em outro endereço que o daemon, então precisam de CORS. O token continua obrigatório.
-const DESKTOP_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
+const DESKTOP_ORIGINS: [&str; 3] = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+];
 
 fn is_app_origin(origin: &str, extra: &[String]) -> bool {
     DESKTOP_ORIGINS.contains(&origin) || extra.iter().any(|o| o == origin)
@@ -157,9 +161,20 @@ pub async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> 
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned)
         .or_else(|| req.uri().authority().map(|a| a.to_string()));
-    let Some(host) = host.filter(|h| is_loopback_authority(h)) else {
-        return deny(StatusCode::FORBIDDEN, "forbidden", "Host not allowed");
+    let remote = st.scope == Scope::Remote;
+    // O servidor remoto é alcançado por IP, apelido ou `*.ts.net`: o `Host` não diz nada. O que o
+    // protege é o token de dispositivo, que vai em cabeçalho (nenhum navegador o envia sozinho).
+    let host = if remote {
+        host.unwrap_or_default()
+    } else {
+        let Some(host) = host.filter(|h| is_loopback_authority(h)) else {
+            return deny(StatusCode::FORBIDDEN, "forbidden", "Host not allowed");
+        };
+        host
     };
+    if remote && !st.remote.is_enabled() {
+        return deny(StatusCode::FORBIDDEN, "forbidden", "remote access is off");
+    }
     let extra = &st.core.config.allowed_origins;
     let mut cors = None;
     if let Some(origin) = req.headers().get(header::ORIGIN) {
@@ -176,10 +191,17 @@ pub async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> 
     {
         return with_cors(preflight(), origin.clone());
     }
-    let mut authorized =
-        req.uri().path() == "/health" || presented_token(&req).is_some_and(|t| same(t, &st.token));
+    let path = req.uri().path();
+    let mut authorized = if remote {
+        path == "/health"
+            || (path == "/pair" && req.method() == Method::POST)
+            || presented_token(&req).is_some_and(|t| st.remote.authenticate(t).is_some())
+    } else {
+        path == "/health" || presented_token(&req).is_some_and(|t| same(t, &st.token))
+    };
     // O token restrito vale só para `POST /mcp`: o resto da API roda comandos na máquina.
     if !authorized
+        && !remote
         && req.method() == Method::POST
         && req.uri().path() == "/mcp"
         && let Some(token) = presented_token(&req).map(str::to_owned)

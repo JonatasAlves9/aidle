@@ -2,10 +2,12 @@
 import { useEffect, useState } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Menu, X } from 'lucide-react'
-import { daemonOutdated, desktop } from './api/connection'
+import { daemonOutdated, desktop, mobileUi } from './api/connection'
+import { workspaceLabel } from './api/workspaceLabel'
 import { ConductorView } from './components/ConductorView'
 import { Dialogs } from './components/Dialogs'
 import { FinishedView } from './components/FinishedView'
+import { MobileNav } from './components/MobileNav'
 import { Onboarding } from './components/Onboarding'
 import { Overview } from './components/Overview'
 import { RoutinesView } from './components/RoutinesView'
@@ -97,6 +99,24 @@ function useWindowButtons() {
   }, [])
 }
 
+/** O título da barra de cima no celular: onde você está. */
+function screenTitle(route: ReturnType<typeof useStore>['state']['route'], workspaces: { id: string; name: string; title: string | null }[]) {
+  switch (route.name) {
+    case 'workspace': {
+      const w = workspaces.find((x) => x.id === route.id)
+      return w ? workspaceLabel(w) : 'Workspace'
+    }
+    case 'conductor':
+      return 'Maestro'
+    case 'routines':
+      return 'Routines'
+    case 'finished':
+      return 'Finished'
+    default:
+      return 'Overview'
+  }
+}
+
 function Shell() {
   const { state, actions } = useStore()
   const { route, workspaces } = state
@@ -163,8 +183,14 @@ function Shell() {
           <button className="icon-btn" aria-label="Open navigation" onClick={() => actions.openSidebar(true)}>
             <Menu size={18} className="icon" aria-hidden="true" />
           </button>
-          <BrandMark size={20} />
-          <strong>Aidle</strong>
+          {mobileUi ? (
+            <strong className="topbar-title">{screenTitle(route, workspaces)}</strong>
+          ) : (
+            <>
+              <BrandMark size={20} />
+              <strong>Aidle</strong>
+            </>
+          )}
         </div>
         {/* A tela do workspace tem a própria barra, com título e controles. */}
         {!workspace && route.name !== 'conductor' && <TitleBar className="plain">{!state.panels.left && <NavControls />}</TitleBar>}
@@ -184,6 +210,7 @@ function Shell() {
           <Overview />
         )}
       </div>
+      {mobileUi && <MobileNav />}
       <Dialogs />
       <Notices />
     </div>

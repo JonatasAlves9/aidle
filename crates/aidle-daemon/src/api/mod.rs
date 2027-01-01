@@ -5,6 +5,7 @@
 mod auth;
 mod dto;
 mod error;
+mod remote;
 mod routes;
 mod terminal_ws;
 mod ws;
@@ -18,6 +19,7 @@ use serde::Serialize;
 
 pub use auth::load_or_create_token;
 pub(crate) use auth::same;
+pub use remote::Remote;
 
 use crate::core::Core;
 
@@ -38,15 +40,55 @@ async fn health() -> Json<Health> {
 pub(crate) struct AppState {
     pub core: Core,
     pub token: Arc<str>,
+    pub remote: Arc<Remote>,
+    pub scope: Scope,
 }
 
-/// Monta o roteador da API. Tudo, menos `/health`, exige o `token`.
+/// Qual dos dois servidores atende o pedido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    /// `127.0.0.1`: token principal, `Host` de loopback.
+    Local,
+    /// Celulares pareados: só token de dispositivo.
+    Remote,
+}
+
+/// Monta o roteador da API local. Tudo, menos `/health`, exige o `token`.
 pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
-    use routes as r;
+    let remote = Remote::load(&core.config.data_dir);
+    router_with(core, token, remote)
+}
+
+/// Como [`router`], com o estado do acesso remoto de quem chama (para religá-lo ao iniciar).
+pub fn router_with(core: Core, token: impl Into<Arc<str>>, remote: Arc<Remote>) -> Router {
     let state = AppState {
         core,
         token: token.into(),
+        remote,
+        scope: Scope::Local,
     };
+    api_routes()
+        .merge(remote::admin_routes())
+        .layer(middleware::from_fn_with_state(state.clone(), auth::guard))
+        .with_state(state)
+}
+
+/// O servidor dos celulares: a mesma API, mais `/pair`, sem as rotas de administração.
+pub(crate) fn remote_router(core: Core, remote: Arc<Remote>) -> Router {
+    let state = AppState {
+        core,
+        token: "".into(),
+        remote,
+        scope: Scope::Remote,
+    };
+    api_routes()
+        .merge(remote::pair_route())
+        .layer(middleware::from_fn_with_state(state.clone(), auth::guard))
+        .with_state(state)
+}
+
+fn api_routes() -> Router<AppState> {
+    use routes as r;
     Router::new()
         .route("/health", get(health))
         .route("/snapshot", get(r::snapshot))
@@ -157,6 +199,4 @@ pub fn router(core: Core, token: impl Into<Arc<str>>) -> Router {
             post(r::respond_permission),
         )
         .route("/sessions/{id}/events", get(r::list_events))
-        .layer(middleware::from_fn_with_state(state.clone(), auth::guard))
-        .with_state(state)
 }

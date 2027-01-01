@@ -6,6 +6,7 @@ import { groups } from './settings/meta'
 import { About, Appearance, General, Models, Repository, Shortcuts, Usage } from './settings/pages'
 import { Character } from './settings/character'
 import { Mascot } from './settings/mascot'
+import { PhoneAccess } from './settings/remote'
 import { BrandMark } from './parts'
 import { TitleBar } from './TitleBar'
 
@@ -14,6 +15,7 @@ const pages: Record<string, () => ReactNode> = {
   appearance: Appearance,
   character: Character,
   mascot: Mascot,
+  remote: PhoneAccess,
   shortcuts: Shortcuts,
   models: Models,
   usage: Usage,

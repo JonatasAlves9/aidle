@@ -49,7 +49,7 @@ Fixed initial scope: Claude Code as the only agent, daemon + web UI, Tauri as th
 - Conversation search *(done, ⌘K)*, shortcuts and a command palette.
 
 ## M6: Remote access and hardening
-- Remote access with TLS and per-device tokens.
+- Remote access with TLS and per-device tokens. *(daemon done: second server, pairing code and per-device tokens, LAN and `tailscale serve`, see [api.md](api.md#remote-access-phones); desktop screen with the QR in Settings → Phone access; Android app in [mobile/](../mobile/README.md), debug APK only, not yet tested on a real device; iOS and release signing missing)*
 - Optional sandbox (macOS, Linux, container).
 - Cost and token dashboard.
 
