@@ -5,6 +5,7 @@ Notable changes to Aidle. Versions follow [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Added
+- Clicking an agent's alert in the floating mascot's bubble opens that conversation in the mini chat, instead of taking you to the main window
 - A first-run screen when `git` or Claude Code is missing, or Claude Code is signed out, with the commands to copy and a button to check again. Installing Claude Code no longer requires restarting the daemon
 - A conductor (Maestro) built in: one conversation in the sidebar that hands your requests to agents in other workspaces, shows them as task cards and is woken by the daemon when one finishes, needs you or fails. It cannot edit files or run commands
 - The conductor can message a session in automatic permission mode after you approve it: a card shows the workspace and the whole text, and nothing else is sent

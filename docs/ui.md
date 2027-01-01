@@ -91,10 +91,10 @@ A small window of the desktop app, always on top, with the active character ([de
 
 - Alerts that need you (permission, question, plan, error, failed setup) stay until resolved or dismissed. The newest shows, with "+N more waiting".
 - Finished tasks show for 6 seconds, and those that arrive together become "N tasks finished". An alert that needs you covers them.
-- A click goes to the workspace (the Overview for several finished tasks), or opens the mini chat for the conductor's own alerts.
+- A click on an alert from an agent opens that agent's conversation in the mini chat; the conductor's own alerts open the conductor's. Several finished tasks go to the Overview, and a setup failure to its workspace in the main window.
 - While the mascot is on screen, the bubble replaces system notifications.
 
-**Mini chat:** the conductor's conversation, the same one as in the main window, in a 460×700 window (smaller when the screen is). Esc or the arrow closes it, and the draft stays. A link or "Open in Aidle" goes to the main window.
+**Mini chat:** the conductor's conversation, the same one as in the main window, or the one of an agent that asked for you (the back arrow returns to the conductor), in a 460×700 window (smaller when the screen is). Esc or the arrow closes it, and the draft stays. A link or "Open in Aidle" goes to the main window.
 
 **Fact of the day:** with Settings → Floating mascot → Fact of the day on, the character says an "On this day" event (from Wikipedia) in a speech bubble beside the character, drawn in pixels with a tail towards it, 5 s after the window opens, for 25 s, and again with another one every 4 min. A bubble with an alert always comes first, and with the mini chat open there is none. The bubble has buttons for another fact and to dismiss it. With no answer from the source there is no bubble, never filler text.
 

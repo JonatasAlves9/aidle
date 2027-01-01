@@ -51,10 +51,15 @@ export function bubbleReducer(state: Bubbles, action: BubbleAction): Bubbles {
   }
 }
 
+/** A conversa aberta no mascote: a do conductor (`sessionId` ausente) ou a de um agente. */
+export type Viewing = { sessionId?: string }
+
+const isViewing = (a: Alert, { sessionId }: Viewing) => (sessionId ? a.sessionId === sessionId : !!a.conductor)
+
 /** O que mostrar: o pedido mais novo; sem nenhum, os concluídos. */
-export function currentNotice({ attention, done }: Bubbles, hideConductor: boolean): Notice | null {
-  // Com a conversa aberta, o pedido do conductor já está nela.
-  const shown = hideConductor ? attention.filter((a) => !a.conductor) : attention
+export function currentNotice({ attention, done }: Bubbles, viewing: Viewing | null): Notice | null {
+  // Com a conversa aberta, o pedido dela já está na tela.
+  const shown = viewing ? attention.filter((a) => !isViewing(a, viewing)) : attention
   const newest = shown.at(-1)
   if (newest) return { alert: newest, count: 1, more: shown.length - 1 }
   return done ? { alert: done.alert, count: done.count, more: 0 } : null

@@ -2,9 +2,10 @@
 // A janela do mascote (`#/pet`): o personagem, o balão e a mini conversa com o conductor.
 import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type PointerEvent } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ChevronDown, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ExternalLink } from 'lucide-react'
 import { desktop } from '../../api/connection'
-import { bubbleReducer, currentNotice, noBubbles, type BubbleAction, type Bubbles } from '../../state/bubble'
+import { workspaceLabel } from '../../api/workspaceLabel'
+import { bubbleReducer, currentNotice, noBubbles, type BubbleAction, type Bubbles, type Viewing } from '../../state/bubble'
 import { useStore } from '../../state/ctx'
 import { message } from '../../state/format'
 import { on, pet, type PetLayout, type PetMode } from '../../state/petBridge'
@@ -60,12 +61,27 @@ function Character({ expanded, onToggle }: { expanded: boolean; onToggle: () => 
   )
 }
 
-function Conversation({ focus, onClose }: { focus: number; onClose: () => void }) {
+function Conversation({
+  focus,
+  target,
+  onConductor,
+  onClose,
+}: {
+  focus: number
+  /** A sessão de um agente; sem ela, a conversa é a do conductor. */
+  target: Viewing
+  onConductor: () => void
+  onClose: () => void
+}) {
   const { state, actions } = useStore()
   const { conductor, connection } = state
   const [error, setError] = useState<string | null>(null)
   const root = useRef<HTMLElement>(null)
-  const session = conductor ? state.sessions[conductor.sessionId] : undefined
+  const agent = target.sessionId ? state.sessions[target.sessionId] : undefined
+  const agentWorkspace = agent && state.workspaces.find((w) => w.id === agent.workspaceId)
+  const session = target.sessionId ? agent : conductor ? state.sessions[conductor.sessionId] : undefined
+  const workspace = target.sessionId ? agentWorkspace : conductor?.workspace
+  const title = target.sessionId ? (agentWorkspace ? workspaceLabel(agentWorkspace) : 'Agent') : (conductor?.name ?? 'Conductor')
   const open = useCallback(
     () =>
       actions.openConductor().then(
@@ -79,7 +95,7 @@ function Conversation({ focus, onClose }: { focus: number; onClose: () => void }
     if (connection === 'online') void open()
   }, [connection, focus, open])
 
-  const ready = !!session
+  const ready = !!session && !!workspace
   useEffect(() => {
     // Depois de a janela ganhar o foco.
     const timer = window.setTimeout(() => root.current?.querySelector('textarea')?.focus(), 80)
@@ -91,14 +107,23 @@ function Conversation({ focus, onClose }: { focus: number; onClose: () => void }
   return (
     <section ref={root} className="pet-chat" aria-label="Chat">
       <header className="pet-chat-head">
-        <h1>{conductor?.name ?? 'Conductor'}</h1>
+        {target.sessionId && (
+          <button type="button" className="icon-btn" aria-label="Back to the conductor" title="Back to the conductor" onClick={onConductor}>
+            <ArrowLeft size={14} className="icon" aria-hidden="true" />
+          </button>
+        )}
+        <h1>{title}</h1>
         {connection === 'offline' && <span className="faint">Reconnecting…</span>}
         <button
           type="button"
           className="icon-btn"
           aria-label="Open in Aidle"
           title="Open in Aidle"
-          onClick={() => actions.go({ name: 'conductor' })}
+          onClick={() => {
+            if (!target.sessionId || !agent) return actions.go({ name: 'conductor' })
+            actions.go({ name: 'workspace', id: agent.workspaceId })
+            actions.selectSession(agent.workspaceId, agent.id)
+          }}
         >
           <ExternalLink size={14} className="icon" aria-hidden="true" />
         </button>
@@ -111,8 +136,12 @@ function Conversation({ focus, onClose }: { focus: number; onClose: () => void }
           {failed}
         </p>
       )}
-      {conductor && session ? (
-        <ChatPane workspace={conductor.workspace} session={session} conductor={conductor.name} />
+      {workspace && session ? (
+        <ChatPane
+          workspace={workspace}
+          session={session}
+          conductor={target.sessionId ? undefined : conductor?.name}
+        />
       ) : (
         <p className="pet-chat-wait muted">Opening the conversation…</p>
       )}
@@ -125,7 +154,9 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
   const [expanded, setExpanded] = useState(false)
   /** Sobe a cada vez que a conversa deve pegar o foco. */
   const [focus, setFocus] = useState(0)
-  const notice = currentNotice(bubbles, expanded)
+  /** Qual conversa o mascote mostra: a do conductor ou a de um agente. */
+  const [target, setTarget] = useState<Viewing>({})
+  const notice = currentNotice(bubbles, expanded ? target : null)
   const tip = useTip(state.settings.petCuriosities, state.connection === 'online')
   // Um aviso sempre passa na frente da curiosidade.
   const showTip = !notice && !expanded && tip.visible
@@ -137,16 +168,19 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
   })
   const [opened, setOpened] = useState(false)
   const isOpen = useRef(false)
+  const targetRef = useRef(target)
   useEffect(() => {
     isOpen.current = expanded
-  }, [expanded])
+    targetRef.current = target
+  }, [expanded, target])
 
-  const expand = useCallback(() => {
+  const expand = useCallback((next: Viewing = {}) => {
+    setTarget(next)
     setExpanded(true)
     setOpened(true)
     setFocus((n) => n + 1)
   }, [])
-  const toggle = () => (expanded ? setExpanded(false) : expand())
+  const toggle = () => (expanded ? setExpanded(false) : expand(target))
 
   useEffect(() => {
     let stale = false
@@ -165,7 +199,7 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
       if (isOpen.current && document.hasFocus()) return setExpanded(false)
       // Depois de um arrasto, a janela pode passar a crescer para outro lado.
       if (isOpen.current) void pet.layout('chat').then((layout) => setShown({ mode: 'chat', layout }))
-      expand()
+      expand(targetRef.current)
     })
     // Só depois de escutar: o que pediram antes vem na resposta.
     void pet.ready().then((ready) => ready.openChat && expand())
@@ -211,8 +245,9 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
     if (alert.kind === 'done') notify({ type: 'dismiss', alert })
     if (alert.conductor) return expand()
     if (count > 1) return actions.go({ name: 'overview' })
+    // Um agente que pede o usuário abre aqui mesmo, sem levar para a janela principal.
+    if (alert.sessionId) return expand({ sessionId: alert.sessionId })
     actions.go({ name: 'workspace', id: alert.workspaceId })
-    if (alert.sessionId) actions.selectSession(alert.workspaceId, alert.sessionId)
   }
 
   return (
@@ -224,7 +259,7 @@ function Pet({ bubbles, notify }: { bubbles: Bubbles; notify: Dispatch<BubbleAct
       data-browser={!desktop}
     >
       {/* Depois de aberta, só se esconde: o rascunho, a fila e a rolagem continuam. */}
-      {opened && <Conversation focus={focus} onClose={() => setExpanded(false)} />}
+      {opened && <Conversation focus={focus} target={target} onConductor={() => expand()} onClose={() => setExpanded(false)} />}
       {showTip && tip.item && shown.mode !== 'sprite' && (
         <TipBubble
           item={tip.item}
