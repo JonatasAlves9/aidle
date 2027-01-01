@@ -3,7 +3,7 @@
 // que o daemon manda ao vivo pelo WebSocket; o histórico e o snapshot não tocam nada.
 import { workspaceLabel } from '../api/workspaceLabel'
 import { invoke } from '@tauri-apps/api/core'
-import { desktop } from '../api/connection'
+import { desktop, mobile } from '../api/connection'
 import type { ServerMessage } from '../api/generated/ServerMessage'
 import { SEND_TOOL } from './chat'
 import type { ServerData } from './server'
@@ -146,7 +146,7 @@ export function play(sound: Sound) {
 }
 
 export function notify(title: string, body: string) {
-  if (desktop) void invoke('notify', { title, body }).catch((e) => console.warn('notificação falhou', e))
+  if (desktop && !mobile) void invoke('notify', { title, body }).catch((e) => console.warn('notificação falhou', e))
   else if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body })
 }
 

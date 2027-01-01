@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronDown, ChevronUp, Play, Plus, RotateCcw, ScrollText, Square, X } from 'lucide-react'
 import { terminals } from '../api/client'
+import { mobileUi } from '../api/connection'
 import type { TerminalDto } from '../api/generated/TerminalDto'
 import { useStore } from '../state/ctx'
 import { message } from '../state/format'
@@ -19,9 +20,9 @@ type Layout = { height: number; collapsed: boolean }
 
 function loadLayout(): Layout {
   try {
-    return { height: 300, collapsed: false, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Layout>) }
+    return { height: 300, collapsed: mobileUi, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Layout>) }
   } catch {
-    return { height: 300, collapsed: false }
+    return { height: 300, collapsed: mobileUi }
   }
 }
 

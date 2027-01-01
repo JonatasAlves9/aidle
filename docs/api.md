@@ -10,6 +10,16 @@ Implemented in `crates/aidle-daemon/src/api/`. Bodies and responses are the DTOs
 - `Host` must be loopback (against DNS rebinding). `Origin`, when present, must be **that of the address being called** (`http(s)://<Host>`; this is how the UI arrives through the Vite proxy), be the desktop app's (`tauri://localhost`, or `http://tauri.localhost` on Windows), or be listed in `AIDLE_ALLOWED_ORIGINS` (comma-separated). The last two get CORS (preflight allows `GET, POST, PUT, PATCH, DELETE` with the `authorization` and `content-type` headers), and the token is still required. Any other page on `localhost` is refused: the API runs commands on your machine.
 - In development the Vite proxy reads the token from the file and injects the header: the UI calls `/api/...` without knowing the token. Anyone who can reach the Vite server can use the API, so do not expose it on the network.
 
+### Remote access (phones)
+
+Off by default. A second server, separate from the local one, serves the same API to paired devices:
+
+- Opt in with `PUT /remote` `{"lan": bool, "tailscale": bool}` (local server, main token). `lan` listens on `0.0.0.0:7434` (`AIDLE_REMOTE_PORT`); `tailscale` runs `tailscale serve --bg --https=443` to it, so the phone uses `https://<machine>.<tailnet>.ts.net` with a valid certificate. With only `tailscale`, the server stays on loopback. The choice survives restarts.
+- The remote server **does not accept the main token**, and the device tokens do not work on the local one. `Host` is not checked there (it is reached by IP or `*.ts.net`); the protection is the bearer token, which browsers never send on their own.
+- Pairing: `POST /remote/pairing` returns an 8-character code valid for 5 minutes and a `payload` for the QR (`{"v":1,"urls":[...],"code":"..."}`). The phone calls `POST /pair` `{"code", "name"}` on the remote server and gets `{"device_id", "token"}`. The code works once and is burned after 5 wrong tries.
+- `GET /remote` returns the state (listening, LAN URL, Tailscale state, paired devices without their tokens); `DELETE /remote/devices/{id}` revokes one. Administration is only on the local server.
+- Limits: the LAN is plain HTTP (use Tailscale away from home); turning it off closes the port and refuses new requests, but a WebSocket already open stays until it closes.
+
 Errors: `{"error": {"code", "message"}}` with `400 invalid`, `401 unauthorized`, `403 forbidden`, `404 not_found`, `409 conflict`, `500 git|internal` and `503 agent_unavailable`.
 
 ## Routes

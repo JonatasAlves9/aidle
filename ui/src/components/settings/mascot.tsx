@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from 'react'
-import { desktop } from '../../api/connection'
+import { desktop as shell, mobile } from '../../api/connection'
 import { useStore } from '../../state/ctx'
 import { message } from '../../state/format'
 import { pet } from '../../state/petBridge'
@@ -8,6 +8,9 @@ import { DEFAULT_SHORTCUT } from '../../state/settings'
 import { accelerator, describe, refusal } from '../../state/shortcut'
 import { NotificationRow } from './pages'
 import { Row, Toggle } from './parts'
+
+/** O mascote flutuante é só do app desktop. */
+const desktop = shell && !mobile
 
 function ShortcutRow() {
   const { state, actions } = useStore()

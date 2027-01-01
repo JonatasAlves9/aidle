@@ -270,7 +270,7 @@ export function ChangesPanel({
             Send {plural(pending, 'comment')} to Claude
           </button>
         ) : (
-          <span className="faint">Hover a line to comment</span>
+          <span className="faint hover-hint">Hover a line to comment</span>
         )}
       </div>
       {files.map((f) => (

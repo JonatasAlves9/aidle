@@ -40,6 +40,18 @@ import type { TerminalDto } from './generated/TerminalDto'
 import type { MergeBody } from './generated/MergeBody'
 import type { PullRequestStatusDto } from './generated/PullRequestStatusDto'
 
+export type RemoteSettings = { lan: boolean; tailscale: boolean }
+export type RemoteDevice = { id: string; name: string; created_at: string; last_seen: string | null }
+export type RemoteStatus = {
+  settings: RemoteSettings
+  running: boolean
+  port: number | null
+  lan_url: string | null
+  tailscale: { installed: boolean; url: string | null; error: string | null }
+  devices: RemoteDevice[]
+}
+export type RemotePairing = { payload: string; code: string; expires_in_secs: number; urls: string[] }
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -97,6 +109,10 @@ const PAGE = 2000
 export const api = {
   health: () => request<{ status: string; version: string }>('GET', '/health'),
   snapshot: () => request<SnapshotDto>('GET', '/snapshot'),
+  remote: () => request<RemoteStatus>('GET', '/remote'),
+  setRemote: (settings: RemoteSettings) => request<RemoteStatus>('PUT', '/remote', settings),
+  remotePairing: () => request<RemotePairing>('POST', '/remote/pairing'),
+  revokeDevice: (id: string) => request<void>('DELETE', `/remote/devices/${encodeURIComponent(id)}`),
   requirements: () => request<RequirementsDto>('GET', '/requirements'),
   conductor: () => request<ConductorResponse>('POST', '/conductor'),
 

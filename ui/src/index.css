@@ -6073,3 +6073,91 @@ html[data-surface='pet'] #splash {
 .onb-steps .onb-step {
   margin: 0;
 }
+
+/* Celular: a tela de pareamento */
+.pairing {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 32px 24px calc(32px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+.pairing h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.pairing p {
+  margin: 0;
+  max-width: 34ch;
+}
+.pairing-scan {
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
+}
+.pairing-error {
+  color: var(--negative);
+}
+.pairing-manual {
+  width: min(100%, 340px);
+  text-align: left;
+}
+.pairing-manual summary {
+  cursor: pointer;
+  text-align: center;
+  color: var(--muted);
+}
+.pairing-manual label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.pairing-manual input {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 16px; /* abaixo disso o iOS dá zoom ao focar */
+}
+.pairing-manual .btn {
+  margin-top: 12px;
+  width: 100%;
+  min-height: 44px;
+}
+
+/* Configurações: Phone access */
+.pair-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.pair-box p {
+  margin: 0;
+}
+.qr {
+  background: #fff;
+  border-radius: 12px;
+}
+.device-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.device-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.device-list li > div {
+  display: flex;
+  flex-direction: column;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "aidle-mobile",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "android:build": "tauri android build --apk --target aarch64",
+    "android:dev": "tauri android dev"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}
